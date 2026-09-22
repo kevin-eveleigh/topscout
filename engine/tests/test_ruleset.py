@@ -26,8 +26,8 @@ def test_budget_is_per_half_season(rules):
     assert rules.budget_for(5) == 48_000_000
     assert rules.budget_for(17) == 48_000_000
     assert rules.budget_for(18) == 50_000_000
-    assert rules.half_for(22).is_locked(22)
-    assert not rules.half_for(21).is_locked(21)
+    assert rules.half_for(23).is_locked(23)
+    assert not rules.half_for(22).is_locked(22)
     assert rules.half_for(5).golden_subs.unused_bonus == 250
 
 
@@ -49,19 +49,30 @@ def test_content_hash_is_stable_and_changes_with_content():
     data = ruleset_mapping()
     assert from_mapping(data).content_hash == load_ruleset("2026-27").content_hash
     amended = copy.deepcopy(data)
-    amended["halves"][1]["locked_rounds"] = [23, 34]
-    amended["halves"][1]["free_rounds"] = [18, 22]
-    amended["version"] = 2
+    amended["halves"][1]["free_rounds"] = [18, 21]
+    amended["halves"][1]["locked_rounds"] = [22, 34]
+    amended["version"] = 3
     assert from_mapping(amended).content_hash != from_mapping(data).content_hash
 
 
-def test_amending_the_lock_round_moves_it(rules):
+def test_version_2_carries_the_t2_answers(rules):
+    assert rules.version == 2
+    assert not rules.auto_subs
+    assert dict(rules.match_of_the_week)["exact_includes_toto"] is True
+    second = rules.half_for(22)
+    assert not second.is_locked(22)  # provisional: the owner reads the lock as round 23
+    assert second.locked_horizon == tuple(range(23, 35))
+    assert second.free_rounds_dropped_worst == 0
+
+
+def test_amending_the_lock_round_back_to_22_moves_it(rules):
+    """If Scorito moves round 22's deadline to 13 February, the lock is round 22."""
     data = ruleset_mapping()
-    data["halves"][1]["free_rounds"] = [18, 22]
-    data["halves"][1]["locked_rounds"] = [23, 34]
+    data["halves"][1]["free_rounds"] = [18, 21]
+    data["halves"][1]["locked_rounds"] = [22, 34]
     amended = from_mapping(data)
-    assert not amended.half_for(22).is_locked(22)
-    assert amended.half_for(23).is_locked(23)
+    assert amended.half_for(22).is_locked(22)
+    assert amended.half_for(22).locked_horizon == tuple(range(22, 35))
 
 
 @pytest.mark.parametrize(
