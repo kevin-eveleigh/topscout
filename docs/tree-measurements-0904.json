@@ -1,0 +1,122 @@
+{
+ "snapshot": "0904",
+ "depth": 2,
+ "include_candidates": [
+  468,
+  175,
+  687,
+  647,
+  76,
+  217,
+  220,
+  699,
+  219,
+  400
+ ],
+ "root_points": 14202.69,
+ "root_solve_s": 1.16,
+ "levels": [
+  {
+   "depth": 1,
+   "keys": 28,
+   "solved": 28,
+   "inherited": 0,
+   "infeasible": 0,
+   "not_exact": 0,
+   "distinct_squads": 24,
+   "wall_s": 73.7,
+   "solve_times": {
+    "n": 28,
+    "sum_s": 72.4,
+    "median_s": 1.2,
+    "p90_s": 7.51,
+    "max_s": 8.74
+   },
+   "cost_pct_range": [
+    0.0,
+    2.478
+   ]
+  },
+  {
+   "depth": 2,
+   "keys": 453,
+   "solved": 360,
+   "inherited": 93,
+   "infeasible": 0,
+   "not_exact": 0,
+   "distinct_squads": 312,
+   "wall_s": 909.4,
+   "solve_times": {
+    "n": 360,
+    "sum_s": 889.0,
+    "median_s": 1.37,
+    "p90_s": 6.43,
+    "max_s": 11.9
+   },
+   "cost_pct_range": [
+    0.0,
+    4.84
+   ]
+  }
+ ],
+ "nodes_cached": 606,
+ "stats": {
+  "solve": 502,
+  "inherited": 104
+ },
+ "build_wall_s": 984.3,
+ "peak_rss_mb": 722,
+ "real_session": [
+  {
+   "kind": "free",
+   "decisions": 6,
+   "live_s": 0.0
+  },
+  {
+   "kind": "free",
+   "decisions": 7,
+   "live_s": 0.0
+  }
+ ],
+ "synthetic": {
+  "sessions": 40,
+  "steps": 181,
+  "by_kind": {
+   "hit": 59,
+   "free": 9,
+   "live": 113
+  },
+  "by_depth": {
+   "1": {
+    "hit": 36,
+    "live": 4
+   },
+   "2": {
+    "hit": 23,
+    "live": 16,
+    "free": 1
+   },
+   "3": {
+    "free": 7,
+    "live": 33
+   },
+   "4": {
+    "live": 30,
+    "free": 1
+   },
+   "5": {
+    "live": 21
+   },
+   "6": {
+    "live": 9
+   }
+  },
+  "live_solve_times": {
+   "n": 113,
+   "sum_s": 237.3,
+   "median_s": 1.48,
+   "p90_s": 4.59,
+   "max_s": 12.17
+  }
+ }
+}

@@ -170,24 +170,51 @@ The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/s
 
 Nothing in T2 remains open. Probe v2 would only confirm which `type` code is starter, bench or tribune, and a parser can derive that from the 11/4/3 counts and check it against `formation`.
 
+## Decision tree prototype (2026-09-23)
+
+`engine.tree.DecisionTree`, measured by `scripts/tree_measure.py` on the **09-04 lock market** (Apple M1, one thread). Raw numbers: `docs/tree-measurements-0904.json`.
+
+**Build, as a nightly batch would run it:**
+
+| Depth | Decision sets | Solved | Free hits | Distinct squads | Wall time | Solve time median / p90 / max |
+|---|---|---|---|---|---|---|
+| 0 (best squad) | 1 | 1 | – | 1 | 1.2 s | – |
+| 1 (18 drops + 10 adds) | 28 | 28 | 0 | 24 | 74 s | 1.2 / 7.5 / 8.7 s |
+| 2 | 453 | 360 | 93 (21%) | 312 | 909 s | 1.4 / 6.4 / 11.9 s |
+| **Total** | **482** | **389** | **93** | | **16.4 min** | peak RSS 722 MB |
+
+- **Every node is proven optimal**, none infeasible. Drop costs run from 0 to 4.84% at depth 2.
+- **Depth 3 in full** would be about 12,700 decision sets, roughly 10,000 solves at ~2.5 s, so about 7 hours on one core. That's too much for every projection run, but a likeliest-first slice within a time budget is fine.
+- **On a VPS**, expect depth 0–2 to take about 25–35 minutes on one slower core, or about half that with two workers.
+
+**Replays against the cache:**
+- **The real wizard session** (2026-08-31: exclude Flamingo and Goes, keep five) was answered entirely from cache: both steps were free hits, with zero live solves.
+- **40 synthetic sessions**, 181 steps: each user picks from the squad they're shown, 70% drop a random player, 30% add one of the top 20 by xp.
+
+  | Step depth | From cache | Live |
+  |---|---|---|
+  | 1 | 36 of 40 | 4 |
+  | 2 | 24 of 40 | 16 |
+  | 3 and deeper | 8 of 101 (free hits) | 93 |
+
+  - **Every miss at depth 1–2 is an add outside the 10 precomputed candidates** (candidates 11–20), or follows one. That's certain by construction, since all drops of every depth-1 squad are built.
+  - **Live solves** (113): median 1.5 s, p90 4.6 s, slowest 12.2 s. The slowest would hit the 10 s cap and show a bound range.
+
+**What it means for the design:**
+1. **Depth 0–2 is nightly-feasible and covers the realistic session.** Deeper steps can be live: they're fast, and each result is written back for everyone.
+2. **Spend the batch on more "add" candidates rather than more depth.** Use 20–30 candidates ranked better than raw xp (value, form, what friends actually add). Each extra candidate costs about 1 + 28 solves.
+3. **The subset rule is cheap and pulls its weight:** 21% of depth-2 nodes, and all of the real session.
+
 ## Proposed design-doc changes
 
-These are **not applied**; they are for the owner to approve and fold into the consolidated doc.
+Proposals 1–4 and 10 are **applied** to the design doc (2026-09-23), folded into the decision tree. The rest are not applied yet; they are for the owner to approve.
 
-1. **Engine, "Cost of a decision":**
-   - At most one restricted solve per question. The baseline is shared, and a decision that agrees with the baseline costs exactly 0 with no solve.
-   - Skip the solve whenever the bracket closes (patch − LP < 1 unit). Here that covers 2 of 18 questions.
-2. **Engine, "Draft session cost":**
-   - Rank questions by the **LP relaxation**, which matched the exact top 6 in order at 0.08 s each.
-   - The replacement patch is only a MIP start and an upper bound.
-   - "Each solve warm-starts from the incumbent" becomes "from the replacement patch". That only helps when the patch is near-optimal.
-3. **First screen = streamed:**
-   - Show the baseline plus an LP–patch bracket for every question at about 12 s on an M1. Exact costs for the top N fill in as they finish.
-   - Each exact solve gets a time limit (for example 10 s) and shows a bound range if it hits it. This covers the 20 s Mauro Júnior case.
-   - Success criteria: "warm-started re-solve under 10 s" becomes "p90 under 10 s, and every question time-limited with a bound range".
-4. **Alternatives:**
-   - Cut on the **scoring core** (players starting in ≥ half the horizon), not all 18. An 18-player cut only swaps fillers (20 squads within 0.06%).
-   - Alternatives take 8–26 s each, so generate 3–5 as a background job, not 20 inline.
+1. **Engine, "Cost of a decision"** (applied): at most one restricted solve per question. A decision that agrees with the node's squad costs exactly 0 with no solve.
+2–4. ~~LP ranking, a streamed first screen, core-cut alternatives~~ **Replaced by the precomputed decision tree (owner, 2026-09-23; applied to the design doc, D11, T10, T12 and success criteria).**
+   - The worker precomputes, per projection run, the best squad for every decision set a session is likely to reach. Nodes are keyed by decision set, and "free hits" reuse any cached squad that already satisfies a superset.
+   - Children (drop one player or add one candidate) give both the exact decision costs and the alternatives: the best child of the root is the exact second-best squad (Lawler/Yen).
+   - Sessions become lookups. Live misses are solved with a 10 s cap and written back. LP bound and patch are only an instant fallback bracket for a miss.
+   - Prototype and measurements: see "Decision tree prototype" below.
 5. **D9 determinism, as implemented and tested:**
    - Integer centi-point objectives, with `mip_abs_gap` 0.5 (below 1 unit) proving main optimality.
    - An exact-oracle cross-check on every solve, twin players canonicalized to the lower id, and inputs ordered by id.
@@ -203,7 +230,7 @@ These are **not applied**; they are for the owner to approve and fold into the c
    - It puts no import token in the bookmarklet, which simplifies D7.
    - The payload is the `weekselection` response (roles, formation, captain), the `teamselection` squad and the `matchofweekprediction`.
 9. ~~Round mode upside variant for scrapped trial rounds~~ **Withdrawn** (owner: it varies 0–3, none is announced for the winter, and you always field the best team). The ruleset keeps the number as a record only.
-10. **D12 VPS:** "smallest box" becomes "3–4 vCPU / 4 GB minimum; run the spike benchmark on it in slice 2".
+10. **D12 VPS** (applied): "smallest box" becomes "3–4 vCPU / 4 GB minimum", with the December load test now covering the tree batch and live misses.
 11. **Engine API:** expose the closed-form lineup oracle for scoring and backtests. It is exact, needs no solver, and is milliseconds per squad. The lineup MILP stays for future role locks.
 12. **Parked with rival-aware (owner, 2026-09-23: rival knowledge only pays in the last 2–3 rounds).** When revived, rival-aware works from squads, not lineups. Before a deadline, rivals' current lineups and captains are hidden, while their locked squads are known.
     - So `share` in xp·(1 − λ·share) uses each rival's squad with a *predicted* lineup (their projection-optimal XI, or last round's), never an observed one.
