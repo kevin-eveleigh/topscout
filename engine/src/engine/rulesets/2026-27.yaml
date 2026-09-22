@@ -1,0 +1,64 @@
+# Scorito TopCoach Eredivisie, season 2026-27.
+#
+# Bump `version` on every amendment. Scorito sets the budget, the lock round and
+# the super-captain rounds per half-season and can change them late (even via a blog
+# post in the winter break). Every solve records the version and content hash it used.
+#
+# Sources: Scorito gamePhase 1133/1134 and market structure 312 (fetched 2026-09-03 and
+# 2026-09-21), Scorito's TopCoach game and deadlines pages, and the owner (2026-09-22).
+season: "2026-27"
+version: 1
+amended: "2026-09-22"
+rounds: 34
+
+squad:
+  size: 18
+  positions: {GK: 2, DEF: 5, MID: 6, FWD: 5}
+  max_per_club: 4
+
+lineup:
+  starters: 11
+  bench: 4
+  tribune: 3
+  formation:
+    GK: [1, 1]
+    DEF: [3, 5]
+    MID: [2, 5]
+    FWD: [1, 4]
+  # No auto-subs: a bench player simply scores its share (unverified, T2 item 1).
+  auto_subs: false
+
+scoring:
+  starter: "1"
+  bench: "1/2"
+  tribune: "0"
+  captain_factor: 2
+  super_captain_factor: 3
+  # Scorito's per-round captainFactor. Four "Super Weekends" per season.
+  super_captain_rounds: [11, 17, 26, 34]
+  match_of_the_week:
+    toto: 64
+    exact: 128
+    exact_includes_toto: null  # unverified: T2 item 2
+
+halves:
+  - name: first
+    budget: 48000000
+    free_rounds: [1, 4]
+    locked_rounds: [5, 17]
+    lock_deadline: "2026-09-04T18:00:00Z"
+    # Scorito voids the two worst trial-round scores (deadlines page, 2026-27).
+    free_rounds_dropped_worst: 2
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: confirmed
+  - name: second
+    # gamePhase 1134 says 50M; confirm when the window opens on 2026-12-18.
+    budget: 50000000
+    free_rounds: [18, 21]
+    # Round 22 per Scorito's market phases (deadline 2027-02-12); gamePhase 1134 says
+    # team selection closes 2027-02-05, and the owner thinks it may move to round 23.
+    locked_rounds: [22, 34]
+    lock_deadline: "2027-02-12T19:00:00Z"
+    free_rounds_dropped_worst: null  # unknown for the second half: T2 item 3
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: provisional

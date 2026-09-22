@@ -42,3 +42,7 @@ forbidden_modules = [
     "urllib",
     "subprocess",
 ]
+
+[tool.ruff.lint.isort]
+known-first-party = ["engine"]
+known-local-folder = ["conftest", "strategies", "run365"]
