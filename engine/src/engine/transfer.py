@@ -1,0 +1,142 @@
+"""The transfer model: is a golden sub worth more than keeping its +250 bonus?
+
+A fixed roster enters the remaining horizon. Squad membership becomes per round,
+x[p, r], and changes only through at most `t_max` swaps. Each unused golden sub is
+worth `unused_bonus` (250), so each swap costs exactly that in the objective. The
+answer is the best plan, and its gain over keeping the roster unchanged.
+
+in/out are continuous: x is binary, so in - out = x[r] - x[r-1] makes them integral.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+import numpy as np
+
+from engine._block import add_lineup_block
+from engine._mip import Mip
+from engine.pool import Pool
+from engine.ruleset import POSITIONS, Ruleset
+from engine.scoring import squad_value
+from engine.solution import SolveInfo
+
+SWAP_TIE_BREAK = 0.1  # prefer no swap when a swap gains exactly its price
+
+
+@dataclass(frozen=True)
+class Swap:
+    round: int
+    out: int
+    inn: int
+
+
+@dataclass(frozen=True)
+class TransferPlan:
+    swaps: tuple[Swap, ...]
+    plan_units: int  # lineup points of the plan, after subtracting forfeited bonuses
+    keep_units: int  # lineup points of keeping the roster, no swaps
+    scale: int
+    info: SolveInfo
+
+    @property
+    def gain_units(self) -> int:
+        return self.plan_units - self.keep_units
+
+    @property
+    def gain_points(self) -> float:
+        return self.gain_units / (100 * self.scale)
+
+
+def transfer(
+    pool: Pool,
+    ruleset: Ruleset,
+    roster: Iterable[int],
+    rounds: Iterable[int],
+    *,
+    t_max: int,
+    unused_bonus: int,
+    budget: int,
+    unbuyable: Iterable[int] = (),
+    time_limit: float | None = None,
+) -> TransferPlan:
+    """Best swaps over `rounds` for `roster`. Every roster player must be in the pool;
+    players who left the market belong in `unbuyable` (they can go, never come back)."""
+    horizon = sorted(set(rounds))
+    sub = pool.restrict(horizon)
+    squad = sorted(set(roster))
+    n_p, n_r = sub.xp.shape
+    in_roster = np.zeros(n_p)
+    in_roster[[sub.index(p) for p in squad]] = 1
+
+    mip = Mip()
+    penalty = unused_bonus * 100 * ruleset.scale  # one swap's forfeited bonus, in units
+    x = np.stack([mip.add_vars(n_p) for _ in range(n_r)], axis=1)
+    inn = np.stack(
+        [mip.add_vars(n_p, cost=-(penalty + SWAP_TIE_BREAK), integer=False) for _ in range(n_r)],
+        axis=1,
+    )
+    out = np.stack([mip.add_vars(n_p, integer=False) for _ in range(n_r)], axis=1)
+
+    # Flow: x[r] - x[r-1] = in[r] - out[r], with x[-1] = the roster.
+    mip.add_rows(
+        np.stack([x[:, 0], inn[:, 0], out[:, 0]], axis=1), [1, -1, 1], in_roster, in_roster
+    )
+    for j in range(1, n_r):
+        cols = np.stack([x[:, j], x[:, j - 1], inn[:, j], out[:, j]], axis=1)
+        mip.add_rows(cols, [1, -1, -1, 1], 0, 0)
+    mip.add_row(inn.ravel(), np.ones(inn.size), -np.inf, t_max)
+
+    positions, prices, clubs = sub.positions(), sub.prices(), sub.clubs()
+    roster_cost = int(prices[in_roster > 0].sum())
+    cap = max(budget, roster_cost)  # a roster already over budget may still be kept
+    unit = math.gcd(cap, *map(int, prices))
+    for j in range(n_r):
+        mip.add_row(x[:, j], np.ones(n_p), ruleset.squad_size, ruleset.squad_size)
+        for pos in POSITIONS:
+            rows = np.flatnonzero(positions == pos)
+            need = ruleset.positions[pos]
+            mip.add_row(x[rows, j], np.ones(len(rows)), need, need)
+        mip.add_row(x[:, j], prices / unit, -np.inf, cap // unit)
+        for club in np.unique(clubs):
+            rows = np.flatnonzero(clubs == club)
+            held = int(in_roster[rows].sum())
+            limit = max(ruleset.max_per_club, held)
+            if len(rows) > limit:
+                mip.add_row(x[rows, j], np.ones(len(rows)), -np.inf, limit)
+
+    add_lineup_block(mip, sub, ruleset, x)
+    mip.build()
+    blocked = [sub.index(p) for p in set(unbuyable) if p in sub]
+    if blocked:
+        mip.set_bounds(inn[blocked].ravel(), 0, 0)
+
+    raw = mip.solve(time_limit=time_limit)
+    keep_units, _ = squad_value(sub, ruleset, squad)
+    info = SolveInfo(
+        status=raw.status, runtime_s=raw.runtime_s, mip_gap=raw.gap,
+        dual_bound_units=raw.dual_bound, nodes=raw.nodes,
+    )  # fmt: skip
+    if raw.values is None:
+        return TransferPlan((), keep_units, keep_units, ruleset.scale, info)
+
+    xv = np.round(raw.values[x]).astype(int)
+    swaps: list[Swap] = []
+    prev = in_roster.astype(int)
+    plan_units = 0
+    for j, r in enumerate(horizon):
+        now = xv[:, j]
+        gone = sorted(sub.players[i].id for i in np.flatnonzero((prev == 1) & (now == 0)))
+        came = sorted(sub.players[i].id for i in np.flatnonzero((prev == 0) & (now == 1)))
+        for pos in POSITIONS:
+            o = [p for p in gone if sub.player(p).position == pos]
+            n = [p for p in came if sub.player(p).position == pos]
+            swaps.extend(Swap(r, a, b) for a, b in zip(o, n, strict=True))
+        members = [sub.players[i].id for i in np.flatnonzero(now == 1)]
+        units, _ = squad_value(sub, ruleset, members, [r])
+        plan_units += units
+        prev = now
+    plan_units -= penalty * len(swaps)
+    return TransferPlan(tuple(swaps), plan_units, keep_units, ruleset.scale, info)
