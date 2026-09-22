@@ -59,6 +59,7 @@ class DraftModel:
     mip: Mip = field(init=False)
     x: np.ndarray = field(init=False)
     cuts: list[_Cut] = field(init=False, default_factory=list)
+    last_status: str | None = field(init=False, default=None)
 
     def __post_init__(self) -> None:
         pool, rules = self.problem.pool, self.problem.ruleset
@@ -143,6 +144,7 @@ class DraftModel:
             raw = self.mip.solve(time_limit=time_limit, start=vector)
         finally:
             self._release(fixed)
+        self.last_status = raw.status
         if raw.values is None:
             return None
         pool, rules = self.problem.pool, self.problem.ruleset

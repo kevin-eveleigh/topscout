@@ -14,6 +14,7 @@ Two cheap bounds bracket every cost before the exact solve:
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from engine.draft import DraftModel
@@ -38,11 +39,22 @@ class DecisionCost:
         return self.status in ("free", "optimal")
 
 
-def replacement_patch(model: DraftModel, squad: tuple[int, ...], player: int, decision: str):
+def replacement_patch(
+    model: DraftModel,
+    squad: tuple[int, ...],
+    player: int,
+    decision: str,
+    *,
+    locks: Iterable[int] = (),
+    excludes: Iterable[int] = (),
+):
     """Best squad reachable from `squad` by one same-position swap that honours the
-    decision, the budget, the club cap, locks and excludes. None if no swap is legal."""
+    decision, the budget, the club cap, and the problem's plus any extra locks and
+    excludes (a branch's earlier decisions). None if no swap is legal."""
     problem = model.problem
     pool, rules = problem.pool, problem.ruleset
+    locked = problem.locks | frozenset(locks)
+    excluded = problem.excludes | frozenset(excludes)
     members = set(squad)
     target = pool.player(player)
     if decision == "exclude":
@@ -54,14 +66,14 @@ def replacement_patch(model: DraftModel, squad: tuple[int, ...], player: int, de
                 if p.position == target.position
                 and p.id not in members
                 and p.id != player
-                and p.id not in problem.excludes
+                and p.id not in excluded
             ],
         )
     elif decision == "include":
         outs = [
             pid
             for pid in squad
-            if pool.player(pid).position == target.position and pid not in problem.locks
+            if pool.player(pid).position == target.position and pid not in locked
         ]
         ins = [player]
     else:
