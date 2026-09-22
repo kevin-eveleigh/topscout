@@ -1,0 +1,829 @@
+<title>TopScout Solver Spike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=JetBrains+Mono:wght@400;500&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<style>
+:root {
+  --paper: #f3f5f2; --surface: #fbfcfa; --ink: #16211c; --ink-2: #4b5852; --muted: #75827b;
+  --rule: #dbe1dc; --grid: #e4e9e5; --axis: #c2cac5; --band: #eaeeea; --band-2: #dde3de;
+  --accent: #186b47; --accent-soft: #e2eee7;
+  --v3: #2a78d6; --v3-soft: rgba(42,120,214,.13); --old: #eb6834; --bound: #a1aba5;
+  --good: #0ca30c; --warn: #fab219; --crit: #d03b3b;
+  --good-ink: #0a6a0a; --warn-ink: #7f5300; --crit-ink: #ad2b2b;
+  --display: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --sans: "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0e1311; --surface: #171d1a; --ink: #eaf0eb; --ink-2: #b4bfb8; --muted: #8a978f;
+    --rule: #29312d; --grid: #232a26; --axis: #3a443f; --band: #1e2521; --band-2: #27302b;
+    --accent: #5cc494; --accent-soft: #16301f;
+    --v3: #3987e5; --v3-soft: rgba(57,135,229,.18); --old: #d95926; --bound: #5f6a64;
+    --good-ink: #3fcf3f; --warn-ink: #fab219; --crit-ink: #f07070;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e1311; --surface: #171d1a; --ink: #eaf0eb; --ink-2: #b4bfb8; --muted: #8a978f;
+  --rule: #29312d; --grid: #232a26; --axis: #3a443f; --band: #1e2521; --band-2: #27302b;
+  --accent: #5cc494; --accent-soft: #16301f;
+  --v3: #3987e5; --v3-soft: rgba(57,135,229,.18); --old: #d95926; --bound: #5f6a64;
+  --good-ink: #3fcf3f; --warn-ink: #fab219; --crit-ink: #f07070;
+}
+
+body { background: var(--paper); color: var(--ink); font: 17px/1.55 var(--sans); padding-inline: 16px; padding-block: 0 72px; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 68ch; }
+h1, h2 { font-family: var(--display); font-weight: 800; letter-spacing: .01em; line-height: 1.02; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.6rem, 7vw, 4.4rem); }
+h2 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
+h3 { font: 700 1.05rem/1.3 var(--sans); margin: 0; }
+p { margin: 0; }
+code { font: .86em var(--mono); background: var(--band); padding: .08em .35em; border-radius: 4px; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, [tabindex]:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.num { font-variant-numeric: tabular-nums; }
+
+header { padding-block: 40px 28px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.eyebrow { font: 600 .78rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.deck { font-size: 1.2rem; color: var(--ink-2); max-width: 60ch; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .92rem; padding-block: 12px; border-block: 1px solid var(--rule); }
+nav.toc a { color: var(--ink-2); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; display: grid; gap: 4px; align-content: start; }
+.tile .label { font-size: .88rem; color: var(--ink-2); }
+.tile .value { font: 700 2.1rem/1.1 var(--sans); letter-spacing: -.01em; }
+.tile .note { font-size: .88rem; color: var(--muted); }
+
+section { padding-block: 44px 8px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--rule); margin-top: 40px; }
+section > .head { display: grid; gap: 8px; }
+.kicker { font: 600 .76rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 600 .78rem/1 var(--sans); padding: 5px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); white-space: nowrap; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.chip.good { color: var(--good-ink); } .chip.good .dot { background: var(--good); }
+.chip.warn { color: var(--warn-ink); } .chip.warn .dot { background: var(--warn); }
+.chip.crit { color: var(--crit-ink); } .chip.crit .dot { background: var(--crit); }
+.chip.info { color: var(--ink-2); } .chip.info .dot { background: var(--bound); }
+.chip.accent { color: var(--accent); border-color: var(--accent); }
+
+.fixes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.fixes li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: baseline; }
+
+figure { margin: 0; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 18px 14px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+figcaption { font-size: .92rem; color: var(--ink-2); max-width: 75ch; }
+.chart { width: 100%; min-height: 40px; }
+.chart svg { display: block; overflow: visible; }
+.scroll { overflow-x: auto; }
+.scroll > svg { min-width: 760px; width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .86rem; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.sw.line { height: 2px; border-radius: 1px; }
+.sw.dot { width: 10px; height: 10px; border-radius: 50%; }
+.sw.tick { width: 2px; height: 12px; border-radius: 0; }
+
+svg text { fill: var(--ink-2); font-family: var(--sans); font-size: 12.5px; }
+svg .lbl-strong { fill: var(--ink); font-weight: 600; }
+svg .lbl-muted { fill: var(--muted); font-size: 11.5px; }
+svg .val { fill: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+svg .tickt { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg .gridl { stroke: var(--grid); stroke-width: 1; }
+svg .axisl { stroke: var(--axis); stroke-width: 1; }
+svg .hit { cursor: default; outline: none; }
+svg .hit:hover .mark, svg .hit:focus .mark { filter: brightness(1.12); }
+svg .hit:focus-visible .hl { stroke: var(--accent); stroke-width: 2; }
+
+details > summary { cursor: pointer; font-size: .88rem; color: var(--ink-2); list-style: none; display: inline-flex; gap: 6px; align-items: center; }
+details > summary::before { content: "▸"; transition: transform .15s; }
+details[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+.table-wrap { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; color: var(--ink-2); font-size: .82rem; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.ledger { font-variant-numeric: tabular-nums; display: grid; gap: 4px; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; max-width: 520px; }
+.ledger div { display: flex; justify-content: space-between; gap: 16px; }
+.ledger .total { border-top: 1px solid var(--rule); padding-top: 6px; font-weight: 700; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 14px 16px; border-radius: 0 10px 10px 0; max-width: 72ch; }
+
+ol.proposals { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: p; }
+ol.proposals li { counter-increment: p; display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 10px; align-items: baseline; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
+ol.proposals li::before { content: counter(p); font: 800 1.3rem/1 var(--display); color: var(--muted); }
+ol.proposals li.off { opacity: .62; }
+ol.proposals li.off p { text-decoration: line-through; text-decoration-color: var(--muted); }
+ol.proposals p { font-size: .95rem; }
+ol.proposals strong { display: block; font-size: 1rem; }
+@media (max-width: 560px) {
+  ol.proposals li { grid-template-columns: 1.8rem 1fr; }
+  ol.proposals li .chip { grid-column: 2; justify-self: start; }
+  .fixes li { grid-template-columns: 1fr; gap: 4px; }
+}
+
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 6px 20px rgba(0,0,0,.14); border-radius: 8px; padding: 8px 10px; font-size: .84rem; display: grid; gap: 3px; max-width: 280px; }
+.tip-row { display: flex; align-items: center; gap: 8px; }
+.tip-row strong { font-variant-numeric: tabular-nums; }
+.tip-row span:last-child { color: var(--ink-2); }
+.tip-key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: .86rem; color: var(--muted); display: grid; gap: 4px; }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">TopScout · slice 1 · engine spike · measured 22 Sep 2026</div>
+  <h1>The exact-solver bet holds</h1>
+  <p class="deck">Every Scorito TopCoach decision solved to a <em>proven</em> optimum on the real 13-round horizon, fast enough for draft night. Three things need fixing before 8 January; none of them threatens the approach.</p>
+  <div class="tiles">
+    <div class="tile"><span class="label">Worst cold phase draft</span><span class="value">8.3 s</span><span class="note">target under 30 s · 430 players × 13 rounds</span></div>
+    <div class="tile"><span class="label">Gain over the old optimizer</span><span class="value">+0.80%</span><span class="note">+113 pts, same objective, same player pool</span></div>
+    <div class="tile"><span class="label">Pepi's exact exclusion cost</span><span class="value">2.17%</span><span class="note">the old estimators said 3.6–5.4%</span></div>
+    <div class="tile"><span class="label">First draft screen</span><span class="value">52.8 s</span><span class="note"><span class="chip warn"><span class="dot"></span>tight</span> target under 60 s, on an M1</span></div>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#season">Season</a><a href="#speed">Speed</a><a href="#old">Old vs v3</a><a href="#plateau">Plateau</a><a href="#costs">Decision costs</a><a href="#session">Draft screen</a><a href="#transfers">Transfers</a><a href="#realized">Actual points</a><a href="#vps">VPS</a><a href="#rules">Game rules</a><a href="#proposals">Proposals</a><a href="#caveats">Caveats</a>
+  </nav>
+</header>
+
+<div class="prose" style="display:grid;gap:12px">
+  <h3>What doesn't fully hold yet</h3>
+  <ul class="fixes">
+    <li><span class="chip crit"><span class="dot"></span>1 of 18 over</span><span>One exact decision re-solve took <strong>20.4 s</strong> against a 10 s target. A per-question time limit that shows a bound range handles it (D16 already allows that).</span></li>
+    <li><span class="chip warn"><span class="dot"></span>tight</span><span>The first draft screen takes <strong>52.8 s</strong> on an Apple M1, with no headroom for a slower cloud CPU. Stream it: brackets for every question at about 12 s, exact costs fill in.</span></li>
+    <li><span class="chip warn"><span class="dot"></span>sizing</span><span>Memory peaks at about <strong>0.8 GB per draft session</strong>. The smallest VPS is too small; plan for 4 GB.</span></li>
+    <li><span class="chip info"><span class="dot"></span>too early</span><span>After 3 of 13 played rounds, actual points show <strong>no signal either way</strong>, which is what the noise predicts.</span></li>
+  </ul>
+</div>
+
+<section id="season">
+  <div class="head prose"><span class="kicker">Context</span><h2>Where run 365 sits in the season</h2>
+  <p>The spike uses projection run 365: the first-half locked stretch, rounds 5–17. Two of those rounds are super-captain rounds (×3). Rounds 5–7 have been played, so they have official points. The second half is ruleset version 2: free changes from round 18, locked from round 23 (provisional).</p></div>
+  <figure>
+    <div class="chart" id="c-season" role="img" aria-label="Season strip of 34 rounds: free 1–4, locked 5–17 (the spike horizon, rounds 5–7 played), free 18–22, locked 23–34 provisional; super-captain rounds 11, 17, 26 and 34."></div>
+    <div class="legend"><span><i class="sw" style="background:var(--v3-soft);outline:1.5px solid var(--v3)"></i>spike horizon (run 365)</span><span><i class="sw" style="background:var(--v3)"></i>played, official points</span><span><i class="sw" style="background:var(--band-2)"></i>locked stretch</span><span><i class="sw" style="background:var(--surface);outline:1px solid var(--axis)"></i>free changes</span></div>
+    <figcaption>Two point-in-time market snapshots feed every comparison: <strong>08-31</strong> (the moment the old optimizer's last run started, 430 players) and <strong>09-04</strong> (the first-half lock, 404 players; 26 left when the transfer window closed, Ayase Ueda among them).</figcaption>
+  </figure>
+</section>
+
+<section id="speed">
+  <div class="head prose"><span class="kicker">Speed</span><h2>Every model inside its target but one question</h2>
+  <p>One thread, HiGHS 1.15, Apple M1. Every phase solve closes at the root node: the time goes into root cuts and heuristics, not branching. Mind the log scale: the models span four orders of magnitude.</p></div>
+  <figure>
+    <div class="legend"><span><i class="sw dot" style="background:var(--v3)"></i>measured (median where repeated)</span><span><i class="sw line" style="background:var(--bound);height:3px"></i>range of runs</span><span><i class="sw tick" style="background:var(--ink)"></i>target</span><span><i class="sw dot" style="background:var(--crit)"></i>over target</span></div>
+    <div class="chart" id="c-speed"></div>
+    <figcaption>Decision re-solves: median 1.3 s, p90 7.4 s, maximum 20.4 s (Mauro Júnior). Starting from the replacement patch only helps when the patch is already near-optimal: four cheap-filler questions dropped from 9–11 s to 1.3–2.7 s.</figcaption>
+    <details><summary>Show as a table</summary><div class="table-wrap"><table>
+      <thead><tr><th>Model</th><th class="r">Build</th><th class="r">Solve</th><th class="r">Peak RSS</th><th>Target</th></tr></thead>
+      <tbody>
+        <tr><td>Lineup (fixed 18, one round)</td><td class="r">–</td><td class="r">4 ms median, 22 ms max</td><td class="r">45 MB</td><td>–</td></tr>
+        <tr><td>Round draft (round 5 / super-captain round 11)</td><td class="r">0.02 s</td><td class="r">0.05 s / 0.41 s</td><td class="r">69 MB</td><td>–</td></tr>
+        <tr><td>Phase draft, cold, 08-31 (17,200 columns, 11,295 rows)</td><td class="r">0.02 s</td><td class="r">8.30 / 8.37 / 8.32 s</td><td class="r">≈530 MB</td><td>&lt; 30 s ✓</td></tr>
+        <tr><td>Phase draft, cold, 09-04</td><td class="r">0.02 s</td><td class="r">1.2 s</td><td class="r">126 MB</td><td>&lt; 30 s ✓</td></tr>
+        <tr><td>Decision re-solve, reused model, patch start (18)</td><td class="r">–</td><td class="r">1.3 s median, 7.4 s p90, 20.4 s max</td><td class="r">803 MB (session)</td><td>&lt; 10 s: 17 of 18</td></tr>
+        <tr><td>Same, no MIP start</td><td class="r">–</td><td class="r">1.6 s median, 18.4 s max</td><td class="r"></td><td></td></tr>
+        <tr><td>LP bound + replacement patch, per question</td><td class="r">–</td><td class="r">0.08 s + 0.08 s</td><td class="r"></td><td>✓</td></tr>
+        <tr><td>First draft screen</td><td class="r"></td><td class="r">52.8 s</td><td class="r"></td><td>&lt; 60 s, tight</td></tr>
+        <tr><td>Alternatives (20, distance ≥ 3)</td><td class="r"></td><td class="r">8–26 s each, 208–355 s total</td><td class="r">≈750 MB</td><td>background only</td></tr>
+        <tr><td>Transfer plan (10 or 13 rounds, 2 golden subs)</td><td class="r"></td><td class="r">0.6–0.9 s</td><td class="r">–</td><td>✓</td></tr>
+      </tbody></table></div></details>
+  </figure>
+</section>
+
+<section id="old">
+  <div class="head prose"><span class="kicker">Old optimizer vs v3</span><h2>One objective, one pool: exact wins by 0.8%</h2>
+  <p>Each of the old optimizer's 47 sampled squads is re-scored under the v3 objective: exact lineups, expected-value captain, ×3 in rounds 11 and 17, on the 08-31 market the old run saw. The MILP must beat all of them. That part is only a sanity check, because an old squad is a feasible point.</p></div>
+  <figure>
+    <div class="legend"><span><i class="sw dot" style="background:var(--old)"></i>old optimizer squad, re-scored</span><span><i class="sw dot" style="background:var(--v3)"></i>v3 exact optimum</span><span><i class="sw" style="background:var(--band-2)"></i>within 2.5% of the old best</span></div>
+    <div class="chart" id="c-old"></div>
+    <figcaption>The old sample scatters 6.05% wide, and 36 of 47 squads sit within 2.5% of its best. The v3 optimum shares 13 of 18 players with the old best: it swaps Hadj Moussa, Valente, Rots, Bednarek and Schouten for Ueda, Tadic, Koopmeiners and two fillers. Expected-value captaining makes a second 6M forward pay.</figcaption>
+    <details><summary>Show as a table</summary><div class="table-wrap"><table>
+      <thead><tr><th>Old sample run</th><th class="r">Old best, own objective</th><th class="r">Old best, re-scored</th><th class="r">v3 exact</th><th class="r">v3 gain</th></tr></thead>
+      <tbody>
+        <tr><td>1 · Base, no locks, 47 squads</td><td class="r">14,042.17</td><td class="r">14,113.36</td><td class="r">14,226.41</td><td class="r">+0.80%</td></tr>
+        <tr><td>2 · 4 locks, 2 excludes</td><td class="r">13,958.86</td><td class="r">14,030.06</td><td class="r">14,098.69</td><td class="r">+0.49%</td></tr>
+        <tr><td>3 · 5 locks, 2 excludes</td><td class="r">13,963.49</td><td class="r">14,034.68</td><td class="r">14,098.69</td><td class="r">+0.46%</td></tr>
+      </tbody></table></div></details>
+  </figure>
+</section>
+
+<section id="plateau">
+  <div class="head prose"><span class="kicker">The 2.5% plateau</span><h2>It survives, at half the width</h2>
+  <p>Twenty alternatives, each at least 3 players different from every earlier one. What "different" means decides the answer. Counting all 18 players lets the solver swap bench and tribune fillers, the old "tribune twins" problem, and reports a fake plateau. Counting only the scoring core (players starting in 7 or more of 13 rounds) measures squads that really play differently.</p></div>
+  <figure>
+    <div class="legend"><span><i class="sw line" style="background:var(--v3);height:3px"></i>cut on the scoring core</span><span><i class="sw line" style="background:var(--bound);height:3px"></i>cut on all 18 players</span><span><i class="sw line" style="background:var(--old)"></i>old optimizer's best, re-scored</span></div>
+    <div class="chart" id="c-plateau"></div>
+    <figcaption>Squads that start different players cost 0.26% (#2) to 1.23% (#20), and the six best still beat the old optimizer's best. Only Til, Pepi and el Arguioui appear in all 20. The old 2.5% band mixed real flatness with search error: its best was 0.8% short of the optimum.</figcaption>
+    <details><summary>Show as a table</summary><div class="table-wrap"><table id="t-plateau"><thead><tr><th>#</th><th class="r">Core cut (pts)</th><th class="r">All-18 cut (pts)</th></tr></thead><tbody></tbody></table></div></details>
+  </figure>
+</section>
+
+<section id="costs">
+  <div class="head prose"><span class="kicker">Decision costs</span><h2>What dropping each starter really costs</h2>
+  <p>The exact cost of excluding each player in the optimal squad is one restricted solve. Two cheap bounds bracket it first: the LP relaxation from below, and the replacement patch (swap in the best legal same-position player) from above.</p></div>
+  <figure>
+    <div class="legend"><span><i class="sw dot" style="background:var(--v3)"></i>exact cost</span><span><i class="sw tick" style="background:var(--ink-2)"></i>LP bound (low) and patch (high)</span><span><i class="sw line" style="background:var(--bound);height:3px"></i>bracket</span></div>
+    <div class="chart" id="c-costs"></div>
+    <figcaption>The LP bound ranks the six most expensive questions in exactly the right order, at 0.08 s each, and sits within 30 pts of every exact cost. The patch overstates everything (1.6× for Pepi, 8.8× for Ueda), so it is a start point and an upper bound, not a ranking.</figcaption>
+    <details><summary>Show as a table</summary><div class="table-wrap"><table id="t-costs"><thead><tr><th>Player</th><th class="r">Price</th><th class="r">Exact</th><th class="r">% of optimum</th><th class="r">LP bound</th><th class="r">Patch</th><th class="r">Re-solve</th></tr></thead><tbody></tbody></table></div></details>
+  </figure>
+  <div class="two">
+    <figure>
+      <h3>Pepi, by every estimator</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--v3)"></i>v3 exact</span><span><i class="sw" style="background:var(--bound)"></i>v3 bounds</span><span><i class="sw" style="background:var(--old)"></i>old optimizer</span></div>
+      <div class="chart" id="c-pepi"></div>
+      <figcaption>All under the v3 objective on the 08-31 market. † The old constrained search used the captain-blend objective, so its 2.08% is context only.</figcaption>
+    </figure>
+    <figure>
+      <h3>The old wizard's first screen, re-asked exactly</h3>
+      <div class="table-wrap" style="margin:0"><table>
+        <thead><tr><th>Player</th><th class="r">Old wizard</th><th class="r">Exact</th></tr></thead>
+        <tbody>
+          <tr><td>Pepi</td><td class="r">2.49%</td><td class="r">2.17%</td></tr>
+          <tr><td>Tengstedt</td><td class="r">1.98%</td><td class="r">0.56%</td></tr>
+          <tr><td>Goes</td><td class="r">1.07%</td><td class="r">0.11%</td></tr>
+          <tr><td>De Busser</td><td class="r">0.37%</td><td class="r">0.71%</td></tr>
+          <tr><td>Flamingo</td><td class="r">0.31%</td><td class="r">0.53%</td></tr>
+          <tr><td>Zechiël</td><td class="r">0.00%</td><td class="r">0.21%</td></tr>
+        </tbody></table></div>
+      <figcaption>Indicative only: the old numbers were noisy and used a different captain rule. Still, the order of the questions changes: Goes and Tengstedt looked expensive to drop and are cheap.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="session">
+  <div class="head prose"><span class="kicker">The draft screen</span><h2>Show the brackets first, then fill in exact costs</h2>
+  <p>As measured, the first screen waits for every exact cost before showing anything: 52.8 s, with one question alone taking 20.4 s. The proposed flow shows the LP–patch bracket for every question at about 12 s and fills in exact costs as they land. Each solve is capped at 10 s and falls back to a bound range.</p></div>
+  <figure>
+    <div class="legend"><span><i class="sw" style="background:var(--v3)"></i>exact solve</span><span><i class="sw" style="background:var(--bound)"></i>brackets (LP + patch, 18 questions)</span><span><i class="sw" style="background:var(--v3);opacity:.55"></i>capped at 10 s, shows a range</span><span><i class="sw tick" style="background:var(--ink)"></i>60 s target</span><span><i class="sw tick" style="background:var(--accent)"></i>screen usable</span></div>
+    <div class="chart" id="c-session"></div>
+    <figcaption>Same solves in both rows. The proposal changes when the screen appears and caps the one slow question; on a slower cloud CPU, that is the difference between missing and meeting the target.</figcaption>
+  </figure>
+  <figure>
+    <h3>Proposed per-question flow</h3>
+    <div class="scroll">
+      <svg viewBox="0 0 1000 300" style="color:var(--ink-2)" role="img" aria-label="Proposed decision-cost flow: a decision that agrees with the baseline costs zero with no solve; otherwise bracket it with the LP bound and replacement patch; if the bracket is narrower than one unit the patch is exact; otherwise solve from the patch with a 10 second limit, returning a point cost if optimal or a bound range on time limit.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+          <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--accent)"/></marker>
+        </defs>
+        <g style="color:var(--ink-2)" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="10" y="118" width="150" height="62" rx="8" style="fill:var(--surface)"/>
+          <rect x="205" y="118" width="160" height="62" rx="8" style="fill:var(--surface)"/>
+          <rect x="410" y="118" width="180" height="62" rx="8" style="fill:var(--surface)"/>
+          <rect x="635" y="118" width="150" height="62" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+          <rect x="830" y="118" width="160" height="62" rx="8" style="fill:var(--surface)"/>
+          <rect x="205" y="18" width="160" height="56" rx="8" style="fill:var(--band)"/>
+          <rect x="635" y="18" width="150" height="56" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+          <rect x="830" y="18" width="160" height="56" rx="8" style="fill:var(--band)"/>
+          <rect x="830" y="226" width="160" height="56" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+          <line x1="160" y1="149" x2="202" y2="149" marker-end="url(#ar)"/>
+          <line x1="365" y1="149" x2="407" y2="149" marker-end="url(#ar)"/>
+          <line x1="590" y1="149" x2="632" y2="149" marker-end="url(#ar)"/>
+          <line x1="285" y1="118" x2="285" y2="77" marker-end="url(#ar)"/>
+          <line x1="785" y1="149" x2="827" y2="149" marker-end="url(#ar)"/>
+          <line x1="710" y1="118" x2="710" y2="77" style="stroke:var(--accent)" marker-end="url(#ara)"/>
+          <line x1="910" y1="118" x2="910" y2="77" marker-end="url(#ar)"/>
+          <line x1="910" y1="180" x2="910" y2="223" style="stroke:var(--accent)" marker-end="url(#ara)"/>
+        </g>
+        <g text-anchor="middle">
+          <text x="85" y="145" class="lbl-strong">Question</text><text x="85" y="164">include or exclude p</text>
+          <text x="285" y="145" class="lbl-strong">Agrees with the</text><text x="285" y="164">baseline squad?</text>
+          <text x="500" y="145" class="lbl-strong">Bracket, ≈0.16 s</text><text x="500" y="164">LP bound ≤ cost ≤ patch</text>
+          <text x="710" y="145" class="lbl-strong">Bracket closed?</text><text x="710" y="164">patch − LP &lt; 1 unit</text>
+          <text x="910" y="145" class="lbl-strong">Exact solve</text><text x="910" y="164">start = patch, 10 s cap</text>
+          <text x="285" y="42" class="lbl-strong">Cost = 0</text><text x="285" y="61">no solve</text>
+          <text x="710" y="42" class="lbl-strong">Cost = patch</text><text x="710" y="61">no solve · 2 of 18</text>
+          <text x="910" y="42" class="lbl-strong">Point cost</text><text x="910" y="61">proven optimal</text>
+          <text x="910" y="250" class="lbl-strong">Bound range</text><text x="910" y="269">never a point cost</text>
+        </g>
+        <g>
+          <text class="lbl-muted" x="293" y="102">yes</text><text class="lbl-muted" x="386" y="141" text-anchor="middle">no</text>
+          <text class="lbl-muted" x="718" y="102">yes</text><text class="lbl-muted" x="806" y="141" text-anchor="middle">no</text>
+          <text class="lbl-muted" x="918" y="102">optimal</text><text class="lbl-muted" x="918" y="208">time limit</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Green marks what changes from the design doc: the no-solve shortcut when the bracket closes, and the time-limited solve that falls back to a range. A decision that agrees with the baseline was always free; a question needs at most one restricted solve, not two.</figcaption>
+  </figure>
+</section>
+
+<section id="transfers">
+  <div class="head prose"><span class="kicker">Transfers</span><h2>A golden sub has to beat its 250</h2>
+  <p>Each unused golden sub is worth +250, so a swap is only worth making if it gains more than that. Players who left the market stay in the pool as unbuyable with zero xp, so a roster holding one still solves and gets "sell" advice.</p></div>
+  <div class="two">
+    <div class="ledger" aria-label="Ueda transfer ledger">
+      <div><span><strong>Ueda out → Hadj Moussa in</strong>, round 5</span><span></span></div>
+      <div><span>Extra xp, rounds 5–17</span><span>+402.08</span></div>
+      <div><span>Golden-sub bonus forfeited</span><span>−250.00</span></div>
+      <div class="total"><span>Net gain of the swap</span><span>+152.08</span></div>
+    </div>
+    <div class="prose" style="display:grid;gap:8px;align-content:start">
+      <p>The 08-31 optimum still held Ueda when the lock arrived; he left Scorito's market on 1 September. The model sells him in round 5 and is solved in 0.9 s.</p>
+      <p>For the squad actually picked at the 09-04 lock, nothing has changed since (same projection run), and the model correctly advises no swap for rounds 8–17, in 0.6 s.</p>
+    </div>
+  </div>
+</section>
+
+<section id="realized">
+  <div class="head prose"><span class="kicker">Actual points · running check</span><h2>Rounds 5–7 of 13: no signal yet</h2>
+  <p>Lineups are picked on projections, then scored on official Scorito points. This is partial by design: the reading updates as rounds are played, and the full 13-round reading lands after round 17 (results around 21 December).</p></div>
+  <div class="two">
+    <figure>
+      <h3>Points per played round</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--v3)"></i>v3 squad at the 09-04 lock</span><span><i class="sw" style="background:var(--old)"></i>old best, squad #19</span></div>
+      <div class="chart" id="c-rounds"></div>
+      <figcaption>Totals: v3 2,902, old best 2,955. The old best is also the luckiest of the old top 10 (mean 2,660, range 2,434–2,955).</figcaption>
+    </figure>
+    <figure>
+      <h3>The gap against the noise</h3>
+      <div class="chart" id="c-noise"></div>
+      <figcaption>The two squads differ in 4 players, so their realized gap over 3 rounds has an SD of about 220 pts (per-appearance SD ≈ 45, 2025-26). A −53 gap is about 0.2 SD: no evidence either way. This check catches gross failure, not small edges.</figcaption>
+    </figure>
+  </div>
+  <details><summary>Show as a table</summary><div class="table-wrap"><table>
+    <thead><tr><th>Squad</th><th class="r">R5</th><th class="r">R6</th><th class="r">R7</th><th class="r">Total</th></tr></thead>
+    <tbody>
+      <tr><td>v3 at the 09-04 lock</td><td class="r">947</td><td class="r">822</td><td class="r">1,133</td><td class="r">2,902</td></tr>
+      <tr><td>Old best, squad #19</td><td class="r">1,009</td><td class="r">838</td><td class="r">1,108</td><td class="r">2,955</td></tr>
+      <tr><td>Old top 10, mean (range)</td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r">2,660 (2,434–2,955)</td></tr>
+      <tr><td>v3 at 08-31, still holding Ueda (not a fair reading)</td><td class="r">950</td><td class="r">510</td><td class="r">798</td><td class="r">2,258</td></tr>
+    </tbody></table></div></details>
+</section>
+
+<section id="vps">
+  <div class="head prose"><span class="kicker">VPS sizing</span><h2>Plan for 4 GB and fast single cores</h2>
+  <p>Solves are single-threaded, and memory depends on the instance. The same model needs 126 MB at the 09-04 lock and about 530 MB on the harder 08-31 market. That's not symmetry detection (turning it off saves only 50 MB); it's HiGHS's cut and conflict pools, which a pool cap trims to 422 MB at the same speed.</p></div>
+  <figure>
+    <div class="chart" id="c-mem"></div>
+    <figcaption>Peak resident memory per measurement process. With two concurrent solves (D6) plus Postgres, the API and the alerts worker, 2 GB would swap or run out of memory on draft night.</figcaption>
+  </figure>
+  <div class="callout prose"><strong>Recommendation:</strong> a 3–4 vCPU instance with 4–8 GB, which should still fit the design's €5–10 a month (check current pricing). An M1 core is faster than a typical shared cloud vCPU, so run <code>scripts/spike_measure.py</code> on the chosen box in slice 2, before relying on the December load test.</div>
+</section>
+
+<section id="rules">
+  <div class="head prose"><span class="kicker">Game rules and sync · T2</span><h2>Answered 22 September, now ruleset v2</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Question</th><th>Answer</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Bench auto-subs</td><td>None: starters, bench and tribune are set by hand every round.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
+      <tr><td>Match of the week</td><td>An exact score is 128 in total, the right outcome alone 64. The pick weighs both at 64.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
+      <tr><td>Golden subs</td><td>Max 2 per half, +250 for each unused one, no separate cost.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
+      <tr><td>Super-captain rounds</td><td>Four per season: 11, 17, 26 and 34 in 2026-27.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
+      <tr><td>Scrapped trial rounds</td><td>Varies per half (0–3); none announced for the winter. Not modelled: you always field the best team.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
+      <tr><td>Second-half lock</td><td>Team definitive 13-02-2027, read as round 23 (free rounds 18–22). Round 22 if Scorito moves its deadline to 13 February; Scorito's own API still says 5 February.</td><td><span class="chip warn"><span class="dot"></span>provisional</span></td></tr>
+      <tr><td>Second-half budget</td><td>50M per Scorito's live data; confirm when the window opens on 18 December.</td><td><span class="chip warn"><span class="dot"></span>provisional</span></td></tr>
+      <tr><td>Bookmarklet POST</td><td>Works today, but every POST fires two report-only CSP violations to Scorito, and the staged policy would block it.</td><td><span class="chip warn"><span class="dot"></span>fragile</span></td></tr>
+      <tr><td>Lineup data</td><td><code>weekselection</code> gives each player's role code, the formation and the captain; <code>teamselection</code> gives the squad.</td><td><span class="chip good"><span class="dot"></span>readable</span></td></tr>
+      <tr><td>Rivals' teams</td><td>Previous round only (points and lineup). Current lineups and captains are hidden until the deadline; in the locked stretch the squad is effectively visible; trial rounds are hidden.</td><td><span class="chip good"><span class="dot"></span>known</span></td></tr>
+      <tr><td>Mobile</td><td>You play in a laptop browser and use the Scorito app on the phone; the app can't run a bookmarklet.</td><td><span class="chip good"><span class="dot"></span>known</span></td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="proposals">
+  <div class="head prose"><span class="kicker">For your call</span><h2>Proposed design-doc changes</h2>
+  <p>None are applied to the design doc yet. Numbers match <code>docs/spike-results.md</code>.</p></div>
+  <ol class="proposals">
+    <li><div><strong>One restricted solve per question, at most</strong><p>A decision that agrees with the baseline costs 0 with no solve; skip the solve too when the bracket closes.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Rank questions by the LP bound</strong><p>It matched the exact top 6 in order at 0.08 s each. The patch is only a MIP start and an upper bound.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Stream the first screen, cap each solve</strong><p>Brackets at about 12 s, exact costs fill in, 10 s limit with a bound range. Success criterion becomes "p90 under 10 s, every question time-limited".</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Alternatives cut on the scoring core</strong><p>Not all 18 players. They take 8–26 s each, so 3–5 as a background job, not 20 inline.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Define D9 determinism as implemented</strong><p>Integer objectives, a gap below one unit, an oracle cross-check on every solve, canonical twins, and solver state cleared before each solve.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Prices and market membership as validity intervals</strong><p>Pools are built as of a timestamp; departed players stay representable (26 left between 08-31 and 09-04).</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Transfers give forced-sell advice for departures</strong><p>The Ueda case: +152 net after the forfeited 250.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Bookmarklet opens TopScout with the payload in the URL fragment</strong><p>No dependence on Scorito's connect-src, no violation reports naming us, no import token in the bookmarklet.</p></div><span class="chip accent">for approval</span></li>
+    <li class="off"><div><strong>Upside-seeking round mode for scrapped trial rounds</strong><p>Not worth modelling: it varies, none for the winter, and you always field the best team.</p></div><span class="chip info"><span class="dot"></span>withdrawn</span></li>
+    <li><div><strong>VPS: 3–4 vCPU and 4 GB minimum</strong><p>Benchmark the chosen box in slice 2.</p></div><span class="chip accent">for approval</span></li>
+    <li><div><strong>Expose the exact lineup oracle</strong><p>Milliseconds per squad, no solver: for scoring and backtests. The lineup MILP stays for future role locks.</p></div><span class="chip accent">for approval</span></li>
+    <li class="off"><div><strong>Rival-aware from squads with predicted lineups</strong><p>Rival knowledge only pays in the last 2–3 rounds of the season; revisit before the run-in.</p></div><span class="chip info"><span class="dot"></span>parked</span></li>
+    <li><div><strong>Friends' squads from one member's league view</strong><p>In the locked stretch every member's squad is visible to the league, so your laptop sync can cover app-only friends from the second locked round on. Opt-in per friend; paste fallback stays.</p></div><span class="chip accent">for approval</span></li>
+  </ol>
+</section>
+
+<section id="caveats">
+  <div class="head prose"><span class="kicker">Caveats</span><h2>What these numbers don't say</h2></div>
+  <ul class="plain prose">
+    <li><strong>xp</strong> is run 365's raw projection. Injured players are already near zero; departures come through market membership. The old pool's availability scaling isn't reproduced, so old squads are re-scored rather than the old optimizer re-run.</li>
+    <li><strong>Clubs</strong> are current clubs; the source has no club history.</li>
+    <li><strong>Machine.</strong> Timings are from an Apple M1. Determinism (each model 20× byte-identical, shuffled input giving the same answer) was verified on macOS arm64 only; Linux CI will confirm it across platforms.</li>
+    <li><strong>Actual points</strong> cover 3 of 13 rounds. They catch gross failure, not small edges.</li>
+  </ul>
+</section>
+
+<footer>
+  <span>Source: <code>~/TopScout/docs/spike-results.md</code>, raw numbers in <code>docs/spike-measurements.json</code>, reproducible with <code>uv run python scripts/spike_measure.py</code>.</span>
+  <span>Projection run 365 (2026-27, rounds 5–17) · HiGHS 1.15.1 · Python 3.13 · ruleset 2026-27 v2.</span>
+</footer>
+</div>
+<div id="tip" hidden role="tooltip"></div>
+
+<script id="data" type="application/json">{"played": [5, 6, 7], "v3_opt": 14226.41, "old": [{"id": 19, "old": 14042.17, "v3": 14113.36, "pepi": true}, {"id": 44, "old": 14024.94, "v3": 14096.97, "pepi": true}, {"id": 30, "old": 13971.97, "v3": 14050.11, "pepi": true}, {"id": 1, "old": 13962.1, "v3": 14039.39, "pepi": true}, {"id": 36, "old": 13965.73, "v3": 14036.92, "pepi": true}, {"id": 26, "old": 13945.11, "v3": 14022.4, "pepi": true}, {"id": 15, "old": 13940.14, "v3": 14016.59, "pepi": true}, {"id": 6, "old": 13915.94, "v3": 13987.97, "pepi": true}, {"id": 31, "old": 13901.93, "v3": 13978.39, "pepi": true}, {"id": 12, "old": 13846.61, "v3": 13961.42, "pepi": true}, {"id": 43, "old": 13884.04, "v3": 13961.33, "pepi": true}, {"id": 24, "old": 13837.2, "v3": 13952.55, "pepi": true}, {"id": 42, "old": 13843.37, "v3": 13920.66, "pepi": true}, {"id": 29, "old": 13798.7, "v3": 13914.12, "pepi": true}, {"id": 40, "old": 13774.77, "v3": 13890.19, "pepi": true}, {"id": 17, "old": 13774.14, "v3": 13888.57, "pepi": true}, {"id": 33, "old": 13774.14, "v3": 13888.57, "pepi": true}, {"id": 34, "old": 13762.72, "v3": 13877.14, "pepi": true}, {"id": 39, "old": 13789.62, "v3": 13866.91, "pepi": true}, {"id": 4, "old": 13775.69, "v3": 13852.98, "pepi": true}, {"id": 3, "old": 13731.09, "v3": 13845.51, "pepi": true}, {"id": 45, "old": 13731.09, "v3": 13845.51, "pepi": true}, {"id": 5, "old": 13761.79, "v3": 13839.08, "pepi": true}, {"id": 10, "old": 13761.79, "v3": 13839.08, "pepi": true}, {"id": 28, "old": 13761.79, "v3": 13839.08, "pepi": true}, {"id": 22, "old": 13747.52, "v3": 13824.81, "pepi": true}, {"id": 47, "old": 13706.67, "v3": 13822.09, "pepi": true}, {"id": 14, "old": 13694.45, "v3": 13808.88, "pepi": true}, {"id": 37, "old": 13690.27, "v3": 13805.69, "pepi": true}, {"id": 41, "old": 13685.79, "v3": 13800.6, "pepi": true}, {"id": 27, "old": 13678.92, "v3": 13794.34, "pepi": true}, {"id": 20, "old": 13674.54, "v3": 13789.96, "pepi": true}, {"id": 35, "old": 13643.41, "v3": 13775.59, "pepi": true}, {"id": 16, "old": 13638.32, "v3": 13771.66, "pepi": true}, {"id": 46, "old": 13691.23, "v3": 13767.68, "pepi": true}, {"id": 21, "old": 13652.18, "v3": 13767.6, "pepi": true}, {"id": 2, "old": 13590.42, "v3": 13705.84, "pepi": true}, {"id": 8, "old": 13552.17, "v3": 13685.54, "pepi": true}, {"id": 38, "old": 13552.17, "v3": 13685.54, "pepi": true}, {"id": 7, "old": 13538.47, "v3": 13671.81, "pepi": true}, {"id": 32, "old": 13547.49, "v3": 13662.91, "pepi": true}, {"id": 23, "old": 13519.19, "v3": 13652.56, "pepi": true}, {"id": 9, "old": 13477.64, "v3": 13611.01, "pepi": true}, {"id": 25, "old": 13423.84, "v3": 13557.24, "pepi": true}, {"id": 11, "old": 13319.18, "v3": 13345.52, "pepi": false}, {"id": 13, "old": 13232.49, "v3": 13258.87, "pepi": false}, {"id": 18, "old": 13232.49, "v3": 13258.87, "pepi": false}], "plateau": {"core": [14226.41, 14189.8, 14169.68, 14151.31, 14121.84, 14119.12, 14104.03, 14100.16, 14090.33, 14086.44, 14081.49, 14080.68, 14075.3, 14069.3, 14067.71, 14066.7, 14061.67, 14057.97, 14053.41, 14051.33], "squad": [14226.41, 14225.65, 14225.65, 14225.65, 14222.56, 14222.07, 14222.07, 14222.07, 14222.07, 14220.78, 14220.78, 14220.78, 14220.78, 14219.14, 14218.83, 14218.76, 14217.88, 14217.88, 14217.88, 14217.88]}, "costs": [{"name": "Ricardo Pepi", "price": 6000000, "exact_pts": 308.16, "exact_pct": 2.166, "lp_pts": 297.05, "patch_pts": 510.7, "warm_s": 1.257}, {"name": "Guus Til", "price": 5500000, "exact_pts": 107.11, "exact_pct": 0.753, "lp_pts": 86.64, "patch_pts": 340.69, "warm_s": 8.543}, {"name": "Jari De Busser", "price": 2500000, "exact_pts": 101.12, "exact_pct": 0.711, "lp_pts": 74.68, "patch_pts": 238.47, "warm_s": 7.377}, {"name": "Søren Tengstedt", "price": 2000000, "exact_pts": 80.14, "exact_pct": 0.563, "lp_pts": 71.57, "patch_pts": 134.4, "warm_s": 2.356}, {"name": "Ryan Flamingo", "price": 3500000, "exact_pts": 74.76, "exact_pct": 0.526, "lp_pts": 70.49, "patch_pts": 121.17, "warm_s": 1.215}, {"name": "Mauro Júnior", "price": 4500000, "exact_pts": 66.39, "exact_pct": 0.467, "lp_pts": 37.14, "patch_pts": 180.63, "warm_s": 20.435}, {"name": "Gjivai Zechiël", "price": 3500000, "exact_pts": 30.07, "exact_pct": 0.211, "lp_pts": 30.06, "patch_pts": 100.19, "warm_s": 0.56}, {"name": "Mateo Chávez", "price": 2500000, "exact_pts": 29.11, "exact_pct": 0.205, "lp_pts": 19.0, "patch_pts": 99.83, "warm_s": 1.522}, {"name": "Ayase Ueda", "price": 6000000, "exact_pts": 23.71, "exact_pct": 0.167, "lp_pts": 12.55, "patch_pts": 208.07, "warm_s": 1.099}, {"name": "Wouter Goes", "price": 2000000, "exact_pts": 15.26, "exact_pct": 0.107, "lp_pts": 15.25, "patch_pts": 45.66, "warm_s": 0.559}, {"name": "Rafik el Arguioui", "price": 1000000, "exact_pts": 14.21, "exact_pct": 0.1, "lp_pts": 14.21, "patch_pts": 77.0, "warm_s": 0.628}, {"name": "Peer Koopmeiners", "price": 2000000, "exact_pts": 9.2, "exact_pct": 0.065, "lp_pts": -14.83, "patch_pts": 128.28, "warm_s": 0.793}, {"name": "Simon Janssen", "price": 750000, "exact_pts": 3.85, "exact_pct": 0.027, "lp_pts": -14.83, "patch_pts": 15.49, "warm_s": 1.274}, {"name": "Irakli Yegoian", "price": 1250000, "exact_pts": 3.85, "exact_pct": 0.027, "lp_pts": -16.77, "patch_pts": 70.56, "warm_s": 1.073}, {"name": "Dusan Tadic", "price": 3500000, "exact_pts": 3.85, "exact_pct": 0.027, "lp_pts": -18.9, "patch_pts": 17.45, "warm_s": 2.649}, {"name": "Jelani Seedorf", "price": 500000, "exact_pts": 0.76, "exact_pct": 0.005, "lp_pts": -18.26, "patch_pts": 0.76, "warm_s": 1.978}, {"name": "Emirhan Demircan", "price": 500000, "exact_pts": 0.0, "exact_pct": 0.0, "lp_pts": -18.9, "patch_pts": 0.0, "warm_s": 1.329}, {"name": "Daan Reiziger", "price": 500000, "exact_pts": 0.0, "exact_pct": 0.0, "lp_pts": -18.9, "patch_pts": 0.0, "warm_s": 1.795}], "session": {"baseline": 8.956, "brackets": 2.696, "exact": [["Pepi", 1.257], ["Til", 8.543], ["De Busser", 7.377], ["Tengstedt", 2.356], ["Flamingo", 1.215], ["Mauro Júnior", 20.435]]}, "realized": {"rounds": [5, 6, 7], "v3": {"5": 947.0, "6": 822.0, "7": 1133.0}, "old": {"5": 1009.0, "6": 838.0, "7": 1108.0}}, "memory": [["Lineup", 45.1, "one round, fixed 18"], ["Round draft", 68.5, "rounds 5 and 11"], ["Phase draft · 09-04", 125.8, "three cold solves"], ["Phase draft · 08-31", 530, "one cold solve (631 MB for three in one process); 422 MB with a pool cap"], ["Alternatives ×20", 761.4, "one process, cuts accumulate"], ["Draft session", 802.6, "baseline + 36 re-solves + 18 brackets"]], "speed": [{"label": "Lineup", "sub": "fixed 18 → roles, one round", "med": 0.004, "min": 0.004, "max": 0.014, "tip": [["4 ms", "median of 20"], ["14 ms", "slowest"]]}, {"label": "Round draft", "sub": "round 5 · super-captain round 11", "points": [0.048, 0.41], "tip": [["0.05 s", "round 5"], ["0.41 s", "round 11, ×3 captain"]]}, {"label": "Transfer plan", "sub": "2 golden subs, 10–13 rounds", "points": [0.591, 0.891], "tip": [["0.6 s", "lock squad, rounds 8–17"], ["0.9 s", "Ueda case, rounds 5–17"]]}, {"label": "Phase draft · 09-04", "sub": "404 players, cold", "med": 1.204, "min": 1.147, "max": 1.356, "target": 30, "tip": [["1.2 s", "median of 3 cold solves"], ["< 30 s", "target"]]}, {"label": "Phase draft · 08-31", "sub": "430 players, cold", "med": 8.318, "min": 8.296, "max": 8.372, "target": 30, "tip": [["8.3 s", "median of 3 cold solves"], ["< 30 s", "target"]]}, {"label": "Decision re-solve", "sub": "18 exclusions, patch start", "med": 1.3014999999999999, "min": 0.559, "max": 20.435, "target": 10, "flag": true, "flagAt": 20.435, "tip": [["1.3 s", "median"], ["7.4 s", "p90"], ["20.4 s", "slowest: Mauro Júnior, over the 10 s target"]]}, {"label": "One alternative", "sub": "core cut, 20 in a row", "min": 3.2, "max": 25.72, "tip": [["3.2–25.7 s", "per alternative"], ["355 s", "for all 20"]]}, {"label": "First draft screen", "sub": "baseline + brackets + exact top 6", "med": 52.84, "target": 60, "tip": [["52.8 s", "measured"], ["< 60 s", "target (tight)"]]}]}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById('data').textContent);
+  const NS = 'http://www.w3.org/2000/svg';
+  const fmt = (v, d = 0) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const s = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const txt = (parent, x, y, str, cls, anchor) => {
+    const n = s('text', { x, y, class: cls || '', 'text-anchor': anchor || 'start' }, parent);
+    n.textContent = str;
+    return n;
+  };
+  const svgRoot = (host, w, h, label) => {
+    const svg = s('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': label || '' }, host);
+    return svg;
+  };
+  // Horizontal bar with a 4px rounded data end and a square baseline end.
+  const hbar = (g, x0, x1, y, h, style) => {
+    const r = Math.min(4, Math.max(0, x1 - x0) / 2, h / 2);
+    const d = `M${x0},${y} H${x1 - r} Q${x1},${y} ${x1},${y + r} V${y + h - r} Q${x1},${y + h} ${x1 - r},${y + h} H${x0} Z`;
+    return s('path', { d, style, class: 'mark' }, g);
+  };
+  const vbar = (g, x, w, y0, y1, style) => {
+    const r = Math.min(4, w / 2, Math.max(0, y0 - y1) / 2);
+    const d = `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 + r} V${y0} Z`;
+    return s('path', { d, style, class: 'mark' }, g);
+  };
+
+  // ---- tooltip ----
+  const tip = document.getElementById('tip');
+  const showTip = (evt, rows, node) => {
+    tip.replaceChildren();
+    for (const [value, label, key] of rows) {
+      const row = document.createElement('div');
+      row.className = 'tip-row';
+      if (key) { const k = document.createElement('span'); k.className = 'tip-key'; k.style.background = key; row.append(k); }
+      const v = document.createElement('strong'); v.textContent = value; row.append(v);
+      if (label) { const l = document.createElement('span'); l.textContent = label; row.append(l); }
+      tip.append(row);
+    }
+    tip.hidden = false;
+    let x, y;
+    if (evt && evt.clientX !== undefined) { x = evt.clientX; y = evt.clientY; }
+    else { const r = node.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top; }
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - tw - 8)) + 'px';
+    tip.style.top = (y - th - 12 < 8 ? y + 18 : y - th - 12) + 'px';
+  };
+  const hideTip = () => { tip.hidden = true; };
+  const bind = (node, rows) => {
+    node.setAttribute('tabindex', '0');
+    node.classList.add('hit');
+    node.addEventListener('pointermove', (e) => showTip(e, rows, node));
+    node.addEventListener('pointerleave', hideTip);
+    node.addEventListener('focus', () => showTip(null, rows, node));
+    node.addEventListener('blur', hideTip);
+  };
+  addEventListener('scroll', hideTip, { passive: true });
+
+  const mount = (id, draw) => {
+    const host = document.getElementById(id);
+    let last = 0;
+    const render = () => {
+      const w = Math.floor(host.clientWidth);
+      if (!w || w === last) return;
+      last = w;
+      host.replaceChildren();
+      draw(host, w);
+    };
+    new ResizeObserver(render).observe(host);
+    render();
+  };
+
+  // ---- season strip ----
+  mount('c-season', (host, w) => {
+    const pad = 4, n = 34, cw = (w - pad * 2) / n, top = 28, ch = 30;
+    const svg = svgRoot(host, w, 118, 'Season strip');
+    const locked = (r) => (r >= 5 && r <= 17) || (r >= 23 && r <= 34);
+    const played = new Set(D.played);
+    const supers = new Set([11, 17, 26, 34]);
+    for (let r = 1; r <= n; r++) {
+      const x = pad + (r - 1) * cw;
+      const inSpike = r >= 5 && r <= 17;
+      let fill = locked(r) ? 'var(--band-2)' : 'var(--surface)';
+      if (inSpike) fill = 'var(--v3-soft)';
+      if (played.has(r)) fill = 'var(--v3)';
+      const g = s('g', {}, svg);
+      s('rect', { x: x + 1, y: top, width: Math.max(1, cw - 2), height: ch, rx: 3, style: `fill:${fill};stroke:${inSpike ? 'var(--v3)' : 'var(--axis)'};stroke-width:${inSpike ? 1.2 : 1}`, class: 'mark' }, g);
+      if (cw >= 17 || r % 5 === 0 || r === 1) {
+        const t = txt(g, x + cw / 2, top + ch / 2 + 4.5, String(r), played.has(r) ? '' : 'tickt', 'middle');
+        if (played.has(r)) t.setAttribute('style', 'fill:#fff;font-weight:600;font-size:11.5px');
+      }
+      if (supers.has(r)) txt(svg, x + cw / 2, top - 8, '×3', 'lbl-strong', 'middle');
+      const half = r <= 17 ? 'first half' : 'second half';
+      const state = played.has(r) ? 'played, official points' : locked(r) ? (r >= 23 ? 'locked (provisional)' : 'locked') : 'free changes';
+      bind(g, [[`Round ${r}`, ''], [state, half], ...(supers.has(r) ? [['×3 captain', 'super-captain round']] : [])]);
+    }
+    const groups = [[1, 4, 'Free 1–4'], [5, 17, w < 620 ? 'Locked 5–17 · spike' : 'Locked 5–17 · run 365 horizon'], [18, 22, 'Free 18–22'], [23, 34, w < 620 ? 'Locked 23–34 (prov.)' : 'Locked 23–34 · provisional']];
+    for (const [a, b, label] of groups) {
+      const x0 = pad + (a - 1) * cw + 2, x1 = pad + b * cw - 2, y = top + ch + 12;
+      s('path', { d: `M${x0},${y - 4} V${y} H${x1} V${y - 4}`, style: 'fill:none;stroke:var(--axis)' }, svg);
+      const lbl = (b - a + 1) * cw > 80 ? label : label.split(' ')[0];
+      txt(svg, (x0 + x1) / 2, y + 16, lbl, 'lbl-muted', 'middle');
+    }
+    const xl = pad + 4 * cw;
+    txt(svg, xl + 2, top + ch + 48, '▲ lock 09-04', 'lbl-muted', 'start');
+  });
+
+  // ---- speed (log scale) ----
+  mount('c-speed', (host, w) => {
+    const rows = D.speed;
+    const narrow = w < 560;
+    const labW = narrow ? 0 : Math.min(250, Math.max(150, w * 0.34)), right = 24, top = 26, rh = narrow ? 48 : 44;
+    const h = top + rows.length * rh + 6;
+    const svg = svgRoot(host, w, h, 'Solve times on a log scale with targets');
+    const lo = Math.log10(0.002), hi = Math.log10(100);
+    const x = (v) => labW + ((Math.log10(v) - lo) / (hi - lo)) * (w - labW - right);
+    const ticks = [[0.01, '10 ms'], [0.1, '0.1 s'], [1, '1 s'], [10, '10 s'], [100, '100 s']];
+    if (w > 560) ticks.unshift([0.002, '2 ms']);
+    for (const [v, l] of ticks) {
+      s('line', { x1: x(v), x2: x(v), y1: top - 6, y2: h - 4, class: 'gridl' }, svg);
+      txt(svg, x(v), top - 12, l, 'tickt', 'middle');
+    }
+    rows.forEach((r, i) => {
+      const rowTop = top + i * rh;
+      const cy = narrow ? rowTop + 32 : rowTop + rh / 2;
+      const g = s('g', {}, svg);
+      s('rect', { x: 0, y: rowTop, width: w, height: rh, style: 'fill:transparent' }, g);
+      if (narrow) txt(g, 0, rowTop + 14, r.label, 'lbl-strong');
+      else { txt(g, 0, cy - 3, r.label, 'lbl-strong'); txt(g, 0, cy + 13, r.sub, 'lbl-muted'); }
+      if (r.min !== undefined && r.max !== undefined) {
+        s('line', { x1: x(r.min), x2: x(r.max), y1: cy, y2: cy, style: 'stroke:var(--bound);stroke-width:3;stroke-linecap:round' }, g);
+      }
+      if (r.target) {
+        s('line', { x1: x(r.target), x2: x(r.target), y1: cy - 11, y2: cy + 11, style: 'stroke:var(--ink);stroke-width:2' }, g);
+      }
+      const pts = r.points || (r.med !== undefined ? [r.med] : []);
+      for (const v of pts) s('circle', { cx: x(v), cy, r: 5.5, style: 'fill:var(--v3);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+      if (r.max !== undefined && r.med === undefined && !r.points) {
+        for (const v of [r.min, r.max]) s('circle', { cx: x(v), cy, r: 4.5, style: 'fill:var(--v3);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+      }
+      if (r.flag) {
+        const fx = x(r.flagAt);
+        s('circle', { cx: fx, cy, r: 5.5, style: 'fill:var(--crit);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+      }
+      const tipRows = r.tip.map(([a, b]) => [a, b]);
+      bind(g, tipRows);
+    });
+  });
+
+  // ---- old vs v3 strip ----
+  mount('c-old', (host, w) => {
+    const left = 12, right = 20, h = 190, base = 128;
+    const svg = svgRoot(host, w, h, 'Old optimizer squads re-scored against the v3 optimum');
+    const lo = 13200, hi = 14300;
+    const x = (v) => left + ((v - lo) / (hi - lo)) * (w - left - right);
+    const oldBest = D.old[0].v3, v3 = D.v3_opt;
+    s('rect', { x: x(oldBest * 0.975), y: 40, width: x(oldBest) - x(oldBest * 0.975), height: base - 40 + 4, style: 'fill:var(--band-2)' }, svg);
+    const step = w < 520 ? 200 : 100;
+    for (let v = lo; v <= hi; v += step) {
+      s('line', { x1: x(v), x2: x(v), y1: 36, y2: base + 6, class: 'gridl' }, svg);
+      if (v % 200 === 0 || w >= 720) txt(svg, x(v), base + 24, fmt(v), 'tickt', 'middle');
+    }
+    s('line', { x1: left, x2: w - right, y1: base + 6, y2: base + 6, class: 'axisl' }, svg);
+    D.old.forEach((o, i) => {
+      const cy = 56 + (i % 4) * 18 + (i % 2) * 5;
+      const g = s('g', {}, svg);
+      s('circle', { cx: x(o.v3), cy, r: 12, style: 'fill:transparent' }, g);
+      s('circle', { cx: x(o.v3), cy, r: 4.5, style: 'fill:var(--old);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+      bind(g, [[`${fmt(o.v3, 2)} pts`, `squad #${o.id}, re-scored`, 'var(--old)'], [fmt(o.old, 2), 'old objective'], [o.pepi ? 'with Pepi' : 'without Pepi', '']]);
+    });
+    const gv = s('g', {}, svg);
+    s('line', { x1: x(v3), x2: x(v3), y1: 30, y2: base + 6, style: 'stroke:var(--v3);stroke-width:2' }, gv);
+    s('circle', { cx: x(v3), cy: 30, r: 6, style: 'fill:var(--v3);stroke:var(--surface);stroke-width:2', class: 'mark' }, gv);
+    bind(gv, [[`${fmt(v3, 2)} pts`, 'v3 exact optimum', 'var(--v3)'], ['+0.80%', 'over the old best']]);
+    txt(svg, x(v3) - 10, 16, `v3 exact ${fmt(v3)}`, 'val', 'end');
+    txt(svg, x(oldBest) - 10, 34, `old best ${fmt(oldBest)}`, 'lbl-muted', 'end');
+    s('line', { x1: x(oldBest), x2: x(oldBest), y1: 38, y2: base + 6, style: 'stroke:var(--old);stroke-width:1' }, svg);
+    if (w > 460) txt(svg, (x(oldBest * 0.975) + x(oldBest)) / 2, base + 44, '36 of 47 within 2.5% of the old best', 'lbl-muted', 'middle');
+  });
+
+  // ---- plateau lines ----
+  mount('c-plateau', (host, w) => {
+    const core = D.plateau.core, all = D.plateau.squad;
+    const endLab = w >= 600;
+    const left = 52, right = endLab ? 150 : 16, top = 14, h = 260, bottom = 30;
+    const svg = svgRoot(host, w, h, 'Twenty alternatives: core cut falls 1.23%, all-18 cut 0.06%');
+    const lo = 14030, hi = 14240;
+    const x = (i) => left + (i / 19) * (w - left - right);
+    const y = (v) => top + (1 - (v - lo) / (hi - lo)) * (h - top - bottom);
+    for (const v of [14050, 14100, 14150, 14200]) {
+      s('line', { x1: left, x2: w - right, y1: y(v), y2: y(v), class: 'gridl' }, svg);
+      txt(svg, left - 8, y(v) + 4, fmt(v), 'tickt', 'end');
+    }
+    for (const i of [0, 4, 9, 14, 19]) txt(svg, x(i), h - 10, `#${i + 1}`, 'tickt', 'middle');
+    const ob = D.old[0].v3;
+    s('line', { x1: left, x2: w - right, y1: y(ob), y2: y(ob), style: 'stroke:var(--old);stroke-width:1' }, svg);
+    txt(svg, left + 6, y(ob) - 6, 'old best, re-scored', 'lbl-muted');
+    const path = (vals, color) => s('polyline', { points: vals.map((v, i) => `${x(i)},${y(v)}`).join(' '), style: `fill:none;stroke:${color};stroke-width:2;stroke-linejoin:round;stroke-linecap:round` }, svg);
+    path(all, 'var(--bound)');
+    path(core, 'var(--v3)');
+    for (const [vals, color] of [[all, 'var(--bound)'], [core, 'var(--v3)']]) {
+      s('circle', { cx: x(19), cy: y(vals[19]), r: 4.5, style: `fill:${color};stroke:var(--surface);stroke-width:2` }, svg);
+    }
+    s('circle', { cx: x(0), cy: y(core[0]), r: 4.5, style: 'fill:var(--v3);stroke:var(--surface);stroke-width:2' }, svg);
+    if (endLab) {
+      txt(svg, x(19) + 10, y(all[19]) + 4, `all 18: −0.06%`, 'lbl-strong');
+      txt(svg, x(19) + 10, y(core[19]) + 4, `core: −1.23%`, 'lbl-strong');
+    }
+    const cross = s('line', { y1: top, y2: h - bottom, style: 'stroke:var(--axis);stroke-width:1', visibility: 'hidden' }, svg);
+    const hit = s('rect', { x: left, y: top, width: w - left - right, height: h - top - bottom, style: 'fill:transparent', tabindex: 0, class: 'hit' }, svg);
+    const at = (i) => [[`#${i + 1}`, 'alternative'], [`${fmt(core[i], 2)}`, `core cut (${((core[i] / core[0] - 1) * 100).toFixed(2)}%)`, 'var(--v3)'], [`${fmt(all[i], 2)}`, `all-18 cut (${((all[i] / all[0] - 1) * 100).toFixed(2)}%)`, 'var(--bound)']];
+    hit.addEventListener('pointermove', (e) => {
+      const r = hit.getBoundingClientRect();
+      const i = Math.max(0, Math.min(19, Math.round(((e.clientX - r.left) / r.width) * 19)));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      showTip(e, at(i), hit);
+    });
+    hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+    hit.addEventListener('focus', () => showTip(null, at(0), hit));
+    hit.addEventListener('blur', hideTip);
+  });
+
+  // ---- decision brackets ----
+  mount('c-costs', (host, w) => {
+    const rows = D.costs;
+    const labW = Math.min(170, Math.max(112, w * 0.3)), right = 20, top = 22, rh = 26;
+    const h = top + rows.length * rh + 4;
+    const svg = svgRoot(host, w, h, 'Exact exclusion cost per player with LP and patch bounds');
+    const hi = 520;
+    const x = (v) => labW + (Math.max(0, v) / hi) * (w - labW - right);
+    for (const v of [0, 100, 200, 300, 400, 500]) {
+      s('line', { x1: x(v), x2: x(v), y1: top - 6, y2: h - 2, class: 'gridl' }, svg);
+      txt(svg, x(v), top - 11, v === 0 ? '0 pts' : String(v), 'tickt', 'middle');
+    }
+    rows.forEach((r, i) => {
+      const cy = top + i * rh + rh / 2;
+      const g = s('g', {}, svg);
+      s('rect', { x: 0, y: cy - rh / 2, width: w, height: rh, style: 'fill:transparent' }, g);
+      txt(g, 0, cy + 4, r.name, 'lbl-strong');
+      const lo = Math.max(0, r.lp_pts), hiv = r.patch_pts ?? lo;
+      s('line', { x1: x(lo), x2: x(hiv), y1: cy, y2: cy, style: 'stroke:var(--bound);stroke-width:3' }, g);
+      for (const v of [lo, hiv]) s('line', { x1: x(v), x2: x(v), y1: cy - 6, y2: cy + 6, style: 'stroke:var(--ink-2);stroke-width:1.5' }, g);
+      s('circle', { cx: x(r.exact_pts), cy, r: 5, style: 'fill:var(--v3);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+      bind(g, [[`${fmt(r.exact_pts, 2)} pts`, `${r.name}, exact (${r.exact_pct.toFixed(2)}%)`, 'var(--v3)'], [fmt(Math.max(0, r.lp_pts), 2), 'LP bound (low)'], [fmt(hiv, 2), 'replacement patch (high)'], [`${fmt(r.price / 1e6, 1)}M`, 'price'], [`${r.warm_s.toFixed(1)} s`, 're-solve']]);
+    });
+  });
+  const tc = document.querySelector('#t-costs tbody');
+  for (const r of D.costs) {
+    const tr = document.createElement('tr');
+    const cells = [r.name, `${(r.price / 1e6).toFixed(1)}M`, fmt(r.exact_pts, 2), `${r.exact_pct.toFixed(2)}%`, fmt(Math.max(0, r.lp_pts), 2), r.patch_pts === null ? '–' : fmt(r.patch_pts, 2), `${r.warm_s.toFixed(1)} s`];
+    cells.forEach((c, j) => { const td = document.createElement('td'); td.textContent = c; if (j) td.className = 'r'; tr.append(td); });
+    tc.append(tr);
+  }
+  const tp = document.querySelector('#t-plateau tbody');
+  D.plateau.core.forEach((v, i) => {
+    const tr = document.createElement('tr');
+    [`#${i + 1}`, fmt(v, 2), fmt(D.plateau.squad[i], 2)].forEach((c, j) => { const td = document.createElement('td'); td.textContent = c; if (j) td.className = 'r'; tr.append(td); });
+    tp.append(tr);
+  });
+
+  // ---- Pepi estimators ----
+  mount('c-pepi', (host, w) => {
+    const rows = [
+      ['Exact', 2.17, 'var(--v3)', '308.16 pts, one restricted solve'],
+      ['LP bound', 2.09, 'var(--bound)', '297.05 pts, lower bound'],
+      ['Patch', 3.59, 'var(--bound)', '510.70 pts, replacement patch, upper bound'],
+      ['Old in-sample', 5.44, 'var(--old)', '767.84 pts, best old squad without him'],
+      ['Old search †', 2.08, 'var(--old)', 'constrained search, captain-blend objective'],
+    ];
+    const labW = Math.min(118, w * 0.36), right = 50, top = 8, rh = 30;
+    const h = top + rows.length * rh + 22;
+    const svg = svgRoot(host, w, h, 'Pepi exclusion cost by estimator');
+    const x = (v) => labW + (v / 6) * (w - labW - right);
+    for (const v of [0, 2, 4, 6]) {
+      s('line', { x1: x(v), x2: x(v), y1: top, y2: h - 20, class: 'gridl' }, svg);
+      txt(svg, x(v), h - 4, `${v}%`, 'tickt', 'middle');
+    }
+    rows.forEach(([label, v, color, note], i) => {
+      const cy = top + i * rh + rh / 2;
+      const g = s('g', {}, svg);
+      s('rect', { x: 0, y: cy - rh / 2, width: w, height: rh, style: 'fill:transparent' }, g);
+      txt(g, labW - 10, cy + 4, label, i === 0 ? 'lbl-strong' : '', 'end');
+      hbar(g, x(0), x(v), cy - 8, 16, `fill:${color}`);
+      txt(g, x(v) + 6, cy + 4, `${v.toFixed(2)}%`, 'val');
+      bind(g, [[`${v.toFixed(2)}%`, label, color], [note, '']]);
+    });
+  });
+
+  // ---- session timeline ----
+  mount('c-session', (host, w) => {
+    const labW = w < 560 ? 0 : 150, right = 18, top = 26, rh = 58;
+    const h = top + rh * 2 + (labW ? 20 : 50);
+    const svg = svgRoot(host, w, h, 'First draft screen timeline, measured versus proposed');
+    const x0 = labW, span = w - labW - right, max = 64;
+    const x = (v) => x0 + (v / max) * span;
+    for (const v of [0, 10, 20, 30, 40, 50, 60]) {
+      s('line', { x1: x(v), x2: x(v), y1: top - 6, y2: h - (labW ? 16 : 46), class: 'gridl' }, svg);
+      txt(svg, x(v), top - 12, v === 0 ? '0 s' : `${v}`, 'tickt', 'middle');
+    }
+    const S = D.session;
+    const rows = [
+      { name: 'Measured', note: 'all exact before showing', segs: [['Baseline', S.baseline, 'var(--v3)'], ['Brackets ×18', S.brackets, 'var(--bound)'], ...S.exact.map(([n, v]) => [n, v, 'var(--v3)'])], ready: S.baseline + S.brackets + S.exact.reduce((a, [, v]) => a + v, 0) },
+      { name: 'Proposed', note: 'stream + 10 s cap', segs: [['Baseline', S.baseline, 'var(--v3)'], ['Brackets ×18', S.brackets, 'var(--bound)'], ...S.exact.map(([n, v]) => [n, Math.min(v, 10), 'var(--v3)', v > 10])], ready: S.baseline + S.brackets },
+    ];
+    rows.forEach((row, i) => {
+      const yTop = top + i * rh + (labW ? 8 : 18);
+      if (labW) { txt(svg, 0, yTop + 11, row.name, 'lbl-strong'); txt(svg, 0, yTop + 27, row.note, 'lbl-muted'); }
+      else txt(svg, x(0), yTop - 5, `${row.name} · ${row.note}`, 'lbl-strong');
+      let t = 0;
+      row.segs.forEach(([name, v, color, capped]) => {
+        const a = x(t), b = x(t + v) - 2;
+        const g = s('g', {}, svg);
+        hbar(g, a, Math.max(a + 1, b), yTop, 22, `fill:${color}${capped ? ';opacity:.55' : ''}`);
+        const label = name;
+        if (b - a > label.length * 6.6 + 10) txt(g, a + 6, yTop + 15, label, '', 'start').setAttribute('style', `fill:${color === 'var(--bound)' ? 'var(--ink)' : '#fff'};font-size:11.5px;font-weight:600`);
+        bind(g, [[`${v.toFixed(2)} s`, name, color], ...(capped ? [['10 s cap → bound range', '']] : [])]);
+        t += v;
+      });
+      const rx = x(row.ready);
+      s('line', { x1: rx, x2: rx, y1: yTop - 6, y2: yTop + 28, style: 'stroke:var(--accent);stroke-width:2.5' }, svg);
+      txt(svg, rx + (i === 0 ? -6 : 6), yTop + 42, `screen at ${row.ready.toFixed(1)} s`, 'lbl-strong', i === 0 ? 'end' : 'start').setAttribute('style', 'fill:var(--accent);font-weight:600');
+    });
+    s('line', { x1: x(60), x2: x(60), y1: top - 4, y2: h - (labW ? 16 : 46), style: 'stroke:var(--ink);stroke-width:2' }, svg);
+    txt(svg, x(60) - 4, h - (labW ? 4 : 34), 'target 60 s', 'lbl-muted', 'end');
+  });
+
+  // ---- realized per round ----
+  mount('c-rounds', (host, w) => {
+    const R = D.realized;
+    const left = 40, right = 8, top = 22, h = 220, bottom = 26;
+    const svg = svgRoot(host, w, h, 'Actual points per round, v3 versus old best');
+    const hi = 1200;
+    const y = (v) => top + (1 - v / hi) * (h - top - bottom);
+    for (const v of [0, 400, 800, 1200]) {
+      s('line', { x1: left, x2: w - right, y1: y(v), y2: y(v), class: v ? 'gridl' : 'axisl' }, svg);
+      txt(svg, left - 6, y(v) + 4, fmt(v), 'tickt', 'end');
+    }
+    const band = (w - left - right) / R.rounds.length;
+    const bw = Math.min(24, band / 4);
+    R.rounds.forEach((rd, i) => {
+      const cx = left + band * (i + 0.5);
+      txt(svg, cx, h - 8, `Round ${rd}`, 'tickt', 'middle');
+      [['v3', 'var(--v3)', R.v3[rd], 'v3 at the lock'], ['old', 'var(--old)', R.old[rd], 'old best #19']].forEach(([, color, v, name], j) => {
+        const bx = cx + (j === 0 ? -bw - 5 : 5);
+        const g = s('g', {}, svg);
+        vbar(g, bx, bw, y(0), y(v), `fill:${color}`);
+        txt(g, bx + bw / 2, y(v) - 6, fmt(v), 'val', 'middle').setAttribute('font-size', '11.5');
+        bind(g, [[`${fmt(v)} pts`, `${name}, round ${rd}`, color]]);
+      });
+    });
+  });
+
+  // ---- gap vs noise ----
+  mount('c-noise', (host, w) => {
+    const left = 16, right = 16, h = 150, cy = 70;
+    const svg = svgRoot(host, w, h, 'Realized gap of minus 53 points against a noise band of plus or minus 220 points');
+    const x = (v) => left + ((v + 600) / 1200) * (w - left - right);
+    s('rect', { x: x(-440), y: cy - 26, width: x(440) - x(-440), height: 52, style: 'fill:var(--band)' }, svg);
+    s('rect', { x: x(-220), y: cy - 26, width: x(220) - x(-220), height: 52, style: 'fill:var(--band-2)' }, svg);
+    for (const v of [-600, -400, -200, 0, 200, 400, 600]) {
+      s('line', { x1: x(v), x2: x(v), y1: cy + 30, y2: cy + 34, class: 'axisl' }, svg);
+      txt(svg, x(v), cy + 50, v > 0 ? `+${v}` : String(v), 'tickt', 'middle');
+    }
+    s('line', { x1: x(-600), x2: x(600), y1: cy + 30, y2: cy + 30, class: 'axisl' }, svg);
+    s('line', { x1: x(0), x2: x(0), y1: cy - 30, y2: cy + 30, style: 'stroke:var(--axis)' }, svg);
+    txt(svg, x(-330), cy - 32, '±2 SD', 'lbl-muted', 'middle');
+    txt(svg, x(110), cy - 32, '±1 SD', 'lbl-muted', 'middle');
+    const g = s('g', {}, svg);
+    s('circle', { cx: x(-53), cy, r: 12, style: 'fill:transparent' }, g);
+    s('circle', { cx: x(-53), cy, r: 6, style: 'fill:var(--ink);stroke:var(--surface);stroke-width:2', class: 'mark' }, g);
+    txt(svg, x(-53), cy + 20, '−53', 'val', 'middle');
+    bind(g, [['−53 pts', 'v3 minus old best, rounds 5–7'], ['≈ 220 pts', '1 SD of the gap'], ['≈ 0.2 SD', 'no signal']]);
+    txt(svg, x(0), h - 6, 'v3 − old best, actual points (rounds 5–7)', 'lbl-muted', 'middle');
+  });
+
+  // ---- memory ----
+  mount('c-mem', (host, w) => {
+    const rows = D.memory;
+    const labW = Math.min(230, Math.max(140, w * 0.36)), right = 70, top = 22, rh = 30;
+    const h = top + rows.length * rh + 6;
+    const svg = svgRoot(host, w, h, 'Peak memory per process');
+    const x = (v) => labW + (v / 900) * (w - labW - right);
+    for (const v of [0, 200, 400, 600, 800]) {
+      s('line', { x1: x(v), x2: x(v), y1: top - 6, y2: h - 2, class: v ? 'gridl' : 'axisl' }, svg);
+      txt(svg, x(v), top - 11, v ? `${v}` : '0 MB', 'tickt', 'middle');
+    }
+    rows.forEach(([label, v, note], i) => {
+      const cy = top + i * rh + rh / 2;
+      const g = s('g', {}, svg);
+      s('rect', { x: 0, y: cy - rh / 2, width: w, height: rh, style: 'fill:transparent' }, g);
+      txt(g, labW - 10, cy + 4, label, '', 'end');
+      hbar(g, x(0), x(v), cy - 8, 16, 'fill:var(--v3)');
+      txt(g, x(v) + 6, cy + 4, `${fmt(v)} MB`, 'val');
+      bind(g, [[`${fmt(v)} MB`, label, 'var(--v3)'], [note, '']]);
+    });
+  });
+})();
+</script>

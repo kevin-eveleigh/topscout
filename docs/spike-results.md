@@ -205,7 +205,7 @@ These are **not applied**; they are for the owner to approve and fold into the c
 9. ~~Round mode upside variant for scrapped trial rounds~~ **Withdrawn** (owner: it varies 0–3, none is announced for the winter, and you always field the best team). The ruleset keeps the number as a record only.
 10. **D12 VPS:** "smallest box" becomes "3–4 vCPU / 4 GB minimum; run the spike benchmark on it in slice 2".
 11. **Engine API:** expose the closed-form lineup oracle for scoring and backtests. It is exact, needs no solver, and is milliseconds per squad. The lineup MILP stays for future role locks.
-12. **Rival-aware (slice 7) works from squads, not lineups.** Before a deadline, rivals' current lineups and captains are hidden, while their locked squads are known.
+12. **Parked with rival-aware (owner, 2026-09-23: rival knowledge only pays in the last 2–3 rounds).** When revived, rival-aware works from squads, not lineups. Before a deadline, rivals' current lineups and captains are hidden, while their locked squads are known.
     - So `share` in xp·(1 − λ·share) uses each rival's squad with a *predicted* lineup (their projection-optimal XI, or last round's), never an observed one.
     - Rival-aware only runs in the locked stretch, because rivals are hidden in the free rounds.
 13. **Friends' squads from one member's league view (locked stretch).** Each member's fixed squad is visible to the league through last round's lineup. So one member's sync (the owner's, on a laptop) can import every member's squad before each deadline from the second locked round on.
