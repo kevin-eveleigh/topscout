@@ -161,12 +161,14 @@ The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/s
   - `matchofweekprediction/{n}`: the user's own match-of-the-week prediction;
   - `teamselectionsubstitute/{n}`: probably golden-sub usage;
   - `marketplayerpoints/{n}`: points per player.
-- **Rival data.** On a poule member's ranking page Scorito loaded `opponentprediction/{n}/{n}` before round 8's deadline, which is on 2026-10-09. Rival round data is therefore fetched pre-deadline. What it contains (squad only, or roles and captain too) is not yet known. Probe v2 dumps its shape when run on a member's page.
+- **Rival data (owner).** A member sees another member's **previous** round only: points and that round's lineup. The current round's lineup and captain stay hidden until the deadline.
+  - In the **locked stretch** the squad is fixed, so the rival's squad is effectively visible before every deadline from the second locked round on. Only a golden sub made this round is unknown.
+  - In the **trial and free rounds**, rivals' teams are hidden.
+  - Scorito serves this through `opponentprediction/{n}/{n}`, which the ranking page loads.
+- **Mobile (owner).** The owner plays TopCoach in a laptop browser and uses the Scorito app on the phone. The app can't run a bookmarklet, so an app-only friend can't sync that way.
 - **No `<meta>` CSP.** The header policy is the whole policy.
 
-Still open:
-- **Rivals:** could you see the member's squad on that page before the deadline, and did it show their lineup and captain? Probe v2 on a member's page answers the second part.
-- **Mobile:** does TopCoach work in mobile Safari or Chrome, or only in the Scorito app?
+Nothing in T2 remains open. Probe v2 would only confirm which `type` code is starter, bench or tribune, and a parser can derive that from the 11/4/3 counts and check it against `formation`.
 
 ## Proposed design-doc changes
 
@@ -203,7 +205,14 @@ These are **not applied**; they are for the owner to approve and fold into the c
 9. ~~Round mode upside variant for scrapped trial rounds~~ **Withdrawn** (owner: it varies 0–3, none is announced for the winter, and you always field the best team). The ruleset keeps the number as a record only.
 10. **D12 VPS:** "smallest box" becomes "3–4 vCPU / 4 GB minimum; run the spike benchmark on it in slice 2".
 11. **Engine API:** expose the closed-form lineup oracle for scoring and backtests. It is exact, needs no solver, and is milliseconds per squad. The lineup MILP stays for future role locks.
-12. **Rival data source (slice 7):** Scorito serves a poule member's round data (`opponentprediction`) to league members before the deadline. If probe v2 shows squads (or lineups) in it, one member's sync can supply rival data for the whole league, which answers Open Question 2. That keeps the symmetry rule: only what the league can already see.
+12. **Rival-aware (slice 7) works from squads, not lineups.** Before a deadline, rivals' current lineups and captains are hidden, while their locked squads are known.
+    - So `share` in xp·(1 − λ·share) uses each rival's squad with a *predicted* lineup (their projection-optimal XI, or last round's), never an observed one.
+    - Rival-aware only runs in the locked stretch, because rivals are hidden in the free rounds.
+13. **Friends' squads from one member's league view (locked stretch).** Each member's fixed squad is visible to the league through last round's lineup. So one member's sync (the owner's, on a laptop) can import every member's squad before each deadline from the second locked round on.
+    - **What it fixes:** app-only friends need no bookmarklet for most of the season.
+    - **What each friend still syncs themselves:** only the free rounds and the first locked round. There, round mode recommends a full squad anyway, and "I used the recommendation" is a one-tap answer in Telegram or the PWA.
+    - **Symmetry:** it only uses what the league can already see in Scorito, so the symmetry rule holds.
+    - **Consent:** make it an explicit opt-in per friend ("use my league-visible squad"), and keep the paste-JSON fallback.
 
 ## Caveats
 

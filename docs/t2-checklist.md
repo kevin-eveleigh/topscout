@@ -6,10 +6,11 @@ Slice 1 needs a few answers only you can get, in your logged-in browser or the S
 
 Answered: items 1–4 (no auto-subs; an exact score is 128 in total; scrapped trial rounds vary and none is announced for the winter; lock provisionally round 23) and item 6 (probe v1 on your team page). See `docs/spike-results.md` and ruleset v2.
 
-Still open, and optional before slice 5:
-- **Item 7:** could you see the member's squad before the deadline, and their lineup and captain? Re-running **probe v2** (the updated `tools/scorito-probe.bookmarklet.txt`) on a member's page dumps what Scorito serves for them (`opponentprediction`).
-- **Item 8:** mobile.
-- Probe v2 on your own team page also confirms which `type` value means starter, bench or tribune.
+Also answered:
+- **Item 7:** members see only another member's previous round (points and lineup). The current lineup and captain are hidden until the deadline. In the locked stretch the squad is therefore visible; in the trial rounds rivals are hidden.
+- **Item 8:** the owner uses a laptop browser for TopCoach and the Scorito app on the phone; an app-only friend can't run a bookmarklet.
+
+Nothing is open. Probe v2 on your own team page would only confirm which `type` value means starter, bench or tribune, and a parser can derive that from the 11/4/3 counts.
 
 ## Already settled (no action needed)
 
