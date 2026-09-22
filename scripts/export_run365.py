@@ -28,7 +28,6 @@ SNAPSHOTS = {
     "0904": "2026-09-04 18:00:00",
 }
 OLD_SAMPLE_RUNS = (1, 2, 3)
-ACTUAL_ROUNDS = (5, 6, 7)  # the run-365 rounds played by 2026-09-22
 
 
 def connect(db: Path) -> sqlite3.Connection:
@@ -167,7 +166,19 @@ def main() -> None:
     counts["old_squads"] = len(squads)
 
     # Official Scorito points per player per played round (sum covers double fixtures).
-    actual_ids = [r["id"] for r in rounds if r["round"] in ACTUAL_ROUNDS]
+    # A running check: every horizon round with official points so far is included.
+    played = {
+        row[0]
+        for row in conn.execute(
+            f"""select distinct mrf.market_round_id from market_round_fixtures mrf
+                join player_appearances pa on pa.fixture_id = mrf.fixture_id
+                where pa.scorito_points_total is not null
+                  and mrf.market_round_id in ({",".join("?" * len(rounds))})""",
+            [r["id"] for r in rounds],
+        )
+    }
+    actual_ids = [r["id"] for r in rounds if r["id"] in played]
+    actual_rounds = [round_of[i] for i in actual_ids]
     actual = conn.execute(
         f"""select pa.player_id, mrf.market_round_id, sum(pa.scorito_points_total) as points
             from player_appearances pa
@@ -191,7 +202,7 @@ def main() -> None:
         "market_id": MARKET_ID,
         "horizon_rounds": [r["round"] for r in rounds],
         "snapshots": SNAPSHOTS,
-        "actual_rounds": list(ACTUAL_ROUNDS),
+        "actual_rounds": actual_rounds,
         "counts": counts,
         "notes": [
             "Prices and market membership: player_price_history row active at the snapshot.",

@@ -205,7 +205,7 @@ def m_comparison() -> dict:
 def m_realized() -> dict:
     """Squads scored on ACTUAL points for the played rounds, lineups picked on projections."""
     actual = run365.actual_points()
-    played = (5, 6, 7)
+    played = tuple(sorted({r for _, r in actual}))  # every round with official points so far
     pool = run365.pool("0831")
     lock_pool = run365.pool("0904")
 

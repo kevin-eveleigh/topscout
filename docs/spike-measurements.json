@@ -1,0 +1,592 @@
+{
+ "lineup": {
+  "median_s": 0.004,
+  "max_s": 0.014,
+  "_wall_s": 0.098,
+  "_peak_rss_mb": 45.1
+ },
+ "round_draft": {
+  "round_5": {
+   "build_s": 0.02,
+   "solve_s": 0.048,
+   "points": 1027.21,
+   "status": "optimal",
+   "nodes": 1
+  },
+  "round_11": {
+   "build_s": 0.001,
+   "solve_s": 0.41,
+   "points": 1264.42,
+   "status": "optimal",
+   "nodes": 1
+  },
+  "_wall_s": 0.481,
+  "_peak_rss_mb": 68.5
+ },
+ "phase_cold_0831": {
+  "points": 14226.41,
+  "status": "optimal",
+  "gap": 0.0,
+  "squad": [
+   13,
+   92,
+   162,
+   164,
+   169,
+   206,
+   215,
+   217,
+   272,
+   354,
+   361,
+   368,
+   387,
+   418,
+   450,
+   580,
+   746,
+   754
+  ],
+  "runs": [
+   {
+    "build_s": 0.019,
+    "solve_s": 8.296,
+    "nodes": 1
+   },
+   {
+    "build_s": 0.005,
+    "solve_s": 8.372,
+    "nodes": 1
+   },
+   {
+    "build_s": 0.005,
+    "solve_s": 8.318,
+    "nodes": 1
+   }
+  ],
+  "cols": 17200,
+  "rows": 11295,
+  "_wall_s": 25.025,
+  "_peak_rss_mb": 631.2
+ },
+ "phase_cold_0904": {
+  "points": 14202.69,
+  "status": "optimal",
+  "gap": 0.0,
+  "squad": [
+   13,
+   87,
+   114,
+   123,
+   162,
+   164,
+   169,
+   206,
+   215,
+   272,
+   368,
+   372,
+   418,
+   450,
+   580,
+   626,
+   746,
+   754
+  ],
+  "runs": [
+   {
+    "build_s": 0.02,
+    "solve_s": 1.204,
+    "nodes": 1
+   },
+   {
+    "build_s": 0.004,
+    "solve_s": 1.356,
+    "nodes": 1
+   },
+   {
+    "build_s": 0.005,
+    "solve_s": 1.147,
+    "nodes": 1
+   }
+  ],
+  "cols": 16160,
+  "rows": 10619,
+  "_wall_s": 3.744,
+  "_peak_rss_mb": 125.8
+ },
+ "decisions": {
+  "build_s": 0.02,
+  "baseline_s": 8.936,
+  "baseline_points": 14226.41,
+  "rows": [
+   {
+    "player": 13,
+    "name": "Jelani Seedorf",
+    "price": 500000,
+    "exact_pts": 0.76,
+    "exact_pct": 0.005,
+    "lp_pts": -18.26,
+    "patch_pts": 0.76,
+    "warm_s": 1.978,
+    "cold_s": 9.096,
+    "lp_s": 0.108,
+    "patch_s": 0.008
+   },
+   {
+    "player": 92,
+    "name": "Ayase Ueda",
+    "price": 6000000,
+    "exact_pts": 23.71,
+    "exact_pct": 0.167,
+    "lp_pts": 12.55,
+    "patch_pts": 208.07,
+    "warm_s": 1.099,
+    "cold_s": 1.084,
+    "lp_s": 0.079,
+    "patch_s": 0.084
+   },
+   {
+    "player": 162,
+    "name": "Ryan Flamingo",
+    "price": 3500000,
+    "exact_pts": 74.76,
+    "exact_pct": 0.526,
+    "lp_pts": 70.49,
+    "patch_pts": 121.17,
+    "warm_s": 1.215,
+    "cold_s": 1.036,
+    "lp_s": 0.073,
+    "patch_s": 0.12
+   },
+   {
+    "player": 164,
+    "name": "Mauro J\u00fanior",
+    "price": 4500000,
+    "exact_pts": 66.39,
+    "exact_pct": 0.467,
+    "lp_pts": 37.14,
+    "patch_pts": 180.63,
+    "warm_s": 20.435,
+    "cold_s": 18.414,
+    "lp_s": 0.074,
+    "patch_s": 0.125
+   },
+   {
+    "player": 169,
+    "name": "Guus Til",
+    "price": 5500000,
+    "exact_pts": 107.11,
+    "exact_pct": 0.753,
+    "lp_pts": 86.64,
+    "patch_pts": 340.69,
+    "warm_s": 8.543,
+    "cold_s": 10.734,
+    "lp_s": 0.084,
+    "patch_s": 0.1
+   },
+   {
+    "player": 206,
+    "name": "Gjivai Zechi\u00ebl",
+    "price": 3500000,
+    "exact_pts": 30.07,
+    "exact_pct": 0.211,
+    "lp_pts": 30.06,
+    "patch_pts": 100.19,
+    "warm_s": 0.56,
+    "cold_s": 0.549,
+    "lp_s": 0.071,
+    "patch_s": 0.091
+   },
+   {
+    "player": 215,
+    "name": "Wouter Goes",
+    "price": 2000000,
+    "exact_pts": 15.26,
+    "exact_pct": 0.107,
+    "lp_pts": 15.25,
+    "patch_pts": 45.66,
+    "warm_s": 0.559,
+    "cold_s": 0.558,
+    "lp_s": 0.08,
+    "patch_s": 0.104
+   },
+   {
+    "player": 217,
+    "name": "Peer Koopmeiners",
+    "price": 2000000,
+    "exact_pts": 9.2,
+    "exact_pct": 0.065,
+    "lp_pts": -14.83,
+    "patch_pts": 128.28,
+    "warm_s": 0.793,
+    "cold_s": 0.772,
+    "lp_s": 0.083,
+    "patch_s": 0.078
+   },
+   {
+    "player": 272,
+    "name": "Jari De Busser",
+    "price": 2500000,
+    "exact_pts": 101.12,
+    "exact_pct": 0.711,
+    "lp_pts": 74.68,
+    "patch_pts": 238.47,
+    "warm_s": 7.377,
+    "cold_s": 7.349,
+    "lp_s": 0.089,
+    "patch_s": 0.038
+   },
+   {
+    "player": 354,
+    "name": "Simon Janssen",
+    "price": 750000,
+    "exact_pts": 3.85,
+    "exact_pct": 0.027,
+    "lp_pts": -14.83,
+    "patch_pts": 15.49,
+    "warm_s": 1.274,
+    "cold_s": 1.264,
+    "lp_s": 0.081,
+    "patch_s": 0.026
+   },
+   {
+    "player": 361,
+    "name": "Irakli Yegoian",
+    "price": 1250000,
+    "exact_pts": 3.85,
+    "exact_pct": 0.027,
+    "lp_pts": -16.77,
+    "patch_pts": 70.56,
+    "warm_s": 1.073,
+    "cold_s": 1.05,
+    "lp_s": 0.079,
+    "patch_s": 0.041
+   },
+   {
+    "player": 368,
+    "name": "Mateo Ch\u00e1vez",
+    "price": 2500000,
+    "exact_pts": 29.11,
+    "exact_pct": 0.205,
+    "lp_pts": 19.0,
+    "patch_pts": 99.83,
+    "warm_s": 1.522,
+    "cold_s": 1.992,
+    "lp_s": 0.081,
+    "patch_s": 0.111
+   },
+   {
+    "player": 387,
+    "name": "Emirhan Demircan",
+    "price": 500000,
+    "exact_pts": 0.0,
+    "exact_pct": 0.0,
+    "lp_pts": -18.9,
+    "patch_pts": 0.0,
+    "warm_s": 1.329,
+    "cold_s": 11.252,
+    "lp_s": 0.084,
+    "patch_s": 0.007
+   },
+   {
+    "player": 418,
+    "name": "S\u00f8ren Tengstedt",
+    "price": 2000000,
+    "exact_pts": 80.14,
+    "exact_pct": 0.563,
+    "lp_pts": 71.57,
+    "patch_pts": 134.4,
+    "warm_s": 2.356,
+    "cold_s": 2.274,
+    "lp_s": 0.083,
+    "patch_s": 0.075
+   },
+   {
+    "player": 450,
+    "name": "Daan Reiziger",
+    "price": 500000,
+    "exact_pts": 0.0,
+    "exact_pct": 0.0,
+    "lp_pts": -18.9,
+    "patch_pts": 0.0,
+    "warm_s": 1.795,
+    "cold_s": 8.907,
+    "lp_s": 0.087,
+    "patch_s": 0.003
+   },
+   {
+    "player": 580,
+    "name": "Ricardo Pepi",
+    "price": 6000000,
+    "exact_pts": 308.16,
+    "exact_pct": 2.166,
+    "lp_pts": 297.05,
+    "patch_pts": 510.7,
+    "warm_s": 1.257,
+    "cold_s": 1.008,
+    "lp_s": 0.078,
+    "patch_s": 0.086
+   },
+   {
+    "player": 746,
+    "name": "Rafik el Arguioui",
+    "price": 1000000,
+    "exact_pts": 14.21,
+    "exact_pct": 0.1,
+    "lp_pts": 14.21,
+    "patch_pts": 77.0,
+    "warm_s": 0.628,
+    "cold_s": 0.668,
+    "lp_s": 0.078,
+    "patch_s": 0.038
+   },
+   {
+    "player": 754,
+    "name": "Dusan Tadic",
+    "price": 3500000,
+    "exact_pts": 3.85,
+    "exact_pct": 0.027,
+    "lp_pts": -18.9,
+    "patch_pts": 17.45,
+    "warm_s": 2.649,
+    "cold_s": 8.943,
+    "lp_s": 0.081,
+    "patch_s": 0.088
+   }
+  ],
+  "top6_by_lp": [
+   580,
+   169,
+   272,
+   418,
+   162,
+   164
+  ],
+  "top6_by_exact": [
+   580,
+   169,
+   272,
+   418,
+   162,
+   164
+  ],
+  "first_screen_s": 52.84,
+  "_wall_s": 159.078,
+  "_peak_rss_mb": 802.6
+ },
+ "fresh_exclude": {
+  "build_s": 0.024,
+  "solve_s": 1.16,
+  "points": 13918.25,
+  "_wall_s": 1.187,
+  "_peak_rss_mb": 118.4
+ },
+ "plateau_squad": {
+  "count": 20,
+  "total_s": 208.076,
+  "points": [
+   14226.41,
+   14225.65,
+   14225.65,
+   14225.65,
+   14222.56,
+   14222.07,
+   14222.07,
+   14222.07,
+   14222.07,
+   14220.78,
+   14220.78,
+   14220.78,
+   14220.78,
+   14219.14,
+   14218.83,
+   14218.76,
+   14217.88,
+   14217.88,
+   14217.88,
+   14217.88
+  ],
+  "spread_pct": 0.06,
+  "distinct_players": 45,
+  "in_every_squad": [
+   92,
+   162,
+   164,
+   169,
+   206,
+   215,
+   217,
+   272,
+   368,
+   418,
+   580,
+   746
+  ],
+  "core_size_first": 12,
+  "solve_s": [
+   8.51,
+   9.83,
+   8.89,
+   9.37,
+   10.81,
+   10.07,
+   9.25,
+   11.3,
+   11.58,
+   9.02,
+   10.98,
+   9.14,
+   9.83,
+   9.03,
+   11.57,
+   11.54,
+   11.03,
+   11.7,
+   12.07,
+   12.47
+  ],
+  "_wall_s": 208.077,
+  "_peak_rss_mb": 761.4
+ },
+ "plateau_core": {
+  "count": 20,
+  "total_s": 354.672,
+  "points": [
+   14226.41,
+   14189.8,
+   14169.68,
+   14151.31,
+   14121.84,
+   14119.12,
+   14104.03,
+   14100.16,
+   14090.33,
+   14086.44,
+   14081.49,
+   14080.68,
+   14075.3,
+   14069.3,
+   14067.71,
+   14066.7,
+   14061.67,
+   14057.97,
+   14053.41,
+   14051.33
+  ],
+  "spread_pct": 1.231,
+  "distinct_players": 43,
+  "in_every_squad": [
+   169,
+   580,
+   746
+  ],
+  "core_size_first": 12,
+  "solve_s": [
+   8.18,
+   10.23,
+   3.2,
+   8.17,
+   16.0,
+   10.12,
+   20.89,
+   18.6,
+   18.72,
+   22.19,
+   19.4,
+   20.26,
+   18.44,
+   21.92,
+   20.11,
+   23.76,
+   22.76,
+   23.97,
+   25.72,
+   21.91
+  ],
+  "_wall_s": 354.673,
+  "_peak_rss_mb": 742.5
+ },
+ "transfer": {
+  "ueda_case": {
+   "swaps": [
+    {
+     "round": 5,
+     "out": 92,
+     "inn": 626
+    }
+   ],
+   "gain_pts": 152.08,
+   "solve_s": 0.891,
+   "total_s": 0.92
+  },
+  "lock_squad_rounds_8_17": {
+   "swaps": [],
+   "gain_pts": 0.0,
+   "solve_s": 0.591,
+   "total_s": 0.601
+  },
+  "_wall_s": 11.275,
+  "_peak_rss_mb": 538.1
+ },
+ "comparison": {
+  "v3_points": 14226.41,
+  "old_best_old_objective": 14042.17,
+  "old_best_rescored_points": 14113.36,
+  "old_best_rescored_squad_id": 19,
+  "v3_gain_over_old_pct": 0.801,
+  "v3_vs_old_best_shared_players": 13,
+  "old_squads": 47,
+  "old_within_2_5pct_of_old_best": 36,
+  "old_spread_pct_rescored": 6.054,
+  "old_without_pepi": 3,
+  "pepi_in_sample_cost_pts": 767.84,
+  "pepi_in_sample_cost_pct": 5.441,
+  "_wall_s": 8.471,
+  "_peak_rss_mb": 536.3
+ },
+ "realized": {
+  "rounds": [
+   5,
+   6,
+   7
+  ],
+  "v3_0831": {
+   "total": 2258.0,
+   "per_round": {
+    "5": 950.0,
+    "6": 510.0,
+    "7": 798.0
+   }
+  },
+  "v3_0904_lock": {
+   "total": 2902.0,
+   "per_round": {
+    "5": 947.0,
+    "6": 822.0,
+    "7": 1133.0
+   }
+  },
+  "old_best": {
+   "total": 2955.0,
+   "per_round": {
+    "5": 1009.0,
+    "6": 838.0,
+    "7": 1108.0
+   }
+  },
+  "old_top10_mean": 2659.7,
+  "old_top10_range": [
+   2434.0,
+   2955.0
+  ],
+  "_wall_s": 9.309,
+  "_peak_rss_mb": 534.0
+ },
+ "_env": {
+  "machine": "macOS-27.0-arm64-arm-64bit-Mach-O",
+  "python": "3.13.15",
+  "highs": "1.15.1",
+  "cpu": "arm"
+ }
+}
