@@ -1,0 +1,42 @@
+{
+  "source": "/Users/Kevin/KeyUp/pday-demo/database/topcoach.sqlite",
+  "projection_run_id": 365,
+  "market_id": 2,
+  "horizon_rounds": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "snapshots": {
+    "0831": "2026-08-31 12:21:58",
+    "0904": "2026-09-04 18:00:00"
+  },
+  "actual_rounds": [
+    5,
+    6,
+    7
+  ],
+  "counts": {
+    "players_0831": 430,
+    "players_0904": 404,
+    "xp_rows": 5603,
+    "old_squads": 142,
+    "actual_rows": 980
+  },
+  "notes": [
+    "Prices and market membership: player_price_history row active at the snapshot.",
+    "club_id is the player's current club; no club history exists in the source.",
+    "xp is projection run 365's raw round_xp (pre availability scaling).",
+    "actual points: player_appearances.scorito_points_total (official Scorito points)."
+  ]
+}
