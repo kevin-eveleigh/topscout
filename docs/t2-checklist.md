@@ -2,6 +2,15 @@
 
 Slice 1 needs a few answers only you can get, in your logged-in browser or the Scorito app. I pre-filled what public sources and Scorito's headers already say, so most items are a yes/no confirmation. Answers go into `docs/spike-results.md` and the ruleset YAML.
 
+## Status (2026-09-22)
+
+Answered: items 1–4 (no auto-subs; an exact score is 128 in total; scrapped trial rounds vary and none is announced for the winter; lock provisionally round 23) and item 6 (probe v1 on your team page). See `docs/spike-results.md` and ruleset v2.
+
+Still open, and optional before slice 5:
+- **Item 7:** could you see the member's squad before the deadline, and their lineup and captain? Re-running **probe v2** (the updated `tools/scorito-probe.bookmarklet.txt`) on a member's page dumps what Scorito serves for them (`opponentprediction`).
+- **Item 8:** mobile.
+- Probe v2 on your own team page also confirms which `type` value means starter, bench or tribune.
+
 ## Already settled (no action needed)
 
 | Question | Answer | Source |

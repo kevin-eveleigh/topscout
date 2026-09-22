@@ -133,22 +133,40 @@ Lineups are picked on projections, then scored on official Scorito points.
 - **The M1 caveat.** An Apple M1 core is faster than a typical shared cloud vCPU, so expect the 52.8 s first screen to exceed 60 s on the VPS unless it is streamed (proposal 3). Phase solves (8.3 s) stay well inside 30 s.
 - **Recommendation:** a 3–4 vCPU / 4–8 GB instance, which should still fit the design's €5–10/month (check current pricing). Run `scripts/spike_measure.py` on the chosen box in slice 2, before relying on the December load test (T12).
 
-## T2: game rules and bookmarklet (waiting on the owner)
+## T2: game rules and bookmarklet (answered 2026-09-22)
 
-The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/scorito-probe.*`.
+The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/scorito-probe.*`. The owner ran probe v1 on their own team page (`/footballmanager/312/8`) and on a poule member's ranking page, in Chrome on macOS. The answers are in ruleset **version 2**.
 
-Settled so far:
-- **Golden subs:** +250 per unused sub, max 2 per half, no separate cost.
-- **Super-captain rounds:** 4 (11, 17, 26, 34).
-- **Lineup:** 100 / 50 / 0%.
-- **The enforced CSP allows `https:` connects today.**
+| Question | Answer | Effect |
+|---|---|---|
+| Bench auto-subs | **None.** Players place starters, bench and tribune by hand every round. | `auto_subs: false` confirmed; the lineup model stands as is. |
+| Match of the week | **128 in total** for an exact score, 64 for the right outcome only. | `exact_includes_toto: true`. The pick maximizes 64·(P(outcome) + P(score)), so B = 64. |
+| Trial rounds scrapped | Varies per half (0–3). 2 in the first half of 2026-27; the rules page announces none for the winter. Not worth modelling, because you always field the best team. | Second half `free_rounds_dropped_worst: 0`; proposal 9 is withdrawn. |
+| Second-half lock | Info page: team definitive **13-02-2027**. Owner's reading: **round 23** (free rounds 18–22). | Provisional in the ruleset. If Scorito moves round 22's deadline to Saturday 13 February, amend to round 22. |
+| Golden subs | +250 per unused sub, max 2 per half, no separate cost. | Settled earlier. |
+| Budget | The live `gamePhase` still says 50M for the second half. | Unchanged, provisional until the window opens on 2026-12-18. |
 
-Open:
-- Bench auto-subs (the ruleset assumes none and refuses `auto_subs: true`).
-- Whether the match-of-the-week 128 includes the 64.
-- Whether the second half also drops its 2 worst trial rounds.
-- The second-half lock round (22 or 23).
-- What the probe finds on the lineup page, poule visibility, and mobile.
+**Scorito disagrees with itself on the lock date.** The live `gamePhase` API (probe, 2026-09-22) still says team selection closes 2027-02-05, while the info page says 13-02-2027. This confirms D8: ingest must parity-check and alert the owner, never overwrite the ruleset from the API.
+
+### Bookmarklet findings (probe v1)
+
+- **A cross-origin POST works today, and Scorito is told about it.** `fetch` to httpbin.org returned 200. Each POST also fired a `connect-src` violation with disposition `report`: two events per POST, so apparently the preflight and the request. So the staged report-only policy already names our target domain to `cspviolations.scorito.com` on every sync, and would block the POST outright the day Scorito enforces it. This supports proposal 8.
+- **The lineup API exposes everything the sync needs.** `weekselection/{marketRoundId}` returns:
+  - `players`: 18 entries of `{teamPlayerEnrichedId, type}`, where `type` is the role;
+  - `formation` (for example "3-3-4" with per-line counts);
+  - `captainTeamPlayerEnrichedId`, `marketRoundId` and `datePredicted`.
+
+  `teamselection/{gamePhaseId}/{round}` returns the 18 squad ids. The `type` → starter/bench/tribune mapping is still unconfirmed. Probe v2 reports the counts per `type`, and since the roles are 11/4/3, those counts identify the mapping. A parser can also derive it from the counts and validate it against `formation`.
+- **More endpoints the sync can use:**
+  - `matchofweekprediction/{n}`: the user's own match-of-the-week prediction;
+  - `teamselectionsubstitute/{n}`: probably golden-sub usage;
+  - `marketplayerpoints/{n}`: points per player.
+- **Rival data.** On a poule member's ranking page Scorito loaded `opponentprediction/{n}/{n}` before round 8's deadline, which is on 2026-10-09. Rival round data is therefore fetched pre-deadline. What it contains (squad only, or roles and captain too) is not yet known. Probe v2 dumps its shape when run on a member's page.
+- **No `<meta>` CSP.** The header policy is the whole policy.
+
+Still open:
+- **Rivals:** could you see the member's squad on that page before the deadline, and did it show their lineup and captain? Probe v2 on a member's page answers the second part.
+- **Mobile:** does TopCoach work in mobile Safari or Chrome, or only in the Scorito app?
 
 ## Proposed design-doc changes
 
@@ -177,13 +195,15 @@ These are **not applied**; they are for the owner to approve and fold into the c
    - `player_price` and market membership become validity intervals (effective from and to), and pools are built as of a timestamp. 26 players left the market between 08-31 and 09-04.
    - Players who left stay representable (xp 0, unbuyable), so a roster holding one still solves.
 7. **Transfer model:** departures produce forced-sell advice. The Ueda case gains +152 net.
-8. **Bookmarklet (if the probe confirms):** open the TopScout PWA in a new tab with the payload in the URL fragment, and let the PWA post it using the user's session.
+8. **Bookmarklet (confirmed by the probe):** open the TopScout PWA in a new tab with the payload in the URL fragment, and let the PWA post it using the user's session.
    - This removes any dependence on Scorito's `connect-src`: the staged report-only policy would block a direct POST.
-   - It sends no CSP violation reports naming our domain to Scorito.
+   - It sends no CSP violation reports naming our domain to Scorito. Today every direct POST sends two.
    - It puts no import token in the bookmarklet, which simplifies D7.
-9. **Round mode:** Scorito drops the 2 worst of the 4 first-half trial rounds (the second half is unknown). EV per round stays the v1 objective. An upside-seeking variant for free rounds is parked as an experiment, like rival-aware; the ruleset already carries `free_rounds_dropped_worst`.
+   - The payload is the `weekselection` response (roles, formation, captain), the `teamselection` squad and the `matchofweekprediction`.
+9. ~~Round mode upside variant for scrapped trial rounds~~ **Withdrawn** (owner: it varies 0–3, none is announced for the winter, and you always field the best team). The ruleset keeps the number as a record only.
 10. **D12 VPS:** "smallest box" becomes "3–4 vCPU / 4 GB minimum; run the spike benchmark on it in slice 2".
 11. **Engine API:** expose the closed-form lineup oracle for scoring and backtests. It is exact, needs no solver, and is milliseconds per squad. The lineup MILP stays for future role locks.
+12. **Rival data source (slice 7):** Scorito serves a poule member's round data (`opponentprediction`) to league members before the deadline. If probe v2 shows squads (or lineups) in it, one member's sync can supply rival data for the whole league, which answers Open Question 2. That keeps the symmetry rule: only what the league can already see.
 
 ## Caveats
 

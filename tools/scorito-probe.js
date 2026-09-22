@@ -1,11 +1,13 @@
 // TopScout slice-1 probe. Run it as a bookmarklet on scorito.com while logged in.
-// It only READS: your own team-selection responses (shape plus values), the Scorito
-// API endpoints this page already called, and whether a cross-origin POST is allowed.
+// It only READS: your own team-selection responses (shape plus values), on a poule
+// member's page the round data Scorito already loaded for that member (what you can
+// see yourself), the Scorito API endpoints the page called, and whether a cross-origin
+// POST is allowed.
 // The single outbound request is a dummy {"probe":1} to httpbin.org, so the CSP test
 // names no TopScout domain in Scorito's violation reports. Nothing is saved anywhere;
 // the report is copied to your clipboard for you to paste back into the chat.
 (async () => {
-  const report = { probe: 'topscout-slice1', version: 1, at: new Date().toISOString(), page: location.pathname };
+  const report = { probe: 'topscout-slice1', version: 2, at: new Date().toISOString(), page: location.pathname };
   const violations = [];
   document.addEventListener('securitypolicyviolation', (e) => {
     violations.push({ directive: e.violatedDirective, blocked: e.blockedURI, disposition: e.disposition });
@@ -38,6 +40,10 @@
     }
     return value; // scalar values are kept so roles and enums are readable
   };
+  const typeCounts = (payload) =>
+    Array.isArray(payload?.players)
+      ? payload.players.reduce((acc, p) => ({ ...acc, [p.type]: (acc[p.type] || 0) + 1 }), {})
+      : null;
   const route = location.pathname.match(/\/footballmanager\/(\d+)\/(\d+)/);
   const oidcKey = Object.keys(localStorage).find((k) => k.startsWith('oidc.user:'));
   const token = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}').access_token : null;
@@ -51,7 +57,9 @@
     const weekUrls = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /\/v1\.0\/weekselection\/\d+/.test(u));
     const marketRoundId = Number(weekUrls.at(-1)?.match(/weekselection\/(\d+)/)?.[1]);
     if (marketRoundId) {
-      report.weekselection = shape(await get(`https://footballmanager-prediction-query.scorito.com/v1.0/weekselection/${marketRoundId}`));
+      const week = await get(`https://footballmanager-prediction-query.scorito.com/v1.0/weekselection/${marketRoundId}`);
+      report.weekselection = shape(week);
+      report.weekselectionTypeCounts = typeCounts(week); // which type is starter/bench/tribune
     } else {
       report.weekselection = 'not on this page: reload the team page, wait for players, rerun';
     }
@@ -63,6 +71,16 @@
     if (current) {
       report.teamselection = shape(await get(`https://footballmanager-prediction-query.scorito.com/v1.0/teamselection/${current.id}/${route[2]}`));
     }
+  }
+
+  // 3b. On a poule member's page: what a rival's round data exposes (roles? captain?).
+  const opponentUrl = performance.getEntriesByType('resource').map((e) => e.name)
+    .filter((u) => /\/opponentprediction\/\d+\/\d+/.test(u)).at(-1);
+  if (opponentUrl && token) {
+    const r = await fetch(opponentUrl, { headers: { Authorization: `Bearer ${token}` } });
+    const body = r.ok ? await r.json() : { httpStatus: r.status };
+    report.opponentprediction = shape(body);
+    report.opponentTypeCounts = typeCounts(body);
   }
 
   // 4. Can a bookmarklet POST cross-origin from here?
