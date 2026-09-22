@@ -1,0 +1,193 @@
+# Slice-1 spike results: the exact-solver bet
+
+Date: 2026-09-22. Data: projection run 365 (2026-27, first-half lock horizon, rounds 5–17). Machine: Apple M1, one thread, HiGHS 1.15.1, Python 3.13. Raw numbers: `docs/spike-measurements.json` (`uv run python scripts/spike_measure.py` reproduces them).
+
+## Verdict
+
+**The bet holds.**
+- Every model solves to *proven* optimality on the real 13-round horizon.
+- The worst cold phase draft takes 8.3 s, against a 30 s target.
+- Exact solving beats the old optimizer by 0.8% under one objective, and shows its cheap cost estimators were off by 1.6–9×.
+- The LP relaxation turns out to be a near-exact, 0.08 s ranking tool for draft questions.
+
+**What doesn't fully hold, and what to do:**
+1. **Re-solves.** One of 18 exact decision re-solves took 20.4 s, against a 10 s target. Handle it with a per-question time limit and a bound range, which D16 already provides.
+2. **First screen.** It takes 52.8 s on an M1, against a 60 s target, with no headroom for a slower cloud vCPU. Stream it instead: show the LP-bracketed ranking at about 12 s and let the exact costs fill in.
+3. **Memory.** A phase solve peaks at about 0.5 GB, and a whole draft session process at 0.8 GB. The smallest VPS is too small; size for 4 GB.
+4. **Realized points.** After 3 of 13 rounds there is no signal either way, as expected (see below).
+
+## Timings and memory vs targets
+
+| Model (real data) | Build | Solve | Peak RSS | Target | |
+|---|---|---|---|---|---|
+| Lineup (fixed 18, one round) | – | 4 ms median, 22 ms max | 45 MB | – | ✓ |
+| Round draft (round 5 / super-captain round 11) | 0.02 s | 0.05 s / 0.41 s | 69 MB | – | ✓ |
+| Phase draft, cold, 08-31 snapshot (17,200 cols, 11,295 rows) | 0.02 s | **8.3 s** (3 runs: 8.30 / 8.37 / 8.32) | ~530 MB | < 30 s | ✓ |
+| Phase draft, cold, 09-04 snapshot | 0.02 s | 1.2 s | 126 MB | < 30 s | ✓ |
+| Decision re-solve, reused model with patch start (18 exclusions) | – | median 1.3 s, p90 7.4 s, **max 20.4 s** | 803 MB (whole session) | < 10 s | 17/18 |
+| Same, no MIP start | – | median 1.6 s, max 18.4 s | | | |
+| LP bound + replacement patch per question | – | 0.08 s + 0.08 s | | | ✓ |
+| First draft screen (baseline + 18 brackets + exact top 6) | | **52.8 s** | | < 60 s | ✓ (tight) |
+| Alternatives, 20 at distance ≥ 3 | | 8–26 s *each*; 208–355 s total | ~750 MB | – | background only |
+| Transfer (13 or 10 rounds, t_max = 2) | | 0.6–0.9 s | – | – | ✓ |
+
+Notes:
+- **Every phase solve closes at the root node** (1 node). The time goes into root cuts and heuristics, not branching.
+- **The warm start** (the replacement patch as a MIP start) only matters when the patch is already near-optimal. For four low-cost questions (Seedorf, Demircan, Reiziger, Tadic) it cut 9–11 s to 1.3–2.7 s; elsewhere it made no difference. Reusing the model saves only build time (0.02 s).
+- **Memory is instance-dependent.** The 08-31 instance peaks at 530 MB against a 47 MB model. Symmetry detection isn't the cause (turning it off saves 50 MB); capping the cut and conflict pool (`mip_pool_soft_limit=1000`) lowers it to 422 MB at the same speed. The 09-04 instance needs 126 MB.
+
+## Old optimizer vs v3, under one objective
+
+Every comparison re-scores the old optimizer's squads under the v3 objective (exact lineups, EV captain, ×3 in rounds 11 and 17) on the 08-31 snapshot the old run saw. The MILP must beat all of them; that part is only a sanity check, because an old squad is a feasible point.
+
+| | Old best (its own objective) | Old best, re-scored | v3 exact | v3 gain |
+|---|---|---|---|---|
+| Sample run 1 (Base, no locks, 47 squads) | 14042.17 | 14113.36 (squad #19) | **14226.41** | **+0.80%** (+113 pts) |
+| Sample run 2 (4 locks, 2 excludes) | 13958.86 | 14030.06 | 14098.69 | +0.49% |
+| Sample run 3 (5 locks, 2 excludes) | 13963.49 | 14034.68 | 14098.69 | +0.46% |
+
+- v3's squad shares 13 of 18 players with the old best. The difference is Ueda plus Tadic, Koopmeiners and two fillers, instead of Hadj Moussa, Valente, Rots, Bednarek and Schouten. EV captaining makes a second 6M forward pay.
+- The old sample spans 6.05% under the v3 objective, and 36 of its 47 squads sit within 2.5% of the old best.
+- At the real lock (09-04), with Ueda gone, v3's optimum is 14202.69. Losing Ueda costs only 23.7 pts.
+
+## Does the 2.5% plateau survive an exact solve?
+
+**Yes, at about half the width.** The measurement depends heavily on how "different" is defined:
+
+| Alternatives (20, each ≥ 3 players different from every earlier one) | Spread best → 20th | #2 | Players in all 20 | Distinct players |
+|---|---|---|---|---|
+| Cut on all 18 players | 0.06% (14226 → 14218) | −0.005% | 12 | 45 |
+| Cut on the scoring core (players starting in ≥ 7 of 13 rounds) | **1.23%** (14226 → 14051) | −0.26% | 3 (Til, Pepi, el Arguioui) | 43 |
+
+- **The 18-player cut is useless.** It is satisfied by swapping bench and tribune fillers, which is the old "tribune twins" problem, so it reports a fake 0.06% plateau.
+- **The core cut measures real alternatives:** squads that start different players cost 0.26% (#2) to 1.23% (#20).
+- **The old 2.5% band mixed real flatness with search error.** Its best was 0.8% below the optimum, and its samples scattered 6%.
+
+## Decision costs: Pepi and the whole squad
+
+Pepi's exclusion cost on the 08-31 snapshot, every estimator under the v3 objective:
+
+| Estimator | Cost | % of optimum |
+|---|---|---|
+| **Exact (one restricted solve)** | **308.16 pts** | **2.17%** |
+| LP relaxation (lower bound) | 297.05 | 2.09% |
+| Replacement patch (upper bound) | 510.70 | 3.59% |
+| Old in-sample (best old squad vs best of the 3 old squads without him) | 767.84 | 5.44% |
+| Old constrained search, captain-blend objective (memory) | – | 2.08% (different objective: context only) |
+
+Exact exclusion cost of every player in the optimal squad:
+
+| Player | Price | Exact | LP bound | Patch | Re-solve |
+|---|---|---|---|---|---|
+| Ricardo Pepi | 6.0M | 308.2 (2.17%) | 297.1 | 510.7 | 1.3 s |
+| Guus Til | 5.5M | 107.1 (0.75%) | 86.6 | 340.7 | 8.5 s |
+| Jari De Busser | 2.5M | 101.1 (0.71%) | 74.7 | 238.5 | 7.4 s |
+| Søren Tengstedt | 2.0M | 80.1 (0.56%) | 71.6 | 134.4 | 2.4 s |
+| Ryan Flamingo | 3.5M | 74.8 (0.53%) | 70.5 | 121.2 | 1.2 s |
+| Mauro Júnior | 4.5M | 66.4 (0.47%) | 37.1 | 180.6 | **20.4 s** |
+| Gjivai Zechiël | 3.5M | 30.1 (0.21%) | 30.1 | 100.2 | 0.6 s |
+| Mateo Chávez | 2.5M | 29.1 (0.20%) | 19.0 | 99.8 | 1.5 s |
+| Ayase Ueda | 6.0M | 23.7 (0.17%) | 12.6 | 208.1 | 1.1 s |
+| Wouter Goes | 2.0M | 15.3 (0.11%) | 15.3 | 45.7 | 0.6 s |
+| Rafik el Arguioui | 1.0M | 14.2 (0.10%) | 14.2 | 77.0 | 0.6 s |
+| 7 others | 0.5–3.5M | 0–9.2 (≤ 0.07%) | ≤ 0 | 0–128 | 0.8–2.6 s |
+
+- **The LP bound ranks the top 6 exactly right, in the same order.** It is within 30 pts (0.21% of the optimum) of every exact cost, and within 0.01 pts for three players (Zechiël, Goes, el Arguioui).
+- **The patch overstates everything:** 1.6× for Pepi and 8.8× for Ueda. It is useful as a MIP start and an upper bound, not as a ranking.
+- **Against the old wizard's first screen** (memory; captain-blend objective and noisy, so indicative only), the exact costs reorder the questions:
+
+  | Player | Old wizard | Exact |
+  |---|---|---|
+  | Goes | 1.07% | 0.11% |
+  | Tengstedt | 1.98% | 0.56% |
+  | De Busser | 0.37% | 0.71% |
+  | Zechiël | 0.00% | 0.21% |
+  | Flamingo | 0.31% | 0.53% |
+  | Pepi | 2.49% | 2.17% |
+
+## Transfers
+
+- **Ueda case.** The 08-31 optimum still holds Ueda when the lock arrives; he left the market on 09-01. The model sells him for Anis Hadj Moussa (FWD, 4.0M) in round 5 for **+152 pts net**, after the forfeited 250. The solve takes 0.9 s.
+- **Lock squad, rounds 8–17.** Nothing has changed since the lock (same projection run), and the model correctly advises no swap. The solve takes 0.6 s.
+- Players who left the market are modelled as unbuyable with xp 0, so a roster holding one still solves and gets "sell" advice.
+
+## Realized points: running check, rounds 5–7 of 13 (PARTIAL)
+
+Lineups are picked on projections, then scored on official Scorito points.
+
+| Squad | R5 | R6 | R7 | Total |
+|---|---|---|---|---|
+| v3 at the lock (09-04 snapshot) | 947 | 822 | 1133 | **2902** |
+| Old best, squad #19 (08-31) | 1009 | 838 | 1108 | **2955** |
+| Old top 10 by re-scored xp, mean (range) | | | | 2660 (2434–2955) |
+| v3 at 08-31, still holding Ueda | 950 | 510 | 798 | 2258 (not a fair reading: Ueda would have been sold before the lock) |
+
+- **v3 trails the old best by 53 pts (1.8%) so far.** The two squads differ in 4 players, so the SD of their realized gap over 3 rounds is about 220 pts. The gap is about 0.2 SD, which is no signal.
+- **The old best also happens to be the luckiest of the old top 10.**
+- The next readings come automatically as rounds are played: re-run `scripts/export_run365.py`, then `spike_measure.py one realized`. The full 13-round reading lands after round 17 (results around 2026-12-21).
+
+## VPS sizing
+
+- **Memory.** A draft-session process peaks at about 0.8 GB, and a single phase solve at up to 0.53 GB. With D6's solve concurrency of 2, plus Postgres, the API and the alerts worker, **4 GB RAM** is the floor. 2 GB would swap or OOM on draft night.
+- **CPU.** Solves are single-threaded, so the box needs 2 concurrent solves plus the API and alerts: **3–4 vCPU**. Single-thread speed matters more than core count.
+- **The M1 caveat.** An Apple M1 core is faster than a typical shared cloud vCPU, so expect the 52.8 s first screen to exceed 60 s on the VPS unless it is streamed (proposal 3). Phase solves (8.3 s) stay well inside 30 s.
+- **Recommendation:** a 3–4 vCPU / 4–8 GB instance, which should still fit the design's €5–10/month (check current pricing). Run `scripts/spike_measure.py` on the chosen box in slice 2, before relying on the December load test (T12).
+
+## T2: game rules and bookmarklet (waiting on the owner)
+
+The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/scorito-probe.*`.
+
+Settled so far:
+- **Golden subs:** +250 per unused sub, max 2 per half, no separate cost.
+- **Super-captain rounds:** 4 (11, 17, 26, 34).
+- **Lineup:** 100 / 50 / 0%.
+- **The enforced CSP allows `https:` connects today.**
+
+Open:
+- Bench auto-subs (the ruleset assumes none and refuses `auto_subs: true`).
+- Whether the match-of-the-week 128 includes the 64.
+- Whether the second half also drops its 2 worst trial rounds.
+- The second-half lock round (22 or 23).
+- What the probe finds on the lineup page, poule visibility, and mobile.
+
+## Proposed design-doc changes
+
+These are **not applied**; they are for the owner to approve and fold into the consolidated doc.
+
+1. **Engine, "Cost of a decision":**
+   - At most one restricted solve per question. The baseline is shared, and a decision that agrees with the baseline costs exactly 0 with no solve.
+   - Skip the solve whenever the bracket closes (patch − LP < 1 unit). Here that covers 2 of 18 questions.
+2. **Engine, "Draft session cost":**
+   - Rank questions by the **LP relaxation**, which matched the exact top 6 in order at 0.08 s each.
+   - The replacement patch is only a MIP start and an upper bound.
+   - "Each solve warm-starts from the incumbent" becomes "from the replacement patch". That only helps when the patch is near-optimal.
+3. **First screen = streamed:**
+   - Show the baseline plus an LP–patch bracket for every question at about 12 s on an M1. Exact costs for the top N fill in as they finish.
+   - Each exact solve gets a time limit (for example 10 s) and shows a bound range if it hits it. This covers the 20 s Mauro Júnior case.
+   - Success criteria: "warm-started re-solve under 10 s" becomes "p90 under 10 s, and every question time-limited with a bound range".
+4. **Alternatives:**
+   - Cut on the **scoring core** (players starting in ≥ half the horizon), not all 18. An 18-player cut only swaps fillers (20 squads within 0.06%).
+   - Alternatives take 8–26 s each, so generate 3–5 as a background job, not 20 inline.
+5. **D9 determinism, as implemented and tested:**
+   - Integer centi-point objectives, with `mip_abs_gap` 0.5 (below 1 unit) proving main optimality.
+   - An exact-oracle cross-check on every solve, twin players canonicalized to the lower id, and inputs ordered by id.
+   - Solver state cleared before every solve, so a reused model's answer never depends on earlier questions. This was tested with interleaved questions ×20.
+   - The ε tie-break stays, as best effort.
+6. **Slice 2 data model:**
+   - `player_price` and market membership become validity intervals (effective from and to), and pools are built as of a timestamp. 26 players left the market between 08-31 and 09-04.
+   - Players who left stay representable (xp 0, unbuyable), so a roster holding one still solves.
+7. **Transfer model:** departures produce forced-sell advice. The Ueda case gains +152 net.
+8. **Bookmarklet (if the probe confirms):** open the TopScout PWA in a new tab with the payload in the URL fragment, and let the PWA post it using the user's session.
+   - This removes any dependence on Scorito's `connect-src`: the staged report-only policy would block a direct POST.
+   - It sends no CSP violation reports naming our domain to Scorito.
+   - It puts no import token in the bookmarklet, which simplifies D7.
+9. **Round mode:** Scorito drops the 2 worst of the 4 first-half trial rounds (the second half is unknown). EV per round stays the v1 objective. An upside-seeking variant for free rounds is parked as an experiment, like rival-aware; the ruleset already carries `free_rounds_dropped_worst`.
+10. **D12 VPS:** "smallest box" becomes "3–4 vCPU / 4 GB minimum; run the spike benchmark on it in slice 2".
+11. **Engine API:** expose the closed-form lineup oracle for scoring and backtests. It is exact, needs no solver, and is milliseconds per squad. The lineup MILP stays for future role locks.
+
+## Caveats
+
+- **xp** is run 365's raw `round_xp`. Injured players are already near zero (45 players, 42 xp in total). Departures are handled through market membership. The old pool's availability scaling is not reproduced, so comparisons re-score the old squads rather than re-running the old optimizer.
+- **Clubs** are current clubs; the source has no club history.
+- **Machine.** Timings are from an Apple M1. Determinism was verified on macOS arm64 only; Linux CI will confirm it across platforms.
+- **Realized points** cover 3 of 13 rounds and are reported as partial. They catch gross failure, not small edges.
