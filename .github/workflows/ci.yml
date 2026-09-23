@@ -4,6 +4,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -67,11 +68,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Off until enabled: repository variable DEPLOY_ENABLED=true, secrets VPS_HOST and
-  # VPS_SSH_KEY (a key the owner authorised on the box), see docs/runbook.md.
+  # Off until enabled: repository variable DEPLOY_ENABLED=true (see docs/runbook.md).
+  # Variables: VPS_HOST, VPS_USER, VPS_KNOWN_HOSTS (the box's pinned host keys).
+  # Secret: VPS_SSH_KEY, a key the owner authorised on the box.
   deploy:
     needs: image
-    if: vars.DEPLOY_ENABLED == 'true'
+    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -82,12 +84,18 @@ jobs:
       - name: Ship the deploy bundle and deploy this commit
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          HOST: ${{ secrets.VPS_HOST }}
+          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+          HOST: ${{ vars.VPS_HOST }}
           USER: ${{ vars.VPS_USER || 'ubuntu' }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::VPS_SSH_KEY is not set yet, so this commit was not deployed."
+            exit 0
+          fi
           install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
-          ssh_opts="-i key -o StrictHostKeyChecking=accept-new"
+          printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+          ssh_opts="-i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes"
           remote="$USER@$HOST"
           scp $ssh_opts compose.prod.yaml Caddyfile "$remote:/srv/topscout/"
           scp $ssh_opts deploy/*.sh "$remote:/srv/topscout/deploy/"

@@ -17,25 +17,23 @@ on the real imported history.
 | First deploy (image built on the box from commit `72cf802`, since GHCR is private) | ✓ 2026-09-23 |
 | Legacy history (a data-only dump of the dev import: 455,906 rows at revision 0002) | ✓ 2026-09-23 |
 | Restore drill on production | ✓ 2026-09-23 |
-| Deploys from CI: a deploy key authorised on the box, repo secrets, `DEPLOY_ENABLED` | open, see below |
-| Nightly backup cron and an off-box target | open, see Backups |
+| Deploys from CI: variables and pinned host keys set; the owner authorises the CI key and sets its secret | in progress, see below |
+| Backups: the VPS provider's nightly backup (owner's choice, 2026-09-23), plus a dump before every deploy | ✓ |
 
-**Turning on deploys from CI.**
-1. Generate a key used only by CI:
+**Turning on deploys from CI.** Already done: the key pair `~/.ssh/topscout_ci` on the owner's Mac (used only by CI), and the repository variables `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS` (the box's host keys, pinned) and `DEPLOY_ENABLED`. Until the secret below exists, the deploy job skips with a warning. The owner's two steps:
 
-   ```
-   ssh-keygen -t ed25519 -N "" -C topscout-ci -f ~/.ssh/topscout_ci
-   ```
-2. Authorise it on the box by adding `~/.ssh/topscout_ci.pub` to `/home/ubuntu/.ssh/authorized_keys`, ideally prefixed with `no-port-forwarding,no-agent-forwarding,no-X11-forwarding `.
-3. Give it to GitHub:
+1. Authorise the key on the box, restricted to running commands:
 
    ```
-   gh secret set VPS_SSH_KEY < ~/.ssh/topscout_ci
-   gh secret set VPS_HOST --body 57.131.155.216
-   gh variable set DEPLOY_ENABLED --body true
+   (printf 'no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty '; cat ~/.ssh/topscout_ci.pub) | ssh topscout 'cat >> ~/.ssh/authorized_keys'
+   ```
+2. Give the private key to GitHub:
+
+   ```
+   gh secret set VPS_SSH_KEY --repo kevin-eveleigh/topscout < ~/.ssh/topscout_ci
    ```
 
-The deploy job logs the box into GHCR with GitHub's own per-job token and logs out when it's done, so no long-lived registry credential ever lives on the box.
+After that, the private key file on the Mac can be deleted; GitHub holds the only copy it needs. The deploy job logs the box into GHCR with GitHub's own per-job token and logs out when it's done, so no long-lived registry credential ever lives on the box. To deploy without a code change, run `gh workflow run ci.yml --repo kevin-eveleigh/topscout`.
 
 ## Deploying
 
@@ -59,16 +57,13 @@ to 90 s for the API's health check.
 
 ## Backups
 
-- **Nightly**, from the `ubuntu` user's crontab (not installed yet):
+- **Nightly: the VPS provider's backup of the whole box** (owner's choice, 2026-09-23). Postgres recovers from such a snapshot the way it recovers from a power cut.
+- **Before every deploy**, `deploy.sh` dumps the database to `backups/pre-deploy-<time>-<sha>.dump` and keeps them 14 days. Restoring one undoes a bad migration without rolling back the whole box:
 
   ```
-  15 3 * * * cd /srv/topscout && ./deploy/backup.sh >> backups/backup.log 2>&1
+  docker compose -f compose.prod.yaml stop api worker-alerts worker-solve worker-default
+  docker compose -f compose.prod.yaml exec -T db pg_restore -U topscout -d topscout --clean --if-exists < backups/<dump>
+  docker compose -f compose.prod.yaml start api worker-alerts worker-solve worker-default
   ```
-
-  It writes `backups/topscout-<time>.dump` (a week is kept on the box).
-- **Off-box copy (still to choose).** With `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in
-  the crontab environment, restic copies each dump off the box and keeps 30 daily and 12
-  weekly copies. Until a target is chosen (Hetzner Storage Box, Backblaze B2 or any S3),
-  the script warns that the backup is **not** off-box.
-- **Restore drill:** `./deploy/restore-drill.sh backups/<dump>` restores into a throwaway
-  database and prints the revision and row counts. Last run on production: 2026-09-23 (a 9.6 MB dump, revision 0002, all counts matching). Run it again after any change to the backup.
+- **On demand:** `./deploy/backup.sh` writes a dump (and copies it off the box if `RESTIC_REPOSITORY` is ever set).
+- **Restore drill:** `./deploy/restore-drill.sh backups/<dump>` restores into a throwaway database and prints the revision and row counts. Last run on production: 2026-09-23 (a 9.6 MB dump, revision 0002, all counts matching).

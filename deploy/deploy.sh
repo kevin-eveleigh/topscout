@@ -23,6 +23,16 @@ healthy() {
   return 1
 }
 
+# A pre-deploy dump: the provider's nightly snapshot can't undo one bad migration without
+# rolling back the whole box. Kept 14 days.
+if [ -n "$("${compose[@]}" ps -q db 2>/dev/null)" ]; then
+  mkdir -p backups
+  dump="backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-${tag:0:7}.dump"
+  "${compose[@]}" exec -T db pg_dump -U topscout -Fc topscout > "$dump"
+  echo "pre-deploy dump: $dump ($(du -h "$dump" | cut -f1))"
+  find backups -name 'pre-deploy-*.dump' -mtime +14 -delete
+fi
+
 echo "deploying $tag (previous: ${previous:-none})"
 if up "$tag" && healthy; then
   echo "$tag" > .deployed-tag
