@@ -44,6 +44,8 @@ AVAILABILITY_SOURCES = ("scorito", "blessuresenschorsingen", "fcupdate", "manual
 AVAILABILITY_STATUSES = ("available", "doubtful", "out")
 AVAILABILITY_REASONS = ("injury", "suspension", "illness", "other", "unknown")
 ALERT_SEVERITIES = ("info", "warning", "critical")
+LINEUP_SOURCES = ("scorito", "sportsgambler")
+LINEUP_KINDS = ("predicted", "confirmed")
 
 # Deterministic constraint names, so expand/contract migrations can name what they touch.
 NAMING = {
@@ -496,4 +498,67 @@ class OpsAlert(Base):
             unique=True,
             postgresql_where=text("resolved_at IS NULL"),
         ),
+    )
+
+
+class RoundDeadlineChange(Base):
+    """A round's deadline moved (a postponed first match moves it to the next first
+    match). Alerts are keyed on (round, deadline), so a move restarts the countdown."""
+
+    __tablename__ = "round_deadline_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(ForeignKey("round.id", ondelete="CASCADE"), index=True)
+    previous_at: Mapped[datetime | None]
+    deadline_at: Mapped[datetime | None]
+    observed_at: Mapped[datetime]
+    provenance: Mapped[str] = mapped_column(String(32))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    __table_args__ = (provenance_check(),)
+
+
+class Lineup(Base):
+    """One version of one source's lineup for one fixture: predicted days ahead, confirmed
+    ~30-60 minutes before kickoff. A new row only when the lineup changes, so what was
+    known before a deadline stays reconstructable (backtests)."""
+
+    __tablename__ = "lineup"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    fixture_id: Mapped[int] = mapped_column(ForeignKey("fixture.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(16))
+    formation_home: Mapped[str | None] = mapped_column(String(16))
+    formation_away: Mapped[str | None] = mapped_column(String(16))
+    observed_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    content_hash: Mapped[str] = mapped_column(String(64))
+    provenance: Mapped[str] = mapped_column(String(32))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    __table_args__ = (
+        CheckConstraint(_in("source", LINEUP_SOURCES), name="source"),
+        CheckConstraint(_in("provenance", LINEUP_SOURCES), name="provenance"),
+        CheckConstraint(_in("kind", LINEUP_KINDS), name="kind"),
+        Index("ix_lineup_fixture_source_observed", "fixture_id", "source", "observed_at"),
+    )
+
+
+class LineupPlayer(Base):
+    __tablename__ = "lineup_player"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    lineup_id: Mapped[int] = mapped_column(ForeignKey("lineup.id", ondelete="CASCADE"), index=True)
+    side: Mapped[str] = mapped_column(String(4))
+    role: Mapped[str] = mapped_column(String(8))
+    player_id: Mapped[int | None] = mapped_column(
+        ForeignKey("player.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(128))
+    shirt: Mapped[int | None] = mapped_column(SmallInteger)
+    __table_args__ = (
+        CheckConstraint(_in("side", ("home", "away")), name="side"),
+        CheckConstraint(_in("role", ("starting", "bench")), name="role"),
     )

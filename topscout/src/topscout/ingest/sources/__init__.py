@@ -13,6 +13,8 @@ HOSTS: dict[str, frozenset[str]] = {
     **{a: scorito.HOSTS for a in scorito.ADAPTERS},
     web.BLESSURES: frozenset({"www.blessuresenschorsingen.nl"}),
     web.FCUPDATE: frozenset({"www.fcupdate.nl"}),
+    web.SPORTSGAMBLER_LIST: frozenset({"www.sportsgambler.com"}),
+    web.SPORTSGAMBLER_LINEUP: frozenset({"www.sportsgambler.com"}),
     web.ODDS_EVENTS: frozenset({"api.the-odds-api.com"}),
     web.ODDS_QUOTES: frozenset({"api.the-odds-api.com"}),
 }

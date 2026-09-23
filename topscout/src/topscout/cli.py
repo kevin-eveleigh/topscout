@@ -123,6 +123,7 @@ def _fetch(args: argparse.Namespace) -> None:
         "blessuresenschorsingen": (web.blessures, False),
         "fcupdate": (web.fcupdate, False),
         "odds.events": (lambda: web.odds_events(key), True),
+        "sportsgambler.list": (web.sportsgambler_list, False),
     }
     if args.source == "odds.events" and not key:
         raise SystemExit("set TOPSCOUT_ODDS_API_KEY first")
@@ -253,7 +254,10 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=_parity)
 
     p = sub.add_parser("fetch", help="fetch a server-reachable source now, store and parse it")
-    p.add_argument("source", choices=["blessuresenschorsingen", "fcupdate", "odds.events"])
+    p.add_argument(
+        "source",
+        choices=["blessuresenschorsingen", "fcupdate", "odds.events", "sportsgambler.list"],
+    )
     p.set_defaults(func=_fetch)
 
     p = sub.add_parser("freshness", help="when each source last reported")
@@ -279,7 +283,7 @@ def main(argv: list[str] | None = None) -> None:
         "--event-id", type=int, default=int(os.environ.get("TOPSCOUT_AGENT_EVENT_ID", 806))
     )
     p.add_argument("--max", type=int, help="request cap for this run (default 40)")
-    p.add_argument("--interval", type=int, default=1800, help="launchd interval in seconds")
+    p.add_argument("--interval", type=int, default=300, help="launchd interval in seconds")
     p.set_defaults(func=_agent)
 
     p = sub.add_parser("api", help="run the HTTP API")

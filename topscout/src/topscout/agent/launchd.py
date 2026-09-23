@@ -1,5 +1,6 @@
-"""Run the agent every 30 minutes with launchd (macOS). launchd runs a missed interval
-when the Mac wakes, so a laptop that slept catches up on its own."""
+"""Wake the agent every 5 minutes with launchd (macOS); the schedule decides what, if
+anything, is due, so most wake-ups fetch nothing. launchd runs a missed interval when
+the Mac wakes, so a laptop that slept catches up on its own."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ def executable() -> str:
     return found
 
 
-def plist(server: str, interval: int = 1800) -> bytes:
+def plist(server: str, interval: int = 300) -> bytes:
     return plistlib.dumps(
         {
             "Label": LABEL,
@@ -48,7 +49,7 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, check=False)
 
 
-def install(server: str, interval: int = 1800) -> Path:
+def install(server: str, interval: int = 300) -> Path:
     if sys.platform != "darwin":
         raise SystemExit("launchd is macOS-only")
     path = plist_path()

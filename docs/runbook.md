@@ -83,9 +83,9 @@ to 90 s for the API's health check.
    uv tool install --reinstall ~/TopScout/topscout
    topscout agent set-token      # paste the token twice; it goes into the login keychain
    topscout agent check          # 200 {"token": "laptop", "sources": ["scorito."]}
-   topscout agent install        # launchd, every 30 min; logs in ~/Library/Logs/TopScout/agent.log
+   topscout agent install        # launchd wakes it every 5 min; logs in ~/Library/Logs/TopScout/agent.log
    ```
-   After a code change: `uv tool install --reinstall ~/TopScout/topscout` (the launchd job keeps working).
+   After a code change: `uv tool install --reinstall ~/TopScout/topscout`, then `topscout agent install` again if the launchd interval changed.
 3. **healthchecks.io**: two new checks, with their ping URLs in `/srv/topscout/.env` (no redeploy needed beyond `docker compose -f compose.prod.yaml up -d`):
    - `TOPSCOUT_HEALTHCHECKS_AGENT_PING_URL`: period 1 day, grace 1 day. It is pinged on accepted agent uploads, so it alerts after 2 days without the agent, even if the box itself is down.
    - `TOPSCOUT_HEALTHCHECKS_ALERTS_PING_URL`: period 15 min, grace 30 min. It gets a success ping while no owner alert is open, and `/fail` with the list when one is (parity mismatch, stale data, parse errors). Until Telegram in slice 5.
@@ -100,5 +100,7 @@ to 90 s for the API's health check.
 - **A parser fix is a version bump plus a reparse**, never SQL: `topscout reparse --source scorito.prices --since r8` (or an ISO date). It marks later v3 projection runs stale.
 - **Owner alerts:** `topscout alerts list` shows open ones; `topscout alerts ack <#>` accepts one for now (it stays listed but stops failing the owner-alerts check, and alerts again if its text changes). Acknowledge the known lock-date conflict once; resolve the rest.
 - `topscout parity` compares the ruleset with Scorito's game phases and rounds. It reports, it never edits the ruleset. Known and expected: the second-half lock (ruleset 13-02-2027, Scorito's `gamePhase` 2027-02-05, which is no round's deadline).
-- `topscout fetch fcupdate|blessuresenschorsingen|odds.events` fetches a server-side source now; `topscout freshness` shows each source's age.
+- `topscout fetch fcupdate|blessuresenschorsingen|sportsgambler.list|odds.events` fetches a server-side source now; `topscout freshness` shows each source's age.
+- **Deadline hour.** The agent wakes every 5 minutes and fetches only what is due: in the last 2 h the calendar, kickoffs and availability every 30 min, and from 50 minutes before the first kickoff that match's lineups every 10 min. The box polls sportsgambler (kickoffs weeks ahead, predicted lineups, confirmed lineups with the bench about an hour before kickoff) every 10 min near any kickoff, every 2 h otherwise.
+- **Moved matches.** A Scorito deadline move is recorded (`round_deadline_change`) and sent once as a notice. If sportsgambler moves a round's first match while Scorito's deadline stays put, a `deadline_suspect` warning stays open until they agree. A match played weeks late is followed by the agent until it has been played.
 - `legacy-import --replace` now refuses: ingest has claimed the imported rows (they keep their `legacy_id`).

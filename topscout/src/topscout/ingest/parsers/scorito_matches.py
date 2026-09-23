@@ -31,6 +31,7 @@ from topscout.ingest.parsers.base import (
     season_for,
     upsert,
 )
+from topscout.ingest.parsers.lineups import Slot, write_lineup
 from topscout.ingest.parsers.scorito_game import _content
 from topscout.ingest.sources import scorito
 from topscout.ingest.sources.scorito import utc
@@ -116,6 +117,14 @@ class Matches(Parser):
 
 
 @dataclass
+class Overview:
+    match_id: int
+    lines: list[Line]
+    started: bool
+    formations: tuple[str | None, str | None]
+
+
+@dataclass
 class Line:
     player: int
     side: str
@@ -132,9 +141,14 @@ class MatchOverview(Parser):
     followups = (scorito.POINTS,)
     followup_keys = ROUND_KEYS
 
-    def parse(self, body: bytes, params: dict[str, Any]) -> tuple[int, list[Line]]:
+    def parse(self, body: bytes, params: dict[str, Any]) -> Overview:
         data = _content(body)
         match_id = int(need(data, "Id"))
+        kicked_off = int(data.get("MatchStatus") or 0) != 0
+        formations = tuple(
+            (need(data, key).get("Team") or {}).get("Formation") or None
+            for key in ("HomeTeamLineup", "AwayTeamLineup")
+        )
         lines: dict[int, Line] = {}
         for side, key in (("home", "HomeTeamLineup"), ("away", "AwayTeamLineup")):
             team = need(data, key)
@@ -143,8 +157,10 @@ class MatchOverview(Parser):
                     pid = int(need(p, "Id"))
                     name = str(p.get("NameShort") or p.get("LastName") or pid)
                     lines[pid] = Line(pid, side, started, int(p.get("MinutesPlayed") or 0), name)
-        if not lines:
-            return match_id, []  # not started: Scorito publishes lineups at kickoff
+        if not lines or not kicked_off:
+            # Before kickoff Scorito shows the lineups (~30-45 min ahead): a lineup, not
+            # appearances. Earlier still, there are none.
+            return Overview(match_id, list(lines.values()), kicked_off, formations)
 
         end = max(90, int(data.get("PlayMinuteTotal") or 90))
         on = {pid: 0 for pid, line in lines.items() if line.started}
@@ -201,10 +217,10 @@ class MatchOverview(Parser):
             line.goals_conceded = sum(
                 1 for minute, side in goals if side == line.side and start < minute <= stop
             )
-        return match_id, list(lines.values())
+        return Overview(match_id, list(lines.values()), kicked_off, formations)
 
-    def apply(self, session: Session, parsed, ctx: Context) -> Report:
-        match_id, lines = parsed
+    def apply(self, session: Session, parsed: Overview, ctx: Context) -> Report:
+        match_id, lines = parsed.match_id, parsed.lines
         report = Report()
         if not lines:
             report.counts["appearances"] = 0
@@ -230,6 +246,16 @@ class MatchOverview(Parser):
                 session, m.Player.scorito_player_id, m.Player.scorito_player_id.in_(ids)
             )
             report.counts["players_added"] = len(new)
+        if not parsed.started:
+            slots = [
+                Slot(ln.side, "starting" if ln.started else "bench", ln.name, players[ln.player])
+                for ln in lines
+            ]
+            status = write_lineup(
+                session, fixture.id, "scorito", "confirmed", parsed.formations, slots, ctx
+            )
+            report.counts[f"lineup_{status}"] = 1
+            return report
         rows = []
         for line in lines:
             player = players[line.player]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from topscout.ingest.parsers.availability import Blessures, FcUpdate, ScoritoAvailability
 from topscout.ingest.parsers.base import Parser
+from topscout.ingest.parsers.lineups import SportsgamblerLineup, SportsgamblerList
 from topscout.ingest.parsers.odds import OddsEvents, OddsQuotes
 from topscout.ingest.parsers.scorito_game import (
     GamePhases,
@@ -24,5 +25,6 @@ PARSERS: dict[str, Parser] = {
         MarketStructure(), GamePhases(), RoundEnriched(), RoundMatches(), Teams(),
         TeamPlayers(), Prices(), Matches(), MatchOverview(), Points(),
         ScoritoAvailability(), Blessures(), FcUpdate(), OddsEvents(), OddsQuotes(),
+        SportsgamblerList(), SportsgamblerLineup(),
     )
 }  # fmt: skip

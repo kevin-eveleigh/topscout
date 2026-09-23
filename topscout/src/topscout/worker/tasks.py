@@ -12,13 +12,17 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+from datetime import UTC, datetime, timedelta
 
 import httpx
+from sqlalchemy import func, select
 
 from topscout.core import alerts
 from topscout.core.db import session_scope
-from topscout.core.models import RawPayload
+from topscout.core.models import Fixture, RawPayload
 from topscout.ingest import freshness, parity, service
+from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
 from topscout.settings import settings
 from topscout.worker.app import app
@@ -100,6 +104,74 @@ def fetch_fcupdate(timestamp: int) -> None:
     _source(web.fcupdate(), expect_json=False)
 
 
+def sportsgambler_due(session, now: datetime) -> list[base.Request]:
+    """What to fetch from sportsgambler now. Its list carries kickoffs weeks ahead (the
+    server-side calendar check); its match pages carry predicted lineups, and confirmed
+    lineups with the bench about an hour before kickoff."""
+    seen = func.coalesce(RawPayload.last_seen_at, RawPayload.fetched_at)
+
+    def last(endpoint: str) -> datetime | None:
+        return session.scalar(select(func.max(seen)).where(RawPayload.endpoint == endpoint))
+
+    soon = session.scalars(
+        select(Fixture.kickoff_at).where(
+            Fixture.kickoff_at > now - timedelta(minutes=15),
+            Fixture.kickoff_at <= now + timedelta(hours=2),
+        )
+    ).all()
+    list_ttl = (
+        timedelta(minutes=10) if any(not is_placeholder(k) for k in soon) else timedelta(hours=2)
+    )
+    due = []
+    listing = web.sportsgambler_list()
+    list_seen = last(listing.endpoint)
+    if list_seen is None or now - list_seen >= list_ttl:
+        due.append(listing)
+    latest = session.scalars(
+        select(RawPayload.body)
+        .where(RawPayload.source == web.SPORTSGAMBLER_LIST, RawPayload.parse_error.is_(None))
+        .order_by(seen.desc())
+        .limit(1)
+    ).first()
+    for card in cards(latest) if latest else []:
+        if card.sportsgambler_id is None or card.status is None:
+            continue
+        kickoff = card.kickoff(now)
+        if not now - timedelta(hours=3) <= kickoff <= now + timedelta(days=7):
+            continue
+        request = web.sportsgambler_lineup(
+            card.sportsgambler_id, card.home, card.away, kickoff.isoformat()
+        )
+        fetched = last(request.endpoint)
+        if kickoff - timedelta(minutes=75) <= now <= kickoff + timedelta(minutes=15):
+            ttl = timedelta(minutes=10)  # confirmed lineups appear in this window
+        elif kickoff > now:
+            ttl = timedelta(hours=12)
+        else:
+            ttl = None  # played: once more after kickoff, then never
+        if fetched is None or (ttl and now - fetched >= ttl) or (ttl is None and fetched < kickoff):
+            due.append(request)
+    return due[:13]  # the list and at most a round of match pages per run
+
+
+@app.periodic(cron="*/10 * * * *", periodic_id="fetch_sportsgambler")
+@app.task(queue="default", name="fetch_sportsgambler")
+def fetch_sportsgambler(timestamp: int) -> None:
+    if not settings().fetch_sources:
+        return
+    for _ in range(2):  # the list first, then the match pages it names
+        with session_scope() as session:
+            due = sportsgambler_due(session, datetime.now(UTC))
+        if not due:
+            return
+        for i, request in enumerate(due):
+            if i:
+                time.sleep(2)
+            _source(request, expect_json=False)
+        if due[0].adapter != web.SPORTSGAMBLER_LIST:
+            return
+
+
 @app.periodic(cron="15 */6 * * *", periodic_id="fetch_odds_events")
 @app.task(queue="default", name="fetch_odds_events")
 def fetch_odds_events(timestamp: int) -> None:
@@ -150,5 +222,9 @@ def notify_owner(timestamp: int) -> None:
         for a in open_:
             if a.notified_at is None:
                 a.notified_at = a.last_seen_at
+            if a.severity == "info":
+                # A notice (a deadline or kickoff moved): sent once, then it stops failing
+                # the check. A changed summary makes it a new notice again.
+                a.acknowledged_at = a.last_seen_at
     if open_:
         log.warning("%d open owner alert(s):\n%s", len(open_), summary)

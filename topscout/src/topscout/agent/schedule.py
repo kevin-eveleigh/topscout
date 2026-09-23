@@ -1,9 +1,18 @@
 """What the agent fetches, and when: a pure function of its state and the clock.
 
 Scorito's terms likely forbid automated extraction, so volume stays modest: each
-endpoint has a TTL, tightened only near a deadline (48 h) and while a round is being
-played. Results are fetched for the current round and the two before it; older rounds
-are never fetched again. In a normal week that is a few dozen requests a day.
+endpoint has a TTL, tightened only near a deadline and while a round is being played.
+
+- Last 48 h before a deadline: prices every 3 h, the calendar every 2 h.
+- Last 2 h: the calendar, the round's kickoffs and availability every 30 min (a
+  postponed first match moves the deadline).
+- From 50 minutes before the first kickoff: that match's overview every 10 minutes,
+  because Scorito publishes the lineups 30-45 minutes ahead.
+- Results for the round being played and the two before it; a settled round is fetched
+  once more, then never, except for stragglers: a match played weeks or months late is
+  followed until it has been played, then fetched once with its round's points.
+
+launchd wakes the agent every 5 minutes; most runs find nothing due.
 """
 
 from __future__ import annotations
@@ -18,7 +27,10 @@ from topscout.ingest.sources.scorito import RoundInfo
 
 H = timedelta(hours=1)
 D = timedelta(days=1)
+M = timedelta(minutes=1)
 NEAR = 48 * H  # "near a deadline"
+FINAL = 2 * H  # the last stretch before a deadline
+LINEUPS_FROM = 50 * M  # Scorito shows lineups 30-45 minutes before kickoff
 RESULTS_WINDOW = 2  # completed rounds whose results we still refresh
 # Scorito corrects points until the round's DefinitiveCalculationDate; one more fetch
 # after it (with this margin) makes the stored points final.
@@ -63,16 +75,18 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
     rounds = state.rounds
     nxt, after, current, recent = _round_windows(rounds, now)
     near = nxt is not None and nxt.deadline - now <= NEAR
+    final = nxt is not None and nxt.deadline - now <= FINAL
 
     # The calendar first: every other decision reads it.
-    add(scorito.market_structure(season), 2 * H if near else 12 * H, "deadlines")
+    calendar_ttl = 30 * M if final else 2 * H if near else 12 * H
+    add(scorito.market_structure(season), calendar_ttl, "deadlines")
     if not rounds:
         return out  # nothing else can be planned before the structure is known
 
     add(scorito.game_phases(season), D, "ruleset parity")
     add(scorito.teams(season), 7 * D, "clubs")
     add(scorito.team_players(season), D, "players")
-    add(scorito.prices(season), 3 * H if near else 12 * H, "prices")
+    add(scorito.prices(season), H if final else 3 * H if near else 12 * H, "prices")
 
     # The rounds that matter now come first; the weekly sweep of all rounds comes last,
     # because a run stops at its request cap.
@@ -84,10 +98,21 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
         add(scorito.round_matches(season, r.id), D, "fixtures")
 
     if nxt is not None:
-        add(scorito.availability(season, nxt.id), 2 * H if near else 12 * H, "availability")
+        add(scorito.availability(season, nxt.id), 30 * M if final else 2 * H if near else 12 * H,
+            "availability")  # fmt: skip
         ids = state.round_matches.get(nxt.id)
         if ids:
-            add(scorito.matches(season, nxt.id, ids), 3 * H if near else D, "kickoffs")
+            add(scorito.matches(season, nxt.id, ids), 30 * M if final else 3 * H if near else D,
+                "kickoffs")  # fmt: skip
+            # The deadline-setting first match(es): poll the lineups as they appear.
+            known = [(state.kickoff(i)[0], i) for i in ids if state.kickoff(i)[0] is not None]
+            if known:
+                first = min(k for k, _ in known)
+                if first - LINEUPS_FROM <= now < first + 5 * M:
+                    for kickoff, match_id in known:
+                        if kickoff == first:
+                            add(scorito.match_overview(season, nxt.id, match_id), 10 * M,
+                                "lineups (first match)")  # fmt: skip
 
     # Results: the round being played and the two before it.
     for r in [x for x in (*recent, current) if x is not None]:
@@ -115,9 +140,33 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
             else:
                 add(overview, 3 * H, "lineups (live)")
 
+    # Stragglers: matches of older rounds played weeks or months late.
+    for r in rounds:
+        if r in now_rounds or r.deadline is None or r.deadline > now:
+            continue
+        ids = state.round_matches.get(r.id) or []
+        unfinished = False
+        for match_id in ids:
+            kickoff, finished = state.kickoff(match_id)
+            if kickoff is None:
+                continue
+            overview = scorito.match_overview(season, r.id, match_id)
+            if not finished:
+                unfinished = True
+                if now >= kickoff + 2 * H:
+                    add(overview, 6 * H, "straggler lineups")
+            elif kickoff > r.deadline + 7 * D and now - kickoff < 14 * D:
+                once_after(overview, kickoff + 2 * H, "straggler lineups")
+                once_after(scorito.points(season, r.id), kickoff + D, "straggler points")
+        if unfinished:
+            add(scorito.matches(season, r.id, ids), 12 * H, "straggler results")
+
     for r in rounds:
         if r not in now_rounds:
             add(scorito.round_enriched(season, r.id), 7 * D, "captain factor (sweep)")
             add(scorito.round_matches(season, r.id), 7 * D, "fixtures (sweep)")
+            ids = state.round_matches.get(r.id)
+            if ids:  # a moved match shows up here, as does one that was finally played
+                add(scorito.matches(season, r.id, ids), 7 * D, "kickoffs (sweep)")
     seen: set[str] = set()
     return [d for d in out if not (d.request.key in seen or seen.add(d.request.key))]

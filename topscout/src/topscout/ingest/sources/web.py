@@ -12,6 +12,8 @@ from topscout.ingest.sources.base import Request
 
 BLESSURES = "blessuresenschorsingen"
 FCUPDATE = "fcupdate"
+SPORTSGAMBLER_LIST = "sportsgambler.list"
+SPORTSGAMBLER_LINEUP = "sportsgambler.lineup"
 ODDS_EVENTS = "odds.events"
 ODDS_QUOTES = "odds.quotes"
 
@@ -21,6 +23,10 @@ BLESSURES_URL = "https://www.blessuresenschorsingen.nl"
 FCUPDATE_URL = (
     "https://www.fcupdate.nl/voetbalcompetities/nederland/eredivisie/schorsingen-blessures"
 )
+# Kickoff times two to three weeks ahead, predicted lineups, and confirmed lineups
+# (with the bench) about an hour before kickoff. robots.txt allows /lineups/.
+SPORTSGAMBLER_LIST_URL = "https://www.sportsgambler.com/lineups/football/netherlands-eredivisie/"
+SPORTSGAMBLER_DETAIL_URL = "https://www.sportsgambler.com/lineups/lineups-load2.php"
 ODDS_URL = "https://api.the-odds-api.com/v4"
 ODDS_SPORT = "soccer_netherlands_eredivisie"
 
@@ -31,6 +37,20 @@ def blessures() -> Request:
 
 def fcupdate() -> Request:
     return Request(FCUPDATE, FCUPDATE_URL)
+
+
+def sportsgambler_list() -> Request:
+    return Request(SPORTSGAMBLER_LIST, SPORTSGAMBLER_LIST_URL)
+
+
+def sportsgambler_lineup(sportsgambler_id: int, home: str, away: str, kickoff: str) -> Request:
+    """One match's lineups. The params carry the match as the list named it, so the
+    parser finds the fixture without the list."""
+    return Request(
+        SPORTSGAMBLER_LINEUP,
+        f"{SPORTSGAMBLER_DETAIL_URL}?id={sportsgambler_id}",
+        {"sportsgambler_id": sportsgambler_id, "home": home, "away": away, "kickoff": kickoff},
+    )
 
 
 def odds_events(api_key: str) -> Request:

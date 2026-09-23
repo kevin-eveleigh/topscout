@@ -11,10 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest.parsers.base import (
     Context,
@@ -28,6 +30,10 @@ from topscout.ingest.parsers.base import (
 )
 from topscout.ingest.sources import scorito
 from topscout.ingest.sources.scorito import content, utc
+
+
+def _ams(at: datetime) -> str:
+    return at.astimezone(ZoneInfo("Europe/Amsterdam")).strftime("%a %d %b %H:%M")
 
 
 def _content(body: bytes) -> Any:
@@ -94,6 +100,14 @@ class MarketStructure(Parser):
             report.counts["seasons_created"] += 1
         elif season.scorito_event_id is None and ctx.params.get("event_id"):
             season.scorito_event_id = ctx.params["event_id"]
+        before = {
+            sid: (rid, deadline)
+            for rid, sid, deadline in session.execute(
+                select(m.Round.id, m.Round.scorito_market_round_id, m.Round.deadline_at).where(
+                    m.Round.scorito_market_round_id.in_([r.id for r in rows])
+                )
+            )
+        }
         upsert(
             session,
             m.Round,
@@ -114,7 +128,41 @@ class MarketStructure(Parser):
             ["scorito_market_round_id"],
         )
         report.counts["rounds"] = len(rows)
+        report.counts["deadlines_moved"] = self._moves(session, rows, before, ctx)
         return report
+
+    @staticmethod
+    def _moves(session: Session, rows: list[RoundRow], before: dict, ctx: Context) -> int:
+        """A postponed first match moves the round's deadline to the next first match.
+        Record it (slice 5 re-plans reminders on it) and tell the owner once."""
+        moved = 0
+        for r in rows:
+            round_id, previous = before.get(r.id, (None, None))
+            if previous is None or r.deadline is None or previous == r.deadline:
+                continue
+            moved += 1
+            session.add(
+                m.RoundDeadlineChange(
+                    round_id=round_id,
+                    previous_at=previous,
+                    deadline_at=r.deadline,
+                    observed_at=ctx.observed_at,
+                    **ctx.stamp(),
+                )
+            )
+            if r.deadline > ctx.observed_at or previous > ctx.observed_at:
+                alerts.raise_alert(
+                    session,
+                    "deadline_moved",
+                    f"round:{r.number}",
+                    f"Round {r.number} deadline moved: {_ams(previous)} -> {_ams(r.deadline)} "
+                    "(Amsterdam time)",
+                    severity="info",
+                    details={"round": r.number, "previous": previous.isoformat(),
+                             "deadline": r.deadline.isoformat()},
+                    now=ctx.observed_at,
+                )  # fmt: skip
+        return moved
 
 
 class GamePhases(Parser):
