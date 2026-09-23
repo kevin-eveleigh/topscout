@@ -97,10 +97,15 @@ def run(session: Session) -> Audit:
         lo, hi = min(counts, default=0), max(counts, default=0)
         a.p(f"| {season.slug} | {len(counts)} | {lo} / {hi} | {empty} |")
     a.p("")
-    a.p("Listings carry start and end moments, so a pool at any deadline is exact. Caveat: "
-        "a listing's club is the season registration (else the current club), and its "
-        "position is the player's current one; the legacy app kept no history of "
-        "either.")  # fmt: skip
+    legacy_listings = session.scalar(
+        select(func.count()).where(m.MarketListing.provenance == "legacy_import")
+    )
+    a.p("Listings carry start and end moments, so a pool at any deadline is exact."
+        + (" Caveat: a legacy listing's club is the season registration (else the current "
+           "club), and its position is the player's current one; the legacy app kept no "
+           "history of either." if legacy_listings else
+           " Every listing is a Scorito contract (club, position and price per contract): "
+           "the legacy caveat about clubs and positions no longer applies."))  # fmt: skip
 
     # 2. Odds: when were they fetched, relative to each round's deadline?
     a.h("Odds quotes")
@@ -159,7 +164,9 @@ def run(session: Session) -> Audit:
     a.h("Legacy backtest folds")
     runs = {r.id: r for r in session.scalars(select(m.ProjectionRun))}
     folds = session.scalars(
-        select(m.BacktestFold).order_by(m.BacktestFold.backtest_run_id, m.BacktestFold.deadline_at)
+        select(m.BacktestFold)
+        .where(m.BacktestFold.legacy_id.is_not(None))  # TopScout's own runs are not audited here
+        .order_by(m.BacktestFold.backtest_run_id, m.BacktestFold.deadline_at)
     )
     for fold in folds:
         r = rounds[fold.round_id]
