@@ -12,3 +12,5 @@ uv run pytest
 uv run lint-imports
 uv run ruff check .
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, the import contracts and the fast tests on every push, and on `main` builds the image and deploys it (see `docs/runbook.md`). The slow solver suite (golden run-365 solves, determinism ×20) runs separately in `engine-slow.yml`: when the engine or the lock file changes, weekly, and on demand. Locally: `uv run pytest -m slow`.

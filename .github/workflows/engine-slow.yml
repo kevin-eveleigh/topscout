@@ -1,0 +1,28 @@
+# The slow solver suite: golden run-365 phase solves and 20x determinism on the real
+# horizon (about 10 minutes). Off the deploy path: it runs when the engine or the
+# dependency lock changes, weekly as a safety net, and on demand.
+name: engine-slow
+
+on:
+  push:
+    branches: [main]
+    paths: ["engine/**", "uv.lock", ".github/workflows/engine-slow.yml"]
+  schedule:
+    - cron: "0 4 * * 1"  # Mondays 04:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: engine-slow
+  cancel-in-progress: true
+
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Golden run-365 solves and determinism x20
+        run: uv run pytest engine/tests -m slow
