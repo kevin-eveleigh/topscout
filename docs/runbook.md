@@ -122,3 +122,18 @@ to 90 s for the API's health check.
   `docker compose -f compose.prod.yaml exec worker-default topscout backtest gate`.
 - **Size:** a live run is about 1.4 MB (about 4,900 rows). Several a day in a match week
   add up; see the design-doc note on retention.
+- **Retention** (owner, 2026-09-23): a daily task deletes live runs older than 14 days,
+  except the latest, the last run before each deadline, and any a backtest fold uses.
+- **History from Scorito.** Finished seasons are still served (all but availability, 404
+  for past rounds). `topscout backfill --market-id 271 --event-id 711` fetches 2024-25
+  once from this laptop into the local database (about 450 paced requests, 25 minutes);
+  `--to server --replay` then uploads those same payloads to production through
+  `/ingest` with the agent's token, so Scorito is asked once. Done 2026-09-23 for
+  2024-25 (market 271, event 711) and 2025-26 (291, 746): Scorito's contracts replaced
+  the legacy listings, and every legacy row was claimed. Dump production first
+  (`deploy/backup.sh`).
+- **Owner's lineup dry run** (until the slice-5 sync): the 18 names, one per line, piped
+  into production:
+  `ssh topscout 'cd /srv/topscout && docker compose -f compose.prod.yaml exec -T worker-default topscout lineup --squad -' < squad.txt`
+  prints the engine's XI, bench and captain from the latest run, with availability and
+  lineup notes. It stores nothing.
