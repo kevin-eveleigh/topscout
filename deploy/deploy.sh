@@ -35,6 +35,9 @@ fi
 
 echo "deploying $tag (previous: ${previous:-none})"
 if up "$tag" && healthy; then
+  # The Caddyfile is a bind mount: `up` doesn't restart Caddy when only the file changed.
+  "${compose[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
+    || echo "warning: caddy reload failed; the previous Caddy config stays active" >&2
   echo "$tag" > .deployed-tag
   echo "deployed $tag"
   exit 0
