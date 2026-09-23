@@ -190,7 +190,8 @@ def _backtest(args: argparse.Namespace) -> None:
             run = backtest.rescore_legacy(session, legacy)
             print(json.dumps({"backtest_run": run.id, **run.metrics}, indent=1, default=str))
             return
-        baseline = backtest.latest_rescore(session, legacy)
+        # Re-scored on today's data every time: a stored score may predate a data change.
+        baseline = backtest.rescore_legacy(session, legacy)
         for variant in args.variant or ["fixture"]:
             run = backtest.gate(session, legacy, model.Params(variant=variant), baseline=baseline)
             baseline = session.get(type(run), run.params["baseline_backtest_run_id"])

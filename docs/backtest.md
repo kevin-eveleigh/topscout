@@ -5,12 +5,18 @@ Reproduce everything with the commands at the end.
 
 ## Verdict
 
-**Model v1 (`topscout-v1`, variant `fixture`) passes the gate by 12 points: 26,349 against
-Laravel run 12's 26,337 (+0.05%) over the 29 identical folds.** Read that as a tie: the
-paired bootstrap interval of the difference is −1,379 to +1,397, and v3 wins 14 folds and
-loses 15. The gate's letter is met (≥); nothing here shows v3 is *better* at picking
-teams. It shows it is as good, from a model a fraction of Laravel's size, with better
-player-level accuracy (below) and live inputs Laravel never had.
+**Current (gate run 20, after the Scorito backfill of 2024-25 and 2025-26): model v1
+(`topscout-v1`, variant `fixture`) passes by 1,157 points, 27,574 against Laravel run
+12's 26,417 (+4.38%), winning 20 of 29 folds; bootstrap 90% interval −362 to +2,718.**
+
+Where the margin comes from: the same model without the 2024-25 season scores 26,120
+(−297, −1.1%, a tie). So the margin is the extra season, which Laravel never had (its
+database started at 2025-26). That data was available before every fold's deadline, so
+it is a fair advantage of the new system, not leakage; like for like, the two models are
+level.
+
+The first reading (gate run 18, before the backfill) passed by 12 points (26,349 against
+26,337, +0.05%, bootstrap −1,379 to +1,397): a tie.
 
 ## What the gate measures (owner, 2026-09-23)
 
@@ -34,14 +40,16 @@ recomputes it from the imported projections and outcomes.
 
 | | Sample | Spearman | MAE |
 |---|---|---|---|
-| All 12 runs, 348 folds, today's data | exact | exact | −0.227 on every run |
-| With Laravel's points for 15 appearances (`--legacy-sqlite`) | exact | exact | **exact (6 decimals)** |
+| All 12 runs, 348 folds | exact | exact | **exact (6 decimals)** |
 
-The −0.227 is one player (72 points over 317 players): 15 legacy appearances have no
-official Scorito total, and Laravel scored them with its own computed points. The import
-kept official totals only. Supplying those 15 values from the legacy SQLite reproduces
-all 12 recorded metrics exactly, so the folds, the projections and the outcomes in
-TopScout are the ones Laravel scored.
+One detail makes that exact. Scorito never scored 15 appearances in the Laravel folds (no
+official points rows for those players in those matches, not even under another id;
+checked against Scorito's `matchplayerpoints` on 2026-09-23). Laravel computed its own
+points for them; TopScout keeps the official data (no points, so 0: what a manager who
+fielded them actually got). Laravel's 15 values ship in
+`topscout/legacy/laravel_points.json` and are used by the reproduction only. Without
+them the MAE is off by 0.227 on every run, which is exactly that one player's 72 points.
+Every realized-points score in the gate uses the official data.
 
 ## Step 2: every gate evaluation (all are disclosed)
 
@@ -51,7 +59,8 @@ TopScout are the ones Laravel scored.
 | 15 | fixture | decay 0.85 | 26,215 | 26,337 | −122 (−0.46%) | 14/15 | missed |
 | 16 | odds | decay 0.85 | 26,215 | 26,337 | −122 | 14/15 | missed (odds never applied: a bug) |
 | 17 | odds, fixed | decay 0.85 | 25,977 | 26,337 | −360 (−1.37%) | 14/15 | missed |
-| **18** | **fixture** | **decay 0.75** | **26,349** | **26,337** | **+12 (+0.05%)** | **14/15** | **passed** |
+| 18 | fixture | decay 0.75 | 26,349 | 26,337 | +12 (+0.05%) | 14/15 | passed |
+| **20** | **fixture, after the backfill** | **decay 0.75** | **27,574** | **26,417** | **+1,157 (+4.38%)** | **20/9** | **passed** |
 
 - The three variants were fixed before the first evaluation. `base` shows the fixture
   adjustment is worth about 9%.
@@ -68,6 +77,12 @@ TopScout are the ones Laravel scored.
   form (0.7 on the last five matches).
 - Stopping at the first pass is itself a choice; with an interval this wide, a rerun on
   other folds could land either side.
+- Run 20 changed data, not the model (same parameters as 18). The Scorito backfill
+  (`topscout backfill`, 2026-09-23) replaced the legacy 2025-26 listings with Scorito's
+  own contracts (club and position per contract, where the legacy import had the season
+  registration and today's position), which moved Laravel's own score to 26,417, and
+  added 2024-25 as a prior season. The baseline is re-scored on the current data at
+  every gate run.
 
 ## Where the points go
 
@@ -98,8 +113,11 @@ totals right, not weekly picks, and it did not decide.
   scaled by the source's probability, a confirmed lineup settles who starts, a predicted
   one moves p_start halfway) are unit-tested but unvalidated. From round 8 each live run
   can be scored on realized points with and without them.
-- **The prior season.** There is no 2024-25, so no fold exercised the prior-season path
-  that live 2026-27 runs depend on.
+- **Availability history.** Scorito no longer serves `playeravailability` for past
+  rounds (404, checked 2026-09-23), so the backfill could not add it.
+- **Unscored appearances.** Scorito awarded no points to some players who did play (27
+  in 2025-26, 195 in 2024-25, of whom 91 were not on the market). They count 0, as they
+  did for any manager who fielded them.
 - **Odds** in 3 folds only.
 
 ## The model in one paragraph
@@ -115,7 +133,7 @@ through a ridge-regularized Poisson fit on results before the cutoff. Code:
 ## Reproduce
 
 ```bash
-uv run topscout backtest reproduce --legacy-sqlite ~/KeyUp/pday-demo/database/topcoach.sqlite
+uv run topscout backtest reproduce
 uv run topscout backtest gate --legacy-run 12 --variant fixture
 ```
 

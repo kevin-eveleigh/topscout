@@ -96,8 +96,6 @@ def test_reproduce_then_gate_on_identical_folds(session):
         assert run.params["inputs"]["appearances"] == 22 * 3 * (n - 1)  # only earlier matches
         assert f.metrics["realized"] <= f.metrics["hindsight"]
         assert len(f.metrics["squad"]) == 18 and f.metrics["captain"] in f.metrics["starters"]
-    # The baseline is re-scored once per ruleset and reused.
-    assert backtest.latest_rescore(session, legacy).id == baseline.id
 
 
 def test_live_runs_follow_new_data_and_every_deadline(session):

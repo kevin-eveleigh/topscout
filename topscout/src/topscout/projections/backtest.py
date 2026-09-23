@@ -310,23 +310,6 @@ def rescore_legacy(session: Session, legacy_run: m.BacktestRun) -> m.BacktestRun
     )
 
 
-def latest_rescore(session: Session, legacy_run: m.BacktestRun) -> m.BacktestRun:
-    """The stored re-score of a legacy run under the current ruleset, else a new one."""
-    ruleset = load_ruleset(_season(session, legacy_run.season_id).slug)
-    B = m.BacktestRun
-    found = session.scalars(
-        select(B)
-        .where(
-            B.provenance == "topscout",
-            B.params["kind"].astext == "rescore",
-            B.params["source_backtest_run_id"].as_integer() == legacy_run.id,
-            B.params["ruleset"]["hash"].astext == ruleset.content_hash,
-        )
-        .order_by(B.id.desc())
-    ).first()
-    return found or rescore_legacy(session, legacy_run)
-
-
 def gate(
     session: Session,
     legacy_run: m.BacktestRun,
