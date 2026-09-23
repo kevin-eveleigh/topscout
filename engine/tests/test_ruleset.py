@@ -6,7 +6,7 @@ import pytest
 
 from engine.ruleset import RulesetError, from_mapping, load_ruleset
 
-from conftest import ruleset_mapping
+from ruleset_data import ruleset_mapping
 
 
 def test_loads_the_packaged_2026_27_ruleset(rules):
