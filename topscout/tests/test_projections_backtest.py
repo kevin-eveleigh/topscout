@@ -187,7 +187,13 @@ def test_checks_skip_the_full_read_while_nothing_moves(session, monkeypatch):
     monkeypatch.setattr(live, "build_inputs", lambda *a, **k: reads.append(1) or real(*a, **k))
     for minutes in (10, 20, 30):
         assert live.refresh(session, now + timedelta(minutes=minutes)) is None
-    assert reads == []  # three quiet checks, no history read
+    # An injury page fetched again with new bytes but no changed statement stays quiet.
+    session.add(m.RawPayload(source="fcupdate", endpoint="https://fcupdate.nl/x",
+                             params_hash="p", content_hash="c", body=b"<html>",
+                             fetched_by="worker", fetched_at=now, parsed_at=now))  # fmt: skip
+    session.flush()
+    assert live.refresh(session, now + timedelta(minutes=32)) is None
+    assert reads == []  # four quiet checks, no history read
     player = world.players[(0, 9)]
     at = now + timedelta(minutes=35)
     session.add(m.AvailabilitySignal(

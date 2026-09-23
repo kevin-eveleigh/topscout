@@ -86,10 +86,17 @@ _WATCHED = (
 def change_token(
     session: Session, now: datetime, rounds: tuple[int, ...], variant: str, previous_id: int | None
 ) -> str:
-    """Cheap: moves whenever anything the model reads may have changed. Parsers stamp
-    `raw_payload.parsed_at` on every parse; the newest ids catch rows written directly."""
+    """Cheap: moves whenever anything the model reads may have changed.
+
+    Scorito and sportsgambler parsers update rows in place (prices, results, kickoffs,
+    re-matched injury names), so their latest parse time counts. The injury sites and
+    odds only ever add rows (a changed statement is a new signal), which the newest ids
+    catch; their pages change on almost every fetch without changing a statement, so
+    their parse times would force pointless full reads."""
+    P = m.RawPayload
+    in_place = P.source.like("scorito.%") | P.source.like("sportsgambler%")
     parts = [
-        session.scalar(select(func.max(m.RawPayload.parsed_at))),
+        session.scalar(select(func.max(P.parsed_at)).where(in_place)),
         *(session.scalar(select(func.max(t.id))) for t in _WATCHED),
         rounds,
         now.date(),
