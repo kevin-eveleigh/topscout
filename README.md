@@ -4,7 +4,8 @@ Decision support for Scorito TopCoach (Eredivisie fantasy), rebuilt around an ex
 
 - `engine/`: pure Python package (`import engine`) with the HiGHS models and the season `Ruleset`. It never imports DB, network or web code; `uv run lint-imports` enforces that.
 - `scripts/`: throwaway tooling (the slice-1 export from the legacy Laravel SQLite).
-- `docs/`: spike results and the game-rule / bookmarklet checklist.
+- `topscout/`: the app. `core` (models, migrations), `ingest` (fetch side `ingest.sources`, versioned `ingest.parsers`, reparse, ruleset parity), `api` (`/healthz`, `/ingest`, the Tailscale-only `/admin`), `worker` (queues, server-side sources, staleness), `agent` (the residential Scorito fetcher: `topscout agent …`).
+- `docs/`: spike results, the game-rule / bookmarklet checklist, the leakage audit and the runbook (deploys, ingest, the agent).
 
 ```bash
 uv sync

@@ -67,3 +67,37 @@ to 90 s for the API's health check.
   ```
 - **On demand:** `./deploy/backup.sh` writes a dump (and copies it off the box if `RESTIC_REPOSITORY` is ever set).
 - **Restore drill:** `./deploy/restore-drill.sh backups/<dump>` restores into a throwaway database and prints the revision and row counts. Last run on production: 2026-09-23 (a 9.6 MB dump, revision 0002, all counts matching).
+
+## Ingest and the fetch agent (slice 3)
+
+**How data arrives.** Scorito only answers residential IPs, so the **agent** on the owner's laptop fetches it and uploads the raw payloads to `POST /ingest`. The box fetches blessuresenschorsingen.nl, fcupdate.nl and the odds API itself, on the worker's schedule. Every payload is stored raw before it is parsed (D4): `raw_payload` rows, then normalized rows that name their `raw_payload_id` and `parser_version`.
+
+**T11 (owner's call, 2026-09-23): hard stop, clean start.** Laravel has no scheduler on the laptop and Strato's Scorito pipelines are kill-switched, so Laravel fetches Scorito only when the owner triggers it by hand. Don't trigger Laravel's Scorito pipelines while the agent runs: one residential IP never fetches Scorito twice (D17).
+
+### One-time setup (owner)
+
+1. **Token.** On the box: `docker compose -f compose.prod.yaml exec api topscout token create --name laptop`. It prints the token once.
+2. **Install the agent on the Mac**, from the repo:
+
+   ```
+   uv tool install --reinstall ~/TopScout/topscout
+   topscout agent set-token      # paste the token twice; it goes into the login keychain
+   topscout agent check          # 200 {"token": "laptop", "sources": ["scorito."]}
+   topscout agent install        # launchd, every 30 min; logs in ~/Library/Logs/TopScout/agent.log
+   ```
+   After a code change: `uv tool install --reinstall ~/TopScout/topscout` (the launchd job keeps working).
+3. **healthchecks.io**: two new checks, with their ping URLs in `/srv/topscout/.env` (no redeploy needed beyond `docker compose -f compose.prod.yaml up -d`):
+   - `TOPSCOUT_HEALTHCHECKS_AGENT_PING_URL`: period 1 day, grace 1 day. It is pinged on accepted agent uploads, so it alerts after 2 days without the agent, even if the box itself is down.
+   - `TOPSCOUT_HEALTHCHECKS_ALERTS_PING_URL`: period 15 min, grace 30 min. It gets a success ping while no owner alert is open, and `/fail` with the list when one is (parity mismatch, stale data, parse errors). Until Telegram in slice 5.
+4. **Admin page over Tailscale.** The api also listens on the box's loopback (`127.0.0.1:8081`); public Caddy answers 404 for `/admin`. On the box: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8081`, then open `https://topscout.<tailnet>.ts.net/admin` from the Mac.
+5. **Odds API (optional).** `TOPSCOUT_ODDS_API_KEY` in `.env` turns on the free `/events` kickoff check (T8 groundwork). `TOPSCOUT_ODDS_QUOTES_ENABLED=true` also fetches prices twice a day (2 credits a call); leave it off while Laravel still uses the same key.
+
+### Day to day
+
+- `topscout agent status` / `plan`: what the agent knows and what is due next. `topscout agent run` fetches now.
+- On a Cloudflare challenge the agent backs off 6 hours by itself. If the server is down, payloads wait in the agent's spool and go up first on the next run.
+- Admin page: sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
+- **A parser fix is a version bump plus a reparse**, never SQL: `topscout reparse --source scorito.prices --since r8` (or an ISO date). It marks later v3 projection runs stale.
+- `topscout parity` compares the ruleset with Scorito's game phases and rounds. It reports, it never edits the ruleset. Known and expected: the second-half lock (ruleset 13-02-2027, Scorito's `gamePhase` 2027-02-05, which is no round's deadline).
+- `topscout fetch fcupdate|blessuresenschorsingen|odds.events` fetches a server-side source now; `topscout freshness` shows each source's age.
+- `legacy-import --replace` now refuses: ingest has claimed the imported rows (they keep their `legacy_id`).
