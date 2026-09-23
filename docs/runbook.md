@@ -107,7 +107,7 @@ to 90 s for the API's health check.
 
 ## Projections (slice 4)
 
-- **Live runs build themselves.** The `default` worker checks every 10 minutes: a new run
+- **Live runs build themselves.** The `default` worker checks every 10 minutes (a quiet check costs ~12 ms: a change token first, the full read only when data moved): a new run
   when what the model reads has changed (market, results, availability, lineups; odds only
   for the `odds` variant), and one run in the hour before each deadline even if nothing
   changed. A run covers the next round to the end of its half-season. Runs are never

@@ -176,3 +176,50 @@ def test_pruning_keeps_what_decided_a_round(session):
         .count()
         == 0
     )
+
+
+def test_checks_skip_the_full_read_while_nothing_moves(session, monkeypatch):
+    world = pw.build(session, played_rounds=4)
+    now = pw.deadline(5) - timedelta(days=3)
+    assert live.refresh(session, now) is not None
+    reads = []
+    real = live.build_inputs
+    monkeypatch.setattr(live, "build_inputs", lambda *a, **k: reads.append(1) or real(*a, **k))
+    for minutes in (10, 20, 30):
+        assert live.refresh(session, now + timedelta(minutes=minutes)) is None
+    assert reads == []  # three quiet checks, no history read
+    player = world.players[(0, 9)]
+    at = now + timedelta(minutes=35)
+    session.add(m.AvailabilitySignal(
+        season_id=world.season.id, player_id=player.id, source="fcupdate",
+        subject=str(player.id), status="out", observed_at=at, last_seen_at=at,
+        content_hash="y", provenance="fcupdate",
+    ))  # fmt: skip
+    session.flush()
+    assert live.refresh(session, now + timedelta(minutes=40)) is not None
+    assert reads == [1]
+
+
+def test_a_new_day_rebuilds_when_time_moves_an_availability_window(session):
+    world = pw.build(session, played_rounds=4)
+    first = pw.deadline(5) - timedelta(days=6)
+    player = world.players[(0, 9)]
+    session.add(m.AvailabilitySignal(
+        season_id=world.season.id, player_id=player.id, source="fcupdate",
+        subject=str(player.id), status="doubtful", play_probability=0.25,
+        observed_at=first, last_seen_at=first, content_hash="d", provenance="fcupdate",
+    ))  # fmt: skip
+    session.flush()
+    run = live.refresh(session, first + timedelta(minutes=5))
+    rid = world.rounds[6].id
+
+    def xp(r):
+        row = session.query(m.PlayerRoundProjection).filter_by(
+            projection_run_id=r.id, player_id=player.id, round_id=rid
+        )
+        return row.one().xp
+
+    # Round 6 is 13 days away: beyond the 10-day doubtful window, so full usage.
+    assert live.refresh(session, first + timedelta(hours=1)) is None  # same day, same world
+    later = live.refresh(session, first + timedelta(days=4))  # round 6 now 9 days away
+    assert later is not None and xp(later) < xp(run)

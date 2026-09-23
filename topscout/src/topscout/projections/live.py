@@ -3,9 +3,15 @@
 A live run covers the next round (the first whose deadline is still ahead) through the
 end of its half-season, the horizon the lineup, transfer and phase-draft solves read. It
 is rebuilt when what the model would read has changed (a fingerprint of the as-of
-inputs), and once more in the hour before each deadline, so every round has a run built
+inputs, the model's parameters and the date, since availability windows move with
+time), and once more in the hour before each deadline, so every round has a run built
 from the data at its deadline. Runs are never edited; the latest completed one is the
 current one.
+
+Checks are cheap: reading three seasons of history takes a second or two, so each check
+first compares a change token (the latest parse, the newest row of each table the model
+reads, the target rounds, the date). Only when that moved are the inputs read and
+fingerprinted. The token is kept in the worker's memory: a restart costs one full read.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ import json
 from dataclasses import asdict
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from engine.ruleset import load_ruleset
@@ -47,12 +53,14 @@ def targets(session: Session, now: datetime) -> tuple[m.Season, tuple[int, ...]]
     return season, tuple(range(rnd.number, last + 1))
 
 
-def fingerprint(inputs: FoldInputs, variant: str) -> str:
-    """What the model reads, minus the moment it was read at (odds only for the variant
-    that reads them: a fresh quote alone must not rebuild a run)."""
+def fingerprint(inputs: FoldInputs, params: model.Params) -> str:
+    """What the model reads, with the date instead of the moment (odds only for the
+    variant that reads them: a fresh quote alone must not rebuild a run), plus the model
+    and its parameters, so a deploy that changes them rebuilds."""
     data = asdict(inputs)
-    data.pop("as_of")
-    if variant != "odds":
+    data["as_of"] = inputs.as_of.date().isoformat()
+    data["model"] = [model.MODEL, params.as_dict()]
+    if params.variant != "odds":
         data.pop("odds")
     blob = json.dumps(data, sort_keys=True, default=str, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()
@@ -68,15 +76,36 @@ def latest(session: Session, season_id: int | None = None) -> m.ProjectionRun | 
     return session.scalars(stmt.order_by(P.as_of.desc(), P.id.desc()).limit(1)).first()
 
 
+# Change tokens already checked, per season (the worker's memory; see the module doc).
+_checked: dict[int, str] = {}
+_WATCHED = (
+    m.MarketListing, m.Fixture, m.Appearance, m.AvailabilitySignal, m.Lineup, m.OddsQuote,
+)  # fmt: skip
+
+
+def change_token(
+    session: Session, now: datetime, rounds: tuple[int, ...], variant: str, previous_id: int | None
+) -> str:
+    """Cheap: moves whenever anything the model reads may have changed. Parsers stamp
+    `raw_payload.parsed_at` on every parse; the newest ids catch rows written directly."""
+    parts = [
+        session.scalar(select(func.max(m.RawPayload.parsed_at))),
+        *(session.scalar(select(func.max(t.id))) for t in _WATCHED),
+        rounds,
+        now.date(),
+        variant,
+        previous_id,
+    ]
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
 def refresh(session: Session, now: datetime, *, force: bool = False) -> m.ProjectionRun | None:
     """Build a live run as of `now` when the inputs changed (or `force`); else None."""
     found = targets(session, now)
     if found is None:
         return None
     season, rounds = found
-    inputs = build_inputs(session, season, now, rounds)
     params = model.Params(variant=settings().projection_variant)
-    digest = fingerprint(inputs, params.variant)
     previous = latest(session, season.id)
     deadline = session.scalar(
         select(m.Round.deadline_at).where(
@@ -90,10 +119,17 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         and previous.as_of >= deadline - PRE_DEADLINE
         and previous.params.get("target_rounds", [None])[0] == rounds[0]
     )
+    must_build = force or (in_final_hour and not has_final_run)
+    token = change_token(session, now, rounds, params.variant, previous and previous.id)
+    if not must_build and previous is not None and _checked.get(season.id) == token:
+        return None  # nothing moved since the last full check
+    inputs = build_inputs(session, season, now, rounds)
+    digest = fingerprint(inputs, params)
+    _checked[season.id] = token
     unchanged = previous is not None and previous.params.get("fingerprint") == digest
-    if unchanged and not force and not (in_final_hour and not has_final_run):
+    if unchanged and not must_build:
         return None
-    return runs.store(
+    run = runs.store(
         session,
         inputs,
         model.project(inputs, params),
@@ -101,6 +137,8 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         purpose="draft",
         extra={"fingerprint": digest},
     )
+    _checked[season.id] = change_token(session, now, rounds, params.variant, run.id)
+    return run
 
 
 KEEP_DAYS = 14
