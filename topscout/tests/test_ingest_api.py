@@ -19,8 +19,8 @@ from topscout.core import alerts, tokens
 from topscout.core import models as m
 from topscout.ingest import freshness
 from topscout.ingest.sources.base import sha256
-from topscout.worker.app import app as worker
 
+from conftest import run_parse_jobs
 from payloads import load
 
 
@@ -123,10 +123,7 @@ def test_same_content_is_idempotent(client, token, session):
 
 def test_the_queued_parse_runs_on_the_default_worker(client, token, session):
     post(client, token, upload())
-    session.commit()
-    with worker.open():
-        worker.run_worker(queues=["default"], wait=False, install_signal_handlers=False)
-    session.expire_all()
+    assert run_parse_jobs(session) == 1
     raw = session.scalar(select(m.RawPayload))
     assert raw.parsed_at is not None and raw.parse_error is None
     assert session.scalar(select(func.count()).select_from(m.Round)) == 34

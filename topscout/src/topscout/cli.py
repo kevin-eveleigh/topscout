@@ -141,6 +141,52 @@ def _freshness(args: argparse.Namespace) -> None:
             print(f"{'STALE' if f.stale else 'ok   '} {f.label:<28} {seen}")
 
 
+def _agent(args: argparse.Namespace) -> None:
+    from datetime import UTC, datetime
+
+    import httpx
+
+    from topscout.agent import keychain, launchd
+    from topscout.agent.runner import Config, run_once
+    from topscout.agent.schedule import plan
+    from topscout.ingest.sources.scorito import Season
+
+    config = Config(
+        server=args.server,
+        season=Season(args.market_id, args.event_id),
+        max_requests=getattr(args, "max", None) or 40,
+    )
+    if args.action == "run":
+        summary = run_once(config)
+        print(json.dumps(summary.__dict__, default=str))
+        if summary.stopped:
+            raise SystemExit(1)
+    elif args.action == "plan":
+        state = config.state()
+        for due in plan(state, config.season, datetime.now(UTC)):
+            print(f"{due.why:<24} {due.request.endpoint}")
+    elif args.action == "status":
+        print(json.dumps({**config.state().to_json(), "fetched": len(config.state().fetched)},
+                         indent=1, default=str))  # fmt: skip
+    elif args.action == "set-token":
+        print(f"Paste the ingest token for {config.account} (twice). It goes to the keychain.")
+        if not keychain.set_interactive(config.account):
+            raise SystemExit("keychain update failed")
+    elif args.action == "check":
+        token = keychain.get(config.account)
+        if not token:
+            raise SystemExit(f"no token in the keychain for {config.account}")
+        res = httpx.get(f"{config.server.rstrip('/')}/ingest/whoami",
+                        headers={"Authorization": f"Bearer {token}"}, timeout=15)  # fmt: skip
+        print(res.status_code, res.text)
+    elif args.action == "install":
+        path = launchd.install(config.server, args.interval)
+        print(f"installed {path}; logs: {launchd.log_path()}")
+    elif args.action == "uninstall":
+        launchd.uninstall()
+        print("uninstalled")
+
+
 def _api(args: argparse.Namespace) -> None:
     import uvicorn
 
@@ -198,6 +244,23 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("freshness", help="when each source last reported")
     p.add_argument("--alert", action="store_true", help="also open/resolve stale alerts")
     p.set_defaults(func=_freshness)
+
+    p = sub.add_parser("agent", help="the residential fetch agent (Scorito -> /ingest)")
+    p.add_argument(
+        "action", choices=["run", "plan", "status", "set-token", "check", "install", "uninstall"]
+    )
+    p.add_argument(
+        "--server", default=os.environ.get("TOPSCOUT_AGENT_SERVER", "https://topscout.keyup.nl")
+    )
+    p.add_argument(
+        "--market-id", type=int, default=int(os.environ.get("TOPSCOUT_AGENT_MARKET_ID", 312))
+    )
+    p.add_argument(
+        "--event-id", type=int, default=int(os.environ.get("TOPSCOUT_AGENT_EVENT_ID", 806))
+    )
+    p.add_argument("--max", type=int, help="request cap for this run (default 40)")
+    p.add_argument("--interval", type=int, default=1800, help="launchd interval in seconds")
+    p.set_defaults(func=_agent)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")

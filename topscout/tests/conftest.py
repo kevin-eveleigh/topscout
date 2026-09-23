@@ -11,6 +11,8 @@ TEST_URL = os.environ.get(
 )
 # Before any topscout import: the worker app binds its connection string at import time.
 os.environ["TOPSCOUT_DATABASE_URL"] = TEST_URL
+# A worker started by a test runs the periodic tasks too; they must never hit the network.
+os.environ["TOPSCOUT_FETCH_SOURCES"] = "false"
 
 import pytest  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
@@ -38,6 +40,28 @@ def db_url() -> str:
     reset_schema(TEST_URL)
     upgrade(TEST_URL)
     return TEST_URL
+
+
+def run_parse_jobs(session) -> int:
+    """Run the queued parse jobs in order, as the default worker would (without starting
+    one, so no periodic task runs)."""
+    from topscout.worker import tasks
+
+    session.commit()
+    ids = session.execute(
+        text(
+            "SELECT id, (args->>'raw_payload_id')::bigint FROM procrastinate_jobs "
+            "WHERE task_name = 'parse_payload' AND status = 'todo' ORDER BY id"
+        )
+    ).all()
+    for job_id, raw_id in ids:
+        tasks.parse_payload(raw_payload_id=raw_id)
+        session.execute(
+            text("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE id = :i"), {"i": job_id}
+        )
+    session.commit()
+    session.expire_all()
+    return len(ids)
 
 
 @pytest.fixture

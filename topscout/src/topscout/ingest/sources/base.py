@@ -27,6 +27,10 @@ class Blocked(FetchError):
     """A bot challenge (Scorito's Cloudflare) instead of data: this IP can't fetch here."""
 
 
+class NotFound(FetchError):
+    """The endpoint answered 404: nothing to store, and no reason to ask again soon."""
+
+
 def canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -109,6 +113,8 @@ def fetch(request: Request, http: httpx.Client, *, expect_json: bool = True) -> 
     )
     if res.status_code in (403, 429, 503) and "text/html" in content_type:
         raise Blocked(f"{request.adapter}: HTTP {res.status_code} challenge from {request.host}")
+    if res.status_code == 404:
+        raise NotFound(f"{request.adapter}: HTTP 404")
     if res.status_code >= 400:
         raise FetchError(f"{request.adapter}: HTTP {res.status_code}")
     if expect_json:

@@ -79,6 +79,9 @@ def fetch_and_parse(request: base.Request, *, expect_json: bool = True) -> dict:
 
 
 def _source(request: base.Request, expect_json: bool) -> None:
+    if not settings().fetch_sources:
+        log.info("server-side fetching is off: skipping %s", request.adapter)
+        return
     try:
         log.info("fetched %s", fetch_and_parse(request, expect_json=expect_json))
     except base.FetchError as exc:
@@ -111,7 +114,7 @@ def fetch_odds_events(timestamp: int) -> None:
 def fetch_odds_quotes(timestamp: int) -> None:
     """Costs quota (2 credits per call); off unless TOPSCOUT_ODDS_QUOTES_ENABLED."""
     s = settings()
-    if not (s.odds_api_key and s.odds_quotes_enabled):
+    if not (s.fetch_sources and s.odds_api_key and s.odds_quotes_enabled):
         return
     try:
         stored = fetch_and_parse(web.odds_events(s.odds_api_key))  # stored raw too (D4)

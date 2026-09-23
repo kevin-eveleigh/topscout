@@ -102,4 +102,4 @@ forbidden_modules = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["engine", "topscout"]
-known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads"]
+known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads", "conftest"]

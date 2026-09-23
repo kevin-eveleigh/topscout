@@ -36,7 +36,9 @@ class Settings(BaseSettings):
     agent_stale_after_s: int = 2 * 24 * 3600
     # Admin pages answer only on these hosts (the Tailscale name; Caddy blocks /admin).
     admin_hosts: str = "localhost,127.0.0.1,testserver,.ts.net"
-    # Server-side sources (worker scheduler). The odds API key comes from the owner.
+    # Server-side sources (worker scheduler). Off in tests: they must never hit the network.
+    fetch_sources: bool = True
+    # The odds API key comes from the owner.
     odds_api_key: str = ""
     odds_quotes_enabled: bool = False
 

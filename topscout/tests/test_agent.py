@@ -1,0 +1,262 @@
+"""The fetch agent: its schedule on a fake clock, and whole runs against a Scorito stand-in
+(real legacy payloads) uploading through the real /ingest into the test database."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from topscout.agent.runner import Config, run_once
+from topscout.agent.schedule import plan
+from topscout.agent.state import State
+from topscout.agent.upload import Uploader
+from topscout.api import ingest as ingest_api
+from topscout.api.app import app as api
+from topscout.core import models as m
+from topscout.core import tokens
+from topscout.ingest.sources import scorito
+
+from conftest import run_parse_jobs
+from payloads import ROUND7_MATCHES, body, load
+
+SEASON = scorito.Season()
+NOW = datetime(2026, 9, 22, 12, tzinfo=UTC)  # round 7 just played, round 8 on 10-09
+
+
+def known_state(tmp_path) -> State:
+    state = State(tmp_path / "state.json")
+    state.learn(load("market_structure"))
+    return state
+
+
+def adapters(due) -> list[str]:
+    return [d.request.adapter for d in due]
+
+
+# --- the schedule -----------------------------------------------------------------------
+
+
+def test_nothing_but_the_calendar_before_the_calendar_is_known(tmp_path):
+    due = plan(State(tmp_path / "s.json"), SEASON, NOW)
+    assert adapters(due) == [scorito.MARKET_STRUCTURE]
+
+
+def test_the_plan_puts_what_matters_now_first(tmp_path):
+    due = plan(known_state(tmp_path), SEASON, NOW)
+    names = adapters(due)
+    assert names[:5] == [
+        scorito.MARKET_STRUCTURE, scorito.GAME_PHASES, scorito.TEAMS, scorito.TEAM_PLAYERS,
+        scorito.PRICES,
+    ]  # fmt: skip
+    first_rounds = [d.request.params["market_round_id"] for d in due[5:15]]
+    assert first_rounds[:2] == [7347, 7347]  # round 8, the next deadline
+    assert 7346 in first_rounds  # round 7, being scored
+    assert names.index(scorito.AVAILABILITY) < names.index("scorito.round_enriched", 16)
+    # The weekly sweep covers every round, once.
+    assert names.count(scorito.ROUND_ENRICHED) == 34 and names.count(scorito.ROUND_MATCHES) == 34
+    assert len({d.request.key for d in due}) == len(due)
+
+
+def test_ttls_and_the_deadline_cadence(tmp_path):
+    state = known_state(tmp_path)
+    for d in plan(state, SEASON, NOW):
+        state.fetched[d.request.key] = NOW.isoformat()
+    assert plan(state, SEASON, NOW + timedelta(hours=1)) == []
+    later = adapters(plan(state, SEASON, NOW + timedelta(hours=13)))
+    assert set(later) == {scorito.MARKET_STRUCTURE, scorito.PRICES, scorito.AVAILABILITY}
+
+    # Within 48 h of round 8's deadline, prices every 3 h and the calendar every 2 h.
+    near = datetime(2026, 10, 8, 18, tzinfo=UTC)
+    for d in plan(state, SEASON, near):
+        state.fetched[d.request.key] = near.isoformat()
+    soon = adapters(plan(state, SEASON, near + timedelta(hours=3)))
+    assert {scorito.MARKET_STRUCTURE, scorito.PRICES, scorito.AVAILABILITY} <= set(soon)
+    assert scorito.TEAM_PLAYERS not in soon
+
+
+def test_results_follow_the_matches(tmp_path):
+    state = known_state(tmp_path)
+    state.learn(load("round_matches_7346"))
+    state.learn(load("matches_7346"))
+    due = plan(state, SEASON, NOW)
+    overviews = [d for d in due if d.request.adapter == scorito.MATCH_OVERVIEW]
+    assert sorted(d.request.params["match_id"] for d in overviews) == ROUND7_MATCHES
+    assert scorito.POINTS in adapters(due)
+
+    # After the round is settled: one final fetch each, then never again.
+    settled = next(r for r in state.rounds if r.id == 7346).definitive_at + timedelta(hours=3)
+    final = [
+        d for d in plan(state, SEASON, settled) if d.request.params.get("market_round_id") == 7346
+    ]
+    assert {d.why for d in final} >= {"final points", "final results", "final lineups"}
+    for d in final:
+        state.fetched[d.request.key] = settled.isoformat()
+    assert not [
+        d for d in plan(state, SEASON, settled + timedelta(days=3))
+        if d.request.adapter in (scorito.POINTS, scorito.MATCH_OVERVIEW)
+        and d.request.params.get("market_round_id") == 7346
+    ]  # fmt: skip
+
+
+# --- whole runs ---------------------------------------------------------------------------
+
+
+def scorito_standin(requests_seen: list[str], *, block: bool = False):
+    routes = [
+        (r"/marketstructure/312$", "market_structure"),
+        (r"/gamePhase/312$", "game_phases"),
+        (r"/marketroundenriched/7346$", "round_enriched_7346"),
+        (r"/marketroundenriched/7350$", "round_enriched_7350"),
+        (r"/teams/event/806$", "teams"),
+        (r"/teamplayer/event/806$", "team_players"),
+        (r"/teamplayerenriched/market/312$", "prices_0903"),
+        (r"/marketroundmatch/7346$", "round_matches_7346"),
+        (r"/matches$", "matches_7346"),
+        (r"/matchplayerpoints/marketround/7346$", "points_7346"),
+        (r"/playeravailability/312/7347$", "availability_7343"),
+        *((rf"/matchoverview/{mid}$", f"match_overview_{mid}") for mid in ROUND7_MATCHES),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests_seen.append(str(request.url))
+        if block:
+            return httpx.Response(403, text="<html>Just a moment...</html>",
+                                  headers={"content-type": "text/html"})  # fmt: skip
+        for pattern, name in routes:
+            if re.search(pattern, request.url.path):
+                return httpx.Response(
+                    200, content=body(name), headers={"content-type": "application/json"}
+                )
+        return httpx.Response(404, json={"error": "not found"})
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.fixture
+def token(session):
+    ingest_api.reset_limits()
+    value = tokens.create(session, "laptop", ["scorito."])
+    session.commit()
+    return value
+
+
+def config(tmp_path, **kw) -> Config:
+    return Config(server="http://testserver", state_dir=tmp_path, delay=(0, 0), **kw)
+
+
+def uploader(tmp_path, token, http=None) -> Uploader:
+    return Uploader(
+        "http://testserver",
+        token,
+        tmp_path / "spool",
+        http=http or TestClient(api),
+        sleep=lambda s: None,
+    )
+
+
+def test_a_run_uploads_through_ingest_and_the_worker_parses_it(tmp_path, token, session):
+    seen: list[str] = []
+    summary = run_once(
+        config(tmp_path, max_requests=200),
+        token=token,
+        scorito_http=scorito_standin(seen),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert summary.stopped is None, summary
+    # Structure, phases, teams, players, prices, 2 enriched, 1 round-match list, the round's
+    # matches, 9 overviews, its points and availability: everything the stand-in serves.
+    assert summary.fetched == 20 and summary.uploaded == {"stored": 20}
+    assert len(seen) == len(set(seen))  # nothing asked twice in a run
+
+    assert run_parse_jobs(session) == 20
+    raws = session.scalars(select(m.RawPayload)).all()
+    assert len(raws) == 20 and all(r.fetched_by == "agent:laptop" for r in raws)
+    assert all(r.parsed_at and r.parse_error is None for r in raws), [
+        (r.source, r.parse_error) for r in raws if r.parse_error
+    ]
+    assert session.scalar(select(func.count()).select_from(m.Round)) == 34
+    assert session.scalar(select(func.count()).select_from(m.Appearance)) > 300
+
+    # The next run a minute later has nothing to do.
+    again = run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin(seen := []),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW + timedelta(minutes=1),
+        sleep=lambda s: None,
+    )
+    assert again.fetched == 0 and seen == []
+
+
+def test_a_bot_challenge_backs_off(tmp_path, token):
+    seen: list[str] = []
+    summary = run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin(seen, block=True),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert summary.stopped.startswith("blocked") and len(seen) == 1
+    state = State.load(tmp_path / "state.json")
+    assert state.blocked_until == NOW + timedelta(hours=6)
+    later = run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin(seen),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW + timedelta(hours=1),
+        sleep=lambda s: None,
+    )
+    assert later.stopped.startswith("backing off") and len(seen) == 1
+
+
+def test_a_server_outage_spools_and_nothing_is_fetched_twice(tmp_path, token, session):
+    down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    seen: list[str] = []
+    first = run_once(
+        config(tmp_path, max_requests=3),
+        token=token,
+        scorito_http=scorito_standin(seen),
+        uploader=uploader(tmp_path, token, http=down),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert first.uploaded == {"spooled": 3} and len(list((tmp_path / "spool").iterdir())) == 3
+
+    # Back up: the spool goes first, and those three are not fetched from Scorito again.
+    fetched_before = list(seen)
+    second = run_once(
+        config(tmp_path, max_requests=2),
+        token=token,
+        scorito_http=scorito_standin(seen),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW + timedelta(minutes=30),
+        sleep=lambda s: None,
+    )
+    assert second.spool_sent == 3 and not list((tmp_path / "spool").iterdir())
+    assert not set(seen[len(fetched_before) :]) & set(fetched_before)
+    assert session.scalar(select(func.count()).select_from(m.RawPayload)) == 5
+
+
+def test_a_refused_token_stops_the_run(tmp_path, session):
+    seen: list[str] = []
+    summary = run_once(
+        config(tmp_path),
+        token="tsi_revoked",
+        scorito_http=scorito_standin(seen),
+        uploader=uploader(tmp_path, "tsi_revoked"),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert summary.stopped.startswith("the server refused the token") and len(seen) == 1
+    assert "auth" in State.load(tmp_path / "state.json").last_error
