@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     odds_api_key: str = ""
     odds_quotes_enabled: bool = False
 
+    # --- projections (slice 4) ---
+    # The model variant live runs use: base | fixture | odds (the gate decides).
+    projection_variant: str = "fixture"
+
     @property
     def libpq_url(self) -> str:
         """The same URL without the SQLAlchemy driver suffix, for psycopg and Procrastinate."""

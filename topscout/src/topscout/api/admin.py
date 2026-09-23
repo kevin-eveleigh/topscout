@@ -21,6 +21,7 @@ from topscout.core import alerts
 from topscout.core import models as m
 from topscout.core.db import session_scope
 from topscout.ingest import freshness, parity
+from topscout.projections import live
 from topscout.settings import settings
 
 router = APIRouter()
@@ -195,6 +196,7 @@ def _sections(session: Session, now: datetime) -> list[tuple[str, str]]:
         except FileNotFoundError:
             body = '<p class="muted">No ruleset for this season.</p>'
         out.append((f"Ruleset parity, {season.slug}", body))
+    out.append(("Projections", _projections(session)))
 
     s = m.AvailabilitySignal
     latest = (
@@ -240,6 +242,63 @@ def _sections(session: Session, now: datetime) -> list[tuple[str, str]]:
         )
     )
     return out
+
+
+def _params(p: dict) -> str:
+    keys = (("usage_decay", "decay"), ("rate_prior_apps", "k"), ("rating_ridge", "ridge"))
+    return " ".join(f"{label} {p[key]:g}" for key, label in keys if key in p)
+
+
+def _projections(session: Session) -> str:
+    """The current live run and the gate results (slice 4)."""
+    run = live.latest(session)
+    if run is None:
+        head = '<p class="muted">No live projection run yet.</p>'
+    else:
+        rows = session.scalar(
+            select(func.count()).where(m.PlayerRoundProjection.projection_run_id == run.id)
+        )
+        rounds = run.params.get("target_rounds") or []
+        stale = f" · stale since {escape(_t(run.stale_since))}" if run.stale_since else ""
+        span = f"{rounds[0]}–{rounds[-1]}" if rounds else "?"
+        head = (
+            f"<p>Latest run <strong>#{run.id}</strong> ({escape(run.model)}, variant "
+            f"{escape(str(run.params.get('variant')))}), as of "
+            f"<strong>{escape(_t(run.as_of))}</strong>, rounds {span}, {rows} rows"
+            f"{stale}.</p>"
+        )
+    B = m.BacktestRun
+    gates = session.scalars(
+        select(B)
+        .where(B.provenance == "topscout", B.params["kind"].astext == "gate")
+        .order_by(B.id.desc())
+        .limit(8)
+    ).all()
+    table = _table(
+        ["Run", "Model", "Variant", "Params", "v3", "Laravel", "Difference", "Won/lost", "Gate"],
+        [
+            [
+                b.id,
+                b.params.get("model"),
+                b.params.get("variant"),
+                _params(b.params.get("model_params") or {}),
+                f"{b.metrics['gate']['v3']:.0f}",
+                f"{b.metrics['gate']['baseline']:.0f} (run {b.params.get('legacy_backtest_run')})",
+                f"{b.metrics['gate']['difference']:+.0f} "
+                f"({b.metrics['gate']['difference_pct']:+.2f}%)",
+                f"{b.metrics['gate']['folds_won']}/{b.metrics['gate']['folds_lost']}",
+                _pill(bool(b.passed), "passed", "missed"),
+            ]
+            for b in gates
+        ],
+        "No gate run yet (topscout backtest gate).",
+    )
+    return (
+        head
+        + table
+        + '<p class="muted">Gate: realized points of the round-draft picks, summed over the '
+        "identical legacy folds; v3 passes at &ge; Laravel.</p>"
+    )
 
 
 CSS = """

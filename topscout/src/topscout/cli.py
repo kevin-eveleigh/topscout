@@ -157,6 +157,93 @@ def _alerts(args: argparse.Namespace) -> None:
             print(f"#{a.id:<4} {ack:<14} [{a.severity}] {a.kind}: {a.summary}")
 
 
+def _legacy_run(session, legacy_id: int):
+    from sqlalchemy import select
+
+    from topscout.core.models import BacktestRun
+
+    run = session.scalars(select(BacktestRun).where(BacktestRun.legacy_id == legacy_id)).first()
+    if run is None:
+        raise SystemExit(f"no imported legacy backtest run {legacy_id}")
+    return run
+
+
+def _legacy_overrides(session, sqlite_path: str | None) -> dict[int, float] | None:
+    """Laravel's own points for the legacy appearances without an official total."""
+    import sqlite3
+
+    from sqlalchemy import select
+
+    from topscout.core.models import Appearance
+
+    if not sqlite_path:
+        return None
+    src = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
+    legacy = dict(src.execute(
+        "SELECT id, topcoach_points FROM player_appearances "
+        "WHERE scorito_points_total IS NULL AND topcoach_points <> 0"
+    ).fetchall())  # fmt: skip
+    ids = dict(session.execute(
+        select(Appearance.legacy_id, Appearance.id).where(Appearance.legacy_id.in_(list(legacy)))
+    ).all())  # fmt: skip
+    return {ids[k]: float(v) for k, v in legacy.items() if k in ids}
+
+
+def _backtest(args: argparse.Namespace) -> None:
+    from topscout.core.db import session_scope
+    from topscout.projections import backtest, model
+
+    with session_scope() as session:
+        if args.action == "reproduce":
+            overrides = _legacy_overrides(session, args.legacy_sqlite)
+            ids = args.legacy_run or list(range(1, 13))
+            for legacy_id in ids:
+                r = backtest.reproduce(session, _legacy_run(session, legacy_id), overrides)
+                mine, rec, d = r["recomputed"], r["recorded"], r["delta"]
+                print(
+                    f"legacy run {legacy_id:>2}: {r['folds']} folds  n {mine['sample_size']}/"
+                    f"{rec['sample_size']}  MAE {mine['mae']:.6f} vs {rec['mae']:.6f} "
+                    f"(d {d['mae']:+.6f})  Spearman {mine['spearman']:.6f} vs "
+                    f"{rec['spearman']:.6f} (d {d['spearman']:+.6f})"
+                )
+            return
+        legacy = _legacy_run(session, args.legacy_run[0] if args.legacy_run else 12)
+        if args.action == "rescore":
+            run = backtest.rescore_legacy(session, legacy)
+            print(json.dumps({"backtest_run": run.id, **run.metrics}, indent=1, default=str))
+            return
+        baseline = backtest.latest_rescore(session, legacy)
+        for variant in args.variant or ["fixture"]:
+            run = backtest.gate(session, legacy, model.Params(variant=variant), baseline=baseline)
+            baseline = session.get(type(run), run.params["baseline_backtest_run_id"])
+            g = run.metrics["gate"]
+            verdict = "PASSED" if run.passed else "MISSED"
+            print(
+                f"{variant:<8} {verdict}: v3 {g['v3']:.0f} vs Laravel run {legacy.legacy_id} "
+                f"{g['baseline']:.0f} ({g['difference']:+.0f}, {g['difference_pct']:+.2f}%), "
+                f"folds won {g['folds_won']}/lost {g['folds_lost']}, bootstrap 90% "
+                f"[{g['bootstrap']['p05']:+.0f}, {g['bootstrap']['p95']:+.0f}]  "
+                f"D46 {run.metrics['d46']}  backtest_run {run.id}"
+            )
+
+
+def _projections(args: argparse.Namespace) -> None:
+    from datetime import UTC, datetime
+
+    from topscout.core.db import session_scope
+    from topscout.projections import live
+
+    at = datetime.fromisoformat(args.as_of) if args.as_of else datetime.now(UTC)
+    at = at if at.tzinfo else at.replace(tzinfo=UTC)
+    with session_scope() as session:
+        run = live.refresh(session, at, force=args.force)
+        if run is None:
+            print("inputs unchanged since the latest run: nothing built (use --force)")
+        else:
+            print(json.dumps({"projection_run": run.id, **run.params["inputs"],
+                              "rounds": run.params["target_rounds"]}, indent=1))  # fmt: skip
+
+
 def _agent(args: argparse.Namespace) -> None:
     from datetime import UTC, datetime
 
@@ -268,6 +355,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("action", choices=["list", "ack"])
     p.add_argument("id", type=int, nargs="?")
     p.set_defaults(func=_alerts)
+
+    p = sub.add_parser("backtest", help="identical-fold backtests against the Laravel runs (T5)")
+    p.add_argument("action", choices=["reproduce", "rescore", "gate"])
+    p.add_argument("--legacy-run", type=int, action="append", help="imported run (default 12)")
+    p.add_argument("--variant", action="append", choices=["base", "fixture", "odds"])
+    p.add_argument("--legacy-sqlite", help="reproduce: Laravel's points where Scorito has none")
+    p.set_defaults(func=_backtest)
+
+    p = sub.add_parser("projections", help="build a projection run now (if inputs changed)")
+    p.add_argument("--as-of", help="ISO moment; default now")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=_projections)
 
     p = sub.add_parser("agent", help="the residential fetch agent (Scorito -> /ingest)")
     p.add_argument(

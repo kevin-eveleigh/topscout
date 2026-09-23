@@ -6,6 +6,8 @@
   API, fetched from this box on a schedule (design: Constraints).
 - `check_freshness` and `notify_owner` (alerts): stale data and other owner alerts go
   to healthchecks.io until Telegram arrives in slice 5.
+- `build_projections` (default): a new immutable projection run when the model's inputs
+  changed, and once in the hour before each deadline (slice 4).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from topscout.core.models import Fixture, RawPayload
 from topscout.ingest import freshness, parity, service
 from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
+from topscout.projections import live
 from topscout.settings import settings
 from topscout.worker.app import app
 
@@ -228,3 +231,17 @@ def notify_owner(timestamp: int) -> None:
                 a.acknowledged_at = a.last_seen_at
     if open_:
         log.warning("%d open owner alert(s):\n%s", len(open_), summary)
+
+
+@app.periodic(cron="*/10 * * * *", periodic_id="build_projections")
+@app.task(queue="default", name="build_projections")
+def build_projections(timestamp: int) -> None:
+    with session_scope() as session:
+        run = live.refresh(session, datetime.now(UTC))
+        if run is not None:
+            log.info(
+                "projection run #%s as of %s for rounds %s",
+                run.id,
+                run.as_of,
+                run.params["target_rounds"],
+            )

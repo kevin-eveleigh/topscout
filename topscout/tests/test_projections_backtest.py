@@ -1,0 +1,152 @@
+"""The identical-fold harness (T5): Laravel's D46 metric, reproduction of a recorded run,
+and the realized-points gate with its audit trail; then live runs, the worker task and
+the hand-off to the engine."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import func, select
+
+from engine.draft import round_draft
+from engine.lineup import lineup
+from engine.ruleset import load_ruleset
+from engine.validate import validate_lineup
+from topscout.core import models as m
+from topscout.projections import backtest, live
+from topscout.projections.pool import engine_pool
+from topscout.worker import tasks
+
+import projection_world as pw
+
+FOLDS = range(3, 9)  # six folds: 540 minutes for an ever-present starter
+
+
+def test_d46_metrics_by_hand():
+    # (projected, actual, minutes); the last row is under 450 minutes and left out.
+    rows = [(10.0, 12.0, 900), (20.0, 20.0, 900), (30.0, 5.0, 450), (99.0, 0.0, 449)]
+    got = backtest.d46_metrics(rows)
+    assert got["sample_size"] == 3
+    assert got["mae"] == pytest.approx((2 + 0 + 25) / 3, abs=1e-6)
+    assert got["mae_ratio"] == pytest.approx(got["mae"] / (37 / 3), abs=1e-6)
+    # Ranks (1 = highest): projected 3, 2, 1; actual 2, 1, 3.
+    assert got["spearman"] == pytest.approx(-0.5, abs=1e-6)
+    # Ties share the average rank: projected 1.5, 1.5, 3 against actual 1, 3, 2.
+    assert backtest.spearman([20.0, 20.0, 10.0], [20.0, 5.0, 12.0]) == 0.0
+
+
+def _legacy(session, world, xp_of):
+    """An imported-style Laravel run: a projection run per fold, and a recorded metric."""
+    run = m.BacktestRun(season_id=world.season.id, policy_version="rolling-origin-v1",
+                        provenance="legacy_import", legacy_id=99)  # fmt: skip
+    session.add(run)
+    session.flush()
+    totals = {}
+    for n in FOLDS:
+        pr = m.ProjectionRun(season_id=world.season.id, purpose="backtest",
+                             model="legacy-laravel", provenance="legacy_import")  # fmt: skip
+        session.add(pr)
+        session.flush()
+        for (club, slot), p in world.players.items():
+            xp = xp_of(club, slot)
+            session.add(m.PlayerRoundProjection(projection_run_id=pr.id, player_id=p.id,
+                                                round_id=world.rounds[n].id, xp=xp))  # fmt: skip
+            # Laravel's own accounting of the same fold, computed here independently.
+            got = session.execute(
+                select(func.sum(m.Appearance.points_total), func.sum(m.Appearance.minutes))
+                .join(m.Fixture, m.Fixture.id == m.Appearance.fixture_id)
+                .where(m.Fixture.round_id == world.rounds[n].id, m.Appearance.player_id == p.id)
+            ).one()
+            t = totals.setdefault(p.id, [0.0, 0.0, 0])
+            t[0] += xp
+            t[1] += float(got[0] or 0)
+            t[2] += int(got[1] or 0)
+        session.add(m.BacktestFold(backtest_run_id=run.id, round_id=world.rounds[n].id,
+                                   projection_run_id=pr.id, deadline_at=pw.deadline(n),
+                                   status="completed", legacy_id=n))  # fmt: skip
+    run.metrics = {"gate": backtest.d46_metrics([tuple(t) for t in totals.values()])}
+    session.flush()
+    return run
+
+
+def test_reproduce_then_gate_on_identical_folds(session):
+    world = pw.build(session, played_rounds=8)
+    # A naive baseline: xp by shirt number, blind to who starts and who scores.
+    legacy = _legacy(session, world, lambda club, slot: 5.0 + slot + club / 10)
+    again = backtest.reproduce(session, legacy)
+    assert again["folds"] == 6
+    assert all(v == 0 for v in again["delta"].values())
+    assert again["recomputed"]["sample_size"] == 6 * 11  # every starter played 540 minutes
+
+    result = backtest.gate(session, legacy)
+    baseline = session.get(m.BacktestRun, result.params["baseline_backtest_run_id"])
+    assert baseline.params["kind"] == "rescore" and baseline.metrics["reproduction"]
+    gate = result.metrics["gate"]
+    assert result.passed is True and gate["v3"] > gate["baseline"]
+    assert set(gate["bootstrap"]) == {"p05", "p95", "share_ge_0"}
+    folds = session.scalars(
+        select(m.BacktestFold).where(m.BacktestFold.backtest_run_id == result.id)
+    ).all()
+    assert len(folds) == 6
+    for f in folds:
+        run = session.get(m.ProjectionRun, f.projection_run_id)
+        assert run.purpose == "backtest" and run.as_of == f.deadline_at  # as of the deadline
+        n = next(k for k, r in world.rounds.items() if r.id == f.round_id)
+        assert run.params["inputs"]["appearances"] == 22 * 3 * (n - 1)  # only earlier matches
+        assert f.metrics["realized"] <= f.metrics["hindsight"]
+        assert len(f.metrics["squad"]) == 18 and f.metrics["captain"] in f.metrics["starters"]
+    # The baseline is re-scored once per ruleset and reused.
+    assert backtest.latest_rescore(session, legacy).id == baseline.id
+
+
+def test_live_runs_follow_new_data_and_every_deadline(session):
+    world = pw.build(session, played_rounds=4)
+    now = pw.deadline(5) - timedelta(days=3)
+    run = live.refresh(session, now)
+    assert run.params["target_rounds"] == list(range(5, 18))  # to the end of the half
+    assert live.refresh(session, now + timedelta(minutes=10)) is None  # nothing changed
+    player = world.players[(0, 9)]
+    session.add(m.AvailabilitySignal(
+        season_id=world.season.id, player_id=player.id, source="fcupdate",
+        subject=str(player.id), status="out", observed_at=now + timedelta(minutes=15),
+        last_seen_at=now + timedelta(minutes=15), content_hash="x", provenance="fcupdate",
+    ))  # fmt: skip
+    session.flush()
+    newer = live.refresh(session, now + timedelta(minutes=20))
+    assert newer is not None and newer.id > run.id
+    # The final hour gets one run even when nothing changed, and only one.
+    final = pw.deadline(5) - timedelta(minutes=50)
+    assert live.refresh(session, final) is not None
+    assert live.refresh(session, final + timedelta(minutes=10)) is None
+    assert live.latest(session).as_of == final
+
+
+def test_the_worker_task_builds_a_run(session, monkeypatch):
+    pw.build(session, played_rounds=4)
+    session.commit()
+    monkeypatch.setattr(tasks, "datetime", _Frozen)
+    tasks.build_projections(timestamp=0)
+    session.expire_all()
+    run = live.latest(session)
+    assert run is not None and run.params["target_rounds"][0] == 5
+
+
+class _Frozen:
+    @staticmethod
+    def now(tz=None):
+        return pw.deadline(5) - timedelta(days=2)
+
+
+def test_a_run_feeds_the_engine(session):
+    """Smoke test of the hand-off: a pool as of a deadline from a v3 run, solved."""
+    pw.build(session, played_rounds=4)
+    run = live.refresh(session, pw.deadline(5) - timedelta(hours=2))
+    rules = load_ruleset("2026-27")
+    pool = engine_pool(session, run, [5, 6, 7])
+    assert pool.rounds == (5, 6, 7) and len(pool.players) == 72
+    squad = round_draft(pool, rules, 5)
+    assert squad is not None and squad.info.is_exact and len(squad.squad) == 18
+    picked, info = lineup(pool, rules, squad.squad, 5)
+    assert info.is_exact and validate_lineup(pool, rules, squad.squad, picked) == []
+    assert picked.captain in picked.starters
