@@ -70,6 +70,7 @@ def run_once(
     uploader: Uploader | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     sleep: Callable[[float], None] = time.sleep,
+    planner: Callable = plan,
 ) -> Summary:
     summary = Summary()
     state = config.state()
@@ -91,7 +92,9 @@ def run_once(
             return summary
         attempted: set[str] = set()
         while summary.fetched < config.max_requests:
-            due = [d for d in plan(state, config.season, clock()) if d.request.key not in attempted]
+            due = [
+                d for d in planner(state, config.season, clock()) if d.request.key not in attempted
+            ]
             if not due:
                 break
             job = due[0]

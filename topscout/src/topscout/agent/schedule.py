@@ -173,3 +173,33 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
                 add(scorito.matches(season, r.id, ids), 7 * D, "kickoffs (sweep)")
     seen: set[str] = set()
     return [d for d in out if not (d.request.key in seen or seen.add(d.request.key))]
+
+
+def backfill_plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
+    """A finished season, fetched once, end to end: the calendar, clubs, players and
+    contracts, then per round its captain factor, fixtures, results, lineups and points.
+    Availability is left out: Scorito no longer serves it for past rounds (404)."""
+    out: list[Due] = []
+
+    def once(request: Request, why: str) -> None:
+        if state.last_fetch(request.key) is None:
+            out.append(Due(request, None, why))
+
+    once(scorito.market_structure(season), "calendar")
+    if not state.rounds:
+        return out
+    once(scorito.teams(season), "clubs")
+    once(scorito.team_players(season), "players")
+    once(scorito.prices(season), "contracts")
+    once(scorito.game_phases(season), "game phases")
+    for r in sorted(state.rounds, key=lambda r: r.number):
+        once(scorito.round_enriched(season, r.id), f"round {r.number}")
+        once(scorito.round_matches(season, r.id), f"round {r.number} fixtures")
+        ids = state.round_matches.get(r.id)
+        if not ids:
+            continue
+        once(scorito.matches(season, r.id, ids), f"round {r.number} results")
+        for match_id in ids:
+            once(scorito.match_overview(season, r.id, match_id), f"round {r.number} lineups")
+        once(scorito.points(season, r.id), f"round {r.number} points")
+    return out

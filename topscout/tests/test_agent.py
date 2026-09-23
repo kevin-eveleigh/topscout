@@ -260,3 +260,28 @@ def test_a_refused_token_stops_the_run(tmp_path, session):
     )
     assert summary.stopped.startswith("the server refused the token") and len(seen) == 1
     assert "auth" in State.load(tmp_path / "state.json").last_error
+
+
+def test_a_backfill_fetches_a_finished_season_once(tmp_path):
+    from topscout.agent.schedule import backfill_plan
+    from topscout.ingest.sources.scorito import RoundInfo
+
+    old = scorito.Season(271, 711)
+    state = State(tmp_path / "b.json")
+    first = backfill_plan(state, old, NOW)
+    assert [d.request.adapter for d in first] == [scorito.MARKET_STRUCTURE]
+    state.rounds = [RoundInfo(6155, 1, NOW, None, None), RoundInfo(6156, 2, NOW, None, None)]
+    state.round_matches = {6155: [1, 2]}
+    due = backfill_plan(state, old, NOW)
+    kinds = [d.request.adapter for d in due]
+    assert kinds.count(scorito.MATCH_OVERVIEW) == 2 and kinds.count(scorito.POINTS) == 1
+    assert scorito.AVAILABILITY not in kinds and all(d.ttl is None for d in due)
+    for d in due:
+        state.fetched[d.request.key] = NOW.isoformat()
+    state.round_matches[6156] = [3]
+    rest = backfill_plan(state, old, NOW)
+    assert {d.request.adapter for d in rest} == {
+        scorito.MATCHES,
+        scorito.MATCH_OVERVIEW,
+        scorito.POINTS,
+    }
