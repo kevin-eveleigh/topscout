@@ -1,0 +1,143 @@
+"""Availability signals from Scorito and the two server-reachable sites, on real pages,
+plus the odds API kickoff cross-check (T8 groundwork)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import func, select
+
+from topscout.core import alerts
+from topscout.core import models as m
+from topscout.ingest import service
+from topscout.ingest.parsers.availability import Blessures, FcUpdate, Players, normalize
+
+from payloads import body, ingest, load
+
+MARKET = ("market_structure", "teams", "team_players", "prices_0903")
+S = m.AvailabilitySignal
+
+
+def signals(session, source: str):
+    return session.scalars(select(S).where(S.source == source).order_by(S.id)).all()
+
+
+def test_blessures_page_reads_as_structured_entries():
+    entries = Blessures().parse(body("blessures"), {})
+    assert len(entries) == 75
+    first = entries[0]
+    assert (first.name, first.club_code, first.status, first.play_probability) == (
+        "Cameron Peupion", "ADO", "out", Decimal("0.000"),
+    )  # fmt: skip
+    assert (first.reason, first.detail, first.expected_return.isoformat()) == (
+        "injury", "knieblessure", "2026-11-07",
+    )  # fmt: skip
+    adingra = next(e for e in entries if e.name == "Simon Adingra")
+    assert (adingra.status, adingra.play_probability) == ("doubtful", Decimal("0.250"))
+    assert {e.club_code for e in entries} >= {"AJA", "PSV", "FEY", "AZ"}  # "AZA" mapped
+
+
+def test_fcupdate_page_reads_its_json_ld_list():
+    entries = FcUpdate().parse(body("fcupdate"), {})
+    assert len(entries) == 81
+    assert all(e.club_code for e in entries)  # every team slug maps to a club
+    peupion = entries[0]
+    assert (peupion.name, peupion.status, peupion.reason) == ("Cameron Peupion", "out", "injury")
+    assert peupion.expected_return.isoformat() == "2026-11-07"
+    assert {e.status for e in entries} == {"out", "doubtful"}
+
+
+def test_web_sources_match_market_players(session):
+    ingest(session, *MARKET, "blessures", "fcupdate")
+    for source, total in (("blessuresenschorsingen", 75), ("fcupdate", 81)):
+        rows = signals(session, source)
+        assert len(rows) == total
+        matched = [r for r in rows if r.player_id is not None]
+        # Non-market players (youth, reserves) stay unmatched and show up in admin.
+        assert len(matched) / total > 0.6, (source, len(matched))
+        assert all(r.raw_payload_id and r.parser_version and r.provenance == source for r in rows)
+    pepi = session.scalar(select(m.Player).where(m.Player.name == "Ricardo Pepi"))
+    assert pepi is None or all(r.player_id != pepi.id for r in signals(session, "fcupdate"))
+
+
+def test_name_matching_is_conservative(session):
+    ingest(session, *MARKET)
+    season = session.scalar(select(m.Season))
+    players = Players(session, season.id, datetime(2026, 9, 21, tzinfo=UTC))
+    ajax = players.club("AJA")
+    assert players.match("Steven Berghuis", ajax) is not None
+    assert players.match("S. Berghuis", ajax) == players.match("Steven Berghuis", ajax)
+    assert players.match("Nobody Atall", ajax) is None
+    assert normalize("Álex Pozo") == "alex pozo" and normalize("M. Šín") == "m sin"
+
+
+def test_availability_is_a_change_stream(session):
+    ingest(session, *MARKET, "availability_7343")
+    first = signals(session, "scorito")
+    assert first and {r.status for r in first} <= {"available", "doubtful", "out"}
+    assert {r.round_id for r in first} == {
+        session.scalar(select(m.Round.id).where(m.Round.number == 4))
+    }
+
+    # The same list a day later: nothing new, only last_seen moves (and no re-parse).
+    later = datetime.fromisoformat(load("availability_7343").fetched_at.isoformat()) + timedelta(
+        days=1
+    )
+    again = service.store(session, load("availability_7343", fetched_at=later), "test")
+    assert not again.needs_parse
+    assert len(signals(session, "scorito")) == len(first)
+
+    # A player drops off Scorito's list: he gets an "available" row.
+    data = json.loads(body("availability_7343"))
+    out = next(r for r in data["Content"] if r["availabilityStatus"] == 2)
+    data["Content"] = [r for r in data["Content"] if r is not out]
+    changed = load("availability_7343", fetched_at=later, content=json.dumps(data).encode())
+    stored = service.store(session, changed, "test")
+    report = service.parse(session, stored.raw_payload_id)
+    assert report.counts["cleared"] == 1 and report.counts["changed"] == 0
+    player = session.scalar(
+        select(m.Player.id).where(m.Player.scorito_player_id == out["playerId"])
+    )
+    history = session.scalars(
+        select(S.status).where(S.player_id == player).order_by(S.observed_at)
+    ).all()
+    assert history == ["out", "available"]
+
+
+def test_reparse_rebuilds_the_stream(session):
+    ingest(session, *MARKET, "availability_7343", "blessures")
+    before = session.scalar(select(func.count()).select_from(S))
+    report = service.reparse(session, "blessuresenschorsingen")
+    assert report["failed"] == 0
+    assert session.scalar(select(func.count()).select_from(S)) == before
+
+
+def test_odds_events_cross_check_the_deadline(session):
+    """Round 8's first match per the odds API kicks off at 18:00 on 10-09, Scorito's
+    deadline. A deadline after it, or a moved kickoff, raises an owner alert."""
+    ingest(session, "market_structure", "teams")
+    season = session.scalar(select(m.Season))
+    r8 = session.scalar(select(m.Round).where(m.Round.number == 8))
+    clubs = {c.short_name: c.id for c in session.scalars(select(m.Club))}
+    kickoff = datetime(2026, 10, 9, 18, tzinfo=UTC)
+    session.add(
+        m.Fixture(
+            season_id=season.id, round_id=r8.id, home_club_id=clubs["PSV"],
+            away_club_id=clubs["HEE"], kickoff_at=kickoff, status="scheduled",
+            scorito_match_id=1, provenance="scorito",
+        )
+    )  # fmt: skip
+    session.flush()
+    ingest(session, "odds_events")
+    assert alerts.open_alerts(session) == []
+
+    r8.deadline_at = kickoff + timedelta(hours=1)  # a deadline after the first kickoff
+    session.flush()
+    later = load("odds_events").fetched_at + timedelta(hours=1)
+    stored = service.store(session, load("odds_events", fetched_at=later), "test")
+    service.parse(session, stored.raw_payload_id)
+    assert [(a.kind, a.key) for a in alerts.open_alerts(session)] == [
+        ("deadline_after_kickoff", "round:8")
+    ]

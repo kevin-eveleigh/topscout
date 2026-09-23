@@ -83,6 +83,23 @@ forbidden_modules = [
     "procrastinate",
 ]
 
+[[tool.importlinter.contracts]]
+name = "The fetch side of ingest is DB-free: the agent imports it"
+type = "forbidden"
+source_modules = ["topscout.ingest.sources"]
+forbidden_modules = [
+    "topscout.core",
+    "topscout.api",
+    "topscout.worker",
+    "topscout.projections",
+    "topscout.legacy",
+    "topscout.ingest.parsers",
+    "topscout.ingest.service",
+    "sqlalchemy",
+    "psycopg",
+    "procrastinate",
+]
+
 [tool.ruff.lint.isort]
 known-first-party = ["engine", "topscout"]
-known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture"]
+known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads"]

@@ -1,0 +1,296 @@
+{
+ "market_structure": {
+  "adapter": "scorito.market_structure",
+  "endpoint": "https://platform.scorito.com/market/v2.0/marketstructure/312",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-09-21T16:26:38+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2634
+ },
+ "game_phases": {
+  "adapter": "scorito.game_phases",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/gamePhase/312",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-09-03T23:02:14+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2520
+ },
+ "round_enriched_7346": {
+  "adapter": "scorito.round_enriched",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/marketroundenriched/7346",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346
+  },
+  "fetched_at": "2026-09-21T16:26:39+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2638
+ },
+ "round_enriched_7350": {
+  "adapter": "scorito.round_enriched",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/marketroundenriched/7350",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7350
+  },
+  "fetched_at": "2026-08-04T19:09:18+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 1436
+ },
+ "round_matches_7346": {
+  "adapter": "scorito.round_matches",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/marketroundmatch/7346",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346
+  },
+  "fetched_at": "2026-09-21T16:26:39+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2639
+ },
+ "teams": {
+  "adapter": "scorito.teams",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/teams/event/806",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-08-04T19:08:58+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 1382
+ },
+ "team_players": {
+  "adapter": "scorito.team_players",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/teamplayer/event/806",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-08-04T19:08:58+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 1383
+ },
+ "prices_0831": {
+  "adapter": "scorito.prices",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/teamplayerenriched/market/312",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-08-31T17:29:47+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2512
+ },
+ "prices_0903": {
+  "adapter": "scorito.prices",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/teamplayerenriched/market/312",
+  "params": {
+   "market_id": 312,
+   "event_id": 806
+  },
+  "fetched_at": "2026-09-03T23:02:20+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2589
+ },
+ "matches_7346": {
+  "adapter": "scorito.matches",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matches?matchIds=64724&matchIds=64717&matchIds=64646&matchIds=64627&matchIds=64558&matchIds=64510&matchIds=64492&matchIds=64484&matchIds=64445",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_ids": [
+    64445,
+    64484,
+    64492,
+    64510,
+    64558,
+    64627,
+    64646,
+    64717,
+    64724
+   ]
+  },
+  "fetched_at": "2026-09-21T16:26:39+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2640
+ },
+ "points_7346": {
+  "adapter": "scorito.points",
+  "endpoint": "https://footballmanager-query.scorito.com/v1.0/matchplayerpoints/marketround/7346",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346
+  },
+  "fetched_at": "2026-09-21T16:26:52+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2693
+ },
+ "availability_7343": {
+  "adapter": "scorito.availability",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/playeravailability/312/7343",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7343
+  },
+  "fetched_at": "2026-08-28T18:58:32+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2441
+ },
+ "blessures": {
+  "adapter": "blessuresenschorsingen",
+  "endpoint": "https://www.blessuresenschorsingen.nl",
+  "params": {},
+  "fetched_at": "2026-09-21T18:12:59+00:00",
+  "content_type": "text/html",
+  "legacy_payload_id": 2728
+ },
+ "odds_events": {
+  "adapter": "odds.events",
+  "endpoint": "https://api.the-odds-api.com/v4/sports/soccer_netherlands_eredivisie/events?dateFormat=iso",
+  "params": {
+   "sport": "soccer_netherlands_eredivisie",
+   "dateFormat": "iso"
+  },
+  "fetched_at": "2026-09-21T16:27:21+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2695
+ },
+ "match_overview_64445": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64445",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64445
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2684
+ },
+ "match_overview_64484": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64484",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64484
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2685
+ },
+ "match_overview_64492": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64492",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64492
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2686
+ },
+ "match_overview_64510": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64510",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64510
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2687
+ },
+ "match_overview_64558": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64558",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64558
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2688
+ },
+ "match_overview_64627": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64627",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64627
+  },
+  "fetched_at": "2026-09-21T16:26:51+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2689
+ },
+ "match_overview_64646": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64646",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64646
+  },
+  "fetched_at": "2026-09-21T16:26:52+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2690
+ },
+ "match_overview_64717": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64717",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64717
+  },
+  "fetched_at": "2026-09-21T16:26:52+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2691
+ },
+ "match_overview_64724": {
+  "adapter": "scorito.match_overview",
+  "endpoint": "https://football.scorito.com/footballGeneric/v2.0/matchoverview/64724",
+  "params": {
+   "market_id": 312,
+   "event_id": 806,
+   "market_round_id": 7346,
+   "match_id": 64724
+  },
+  "fetched_at": "2026-09-21T16:26:52+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": 2692
+ },
+ "fcupdate": {
+  "adapter": "fcupdate",
+  "endpoint": "https://www.fcupdate.nl/voetbalcompetities/nederland/eredivisie/schorsingen-blessures",
+  "params": {},
+  "fetched_at": "2026-09-23T14:05:00+00:00",
+  "content_type": "text/html",
+  "legacy_payload_id": null,
+  "note": "fetched live 2026-09-23 (Laravel only kept fcupdate's homepage)"
+ }
+}
