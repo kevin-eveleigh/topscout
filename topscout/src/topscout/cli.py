@@ -38,6 +38,109 @@ def _leakage_audit(args: argparse.Namespace) -> None:
         print(text)
 
 
+def _token(args: argparse.Namespace) -> None:
+    from sqlalchemy import select
+
+    from topscout.core import tokens
+    from topscout.core.db import session_scope
+    from topscout.core.models import IngestToken
+
+    with session_scope() as session:
+        if args.action == "create":
+            value = tokens.create(session, args.name, args.sources)
+            print(f"created ingest token {args.name!r} for {', '.join(args.sources)}.")
+            print("It is shown once; put it straight into the agent's keychain entry:\n")
+            print(value)
+        elif args.action == "revoke":
+            if not tokens.revoke(session, args.name):
+                raise SystemExit(f"no active token named {args.name!r}")
+            print(f"revoked {args.name!r}")
+        else:
+            for t in session.scalars(select(IngestToken).order_by(IngestToken.created_at)):
+                state = f"revoked {t.revoked_at:%Y-%m-%d}" if t.revoked_at else "active"
+                used = f"{t.last_used_at:%Y-%m-%d %H:%M}" if t.last_used_at else "never"
+                print(f"{t.name:<16} {','.join(t.sources):<24} last used {used:<16} {state}")
+
+
+def _since(value: str | None):
+    """An ISO date/time, or rN: since round N's window opened (round N-1's deadline)."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from topscout.core.db import session_scope
+    from topscout.core.models import Round, Season
+
+    if not value:
+        return None
+    if value.lower().startswith("r") and value[1:].isdigit():
+        number = int(value[1:])
+        if number <= 1:
+            return None
+        with session_scope() as session:
+            season = session.scalars(select(Season).order_by(Season.year_start.desc())).first()
+            deadline = session.scalar(
+                select(Round.deadline_at).where(
+                    Round.season_id == season.id, Round.number == number - 1
+                )
+            )
+        if deadline is None:
+            raise SystemExit(f"no deadline for round {number - 1}")
+        return deadline
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _reparse(args: argparse.Namespace) -> None:
+    from topscout.core.db import session_scope
+    from topscout.ingest import service
+
+    since = _since(args.since)
+    with session_scope() as session:
+        try:
+            report = service.reparse(session, args.source, since)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=1))
+
+
+def _parity(args: argparse.Namespace) -> None:
+    from topscout.core.db import session_scope
+    from topscout.ingest import parity
+
+    with session_scope() as session:
+        for c in parity.run(session, args.season):
+            print(f"{'ok  ' if c.ok else 'DIFF'} {c.summary}")
+
+
+def _fetch(args: argparse.Namespace) -> None:
+    from topscout.ingest.sources import web
+    from topscout.settings import settings
+    from topscout.worker.tasks import fetch_and_parse
+
+    key = settings().odds_api_key
+    requests = {
+        "blessuresenschorsingen": (web.blessures, False),
+        "fcupdate": (web.fcupdate, False),
+        "odds.events": (lambda: web.odds_events(key), True),
+    }
+    if args.source == "odds.events" and not key:
+        raise SystemExit("set TOPSCOUT_ODDS_API_KEY first")
+    make, expect_json = requests[args.source]
+    print(json.dumps(fetch_and_parse(make(), expect_json=expect_json), indent=1, default=str))
+
+
+def _freshness(args: argparse.Namespace) -> None:
+    from topscout.core.db import session_scope
+    from topscout.ingest import freshness
+
+    with session_scope() as session:
+        rows = freshness.check(session) if args.alert else freshness.freshness(session)
+        for f in rows:
+            seen = f"{f.last_seen:%Y-%m-%d %H:%M} UTC" if f.last_seen else "never"
+            print(f"{'STALE' if f.stale else 'ok   '} {f.label:<28} {seen}")
+
+
 def _api(args: argparse.Namespace) -> None:
     import uvicorn
 
@@ -68,6 +171,33 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("leakage-audit", help="point-in-time audit of the imported history")
     p.add_argument("--out", help="write the Markdown report here")
     p.set_defaults(func=_leakage_audit)
+
+    p = sub.add_parser("token", help="create, list or revoke ingest tokens (D7)")
+    tsub = p.add_subparsers(dest="action", required=True)
+    t = tsub.add_parser("create", help="create a token; it is printed once")
+    t.add_argument("--name", required=True)
+    t.add_argument("--sources", nargs="+", default=["scorito."], help="adapter keys or prefixes")
+    t = tsub.add_parser("revoke")
+    t.add_argument("name")
+    tsub.add_parser("list")
+    p.set_defaults(func=_token)
+
+    p = sub.add_parser("reparse", help="re-parse stored payloads with the current parsers (D4)")
+    p.add_argument("--source", required=True, help="an adapter key, or a prefix like scorito")
+    p.add_argument("--since", help="ISO date/time, or rN (since round N's window opened)")
+    p.set_defaults(func=_reparse)
+
+    p = sub.add_parser("parity", help="check the ruleset against Scorito's game data (D8)")
+    p.add_argument("--season", help="season slug; default the latest")
+    p.set_defaults(func=_parity)
+
+    p = sub.add_parser("fetch", help="fetch a server-reachable source now, store and parse it")
+    p.add_argument("source", choices=["blessuresenschorsingen", "fcupdate", "odds.events"])
+    p.set_defaults(func=_fetch)
+
+    p = sub.add_parser("freshness", help="when each source last reported")
+    p.add_argument("--alert", action="store_true", help="also open/resolve stale alerts")
+    p.set_defaults(func=_freshness)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")

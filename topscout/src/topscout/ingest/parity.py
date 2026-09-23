@@ -12,6 +12,7 @@ and the rounds the phase spans. Per round: the captain factor.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
@@ -24,6 +25,7 @@ from engine.ruleset import Ruleset, load_ruleset
 from topscout.core import alerts
 from topscout.core import models as m
 
+log = logging.getLogger(__name__)
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 
 
@@ -171,7 +173,11 @@ def run(session: Session, season_slug: str | None = None) -> list[Check]:
     season = session.scalars(stmt.limit(1)).first()
     if season is None:
         return []
-    ruleset = load_ruleset(season.slug)
+    try:
+        ruleset = load_ruleset(season.slug)
+    except FileNotFoundError:
+        log.warning("no ruleset for %s: parity not checked", season.slug)
+        return []
     results = checks(session, season, ruleset)
     failing = set()
     for c in results:

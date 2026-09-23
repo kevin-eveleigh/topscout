@@ -1,5 +1,12 @@
 # TLS is automatic for a real domain. Slice 5 adds the PWA's static build here.
 {$TOPSCOUT_DOMAIN} {
 	encode zstd gzip
+	# The admin page is Tailscale-only (tailscale serve -> 127.0.0.1:8081 on the box).
+	@admin path /admin /admin/*
+	respond @admin 404
+	# Agent uploads: gzip-compressed JSON, well under this.
+	request_body {
+		max_size 20MB
+	}
 	reverse_proxy api:8000
 }

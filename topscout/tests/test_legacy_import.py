@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from topscout.core import models as m
 from topscout.legacy import audit, importer
@@ -121,3 +121,10 @@ def test_audit_flags_late_data_and_classifies_folds(session, legacy):
     session.flush()
     flagged = audit.run(session).folds
     assert not flagged[0].clean and "data_mode" in flagged[0].flags[0]
+
+
+def test_replace_refuses_once_ingest_claimed_rows(session, legacy):
+    importer.run(legacy, session)
+    session.execute(update(m.Club).values(provenance="scorito"))
+    with pytest.raises(importer.LegacyImportError, match="claimed by ingest"):
+        importer.run(legacy, session, replace=True)

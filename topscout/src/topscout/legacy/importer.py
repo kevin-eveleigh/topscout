@@ -429,6 +429,22 @@ def run(sqlite_path: Path, session: Session, *, replace: bool = False) -> Import
     if session.scalar(select(m.Season.id).where(m.Season.provenance == LEGACY).limit(1)):
         if not replace:
             raise LegacyImportError("a legacy import already exists; pass replace=True to redo it")
+        claimed = [
+            model.__tablename__
+            for model in _LEGACY_TABLES
+            if hasattr(model, "provenance")
+            and session.scalar(
+                select(model.id)
+                .where(model.legacy_id.is_not(None), model.provenance != LEGACY)
+                .limit(1)
+            )
+        ]
+        if claimed:
+            # Slice 3's parsers took these rows over (they keep their legacy_id); deleting
+            # the import would leave them behind and a re-import would duplicate them.
+            raise LegacyImportError(
+                f"legacy rows were claimed by ingest ({', '.join(claimed)}); refusing to replace"
+            )
         _clear(session)
     report = ImportReport()
     with connect(sqlite_path) as src:

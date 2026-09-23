@@ -17,6 +17,29 @@ class Settings(BaseSettings):
     queue_lag_max_s: int = 300
     heartbeat_cron: str = "*/5 * * * *"
 
+    # --- ingest (slice 3) ---
+    # A decompressed payload larger than this is refused (the largest Scorito one is ~0.5 MB).
+    ingest_max_bytes: int = 8_000_000
+    # Per token: a burst, then a steady rate. Bad credentials get a much smaller budget
+    # per client address, so guessing tokens is slow.
+    ingest_burst: int = 60
+    ingest_per_second: float = 1.0
+    auth_fail_burst: int = 10
+    auth_fail_per_second: float = 0.1
+    # healthchecks.io check pinged on accepted agent uploads (at most every 10 min):
+    # it alerts the owner when the agent goes quiet for 2 days, even if this box is down.
+    healthchecks_agent_ping_url: str = ""
+    # healthchecks.io check for owner alerts: success while no ops_alert is open, /fail
+    # with a summary when one is. Until Telegram (slice 5).
+    healthchecks_alerts_ping_url: str = ""
+    # The agent counts as stale after this long without an upload (Failure modes).
+    agent_stale_after_s: int = 2 * 24 * 3600
+    # Admin pages answer only on these hosts (the Tailscale name; Caddy blocks /admin).
+    admin_hosts: str = "localhost,127.0.0.1,testserver,.ts.net"
+    # Server-side sources (worker scheduler). The odds API key comes from the owner.
+    odds_api_key: str = ""
+    odds_quotes_enabled: bool = False
+
     @property
     def libpq_url(self) -> str:
         """The same URL without the SQLAlchemy driver suffix, for psycopg and Procrastinate."""

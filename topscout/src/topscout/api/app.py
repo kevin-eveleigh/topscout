@@ -1,4 +1,5 @@
-"""The HTTP API. Slice 2 ships only the health endpoint the deploy and Docker rely on (D5)."""
+"""The HTTP API: the health endpoint the deploy and Docker rely on (D5), the agent's
+`/ingest` (slice 3) and the owner-only admin pages."""
 
 from __future__ import annotations
 
@@ -7,10 +8,13 @@ from typing import Any
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
+from topscout.api import admin, ingest
 from topscout.core.db import engine
 from topscout.settings import settings
 
 app = FastAPI(title="TopScout", version="0.1.0", docs_url=None, redoc_url=None)
+app.include_router(ingest.router)
+app.include_router(admin.router)
 
 # Oldest waiting job per queue: waiting since it was deferred, or since its scheduled time.
 QUEUE_LAG = text(

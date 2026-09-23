@@ -40,6 +40,10 @@ services:
   api:
     <<: *app
     command: ["api", "--port", "8000"]
+    # Loopback only, for `tailscale serve` (the Tailscale-only admin page). Docker's port
+    # rules bypass ufw, so this must never bind a public address.
+    ports:
+      - "127.0.0.1:8081:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
       interval: 10s

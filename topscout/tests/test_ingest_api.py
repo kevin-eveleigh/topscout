@@ -1,0 +1,215 @@
+"""POST /ingest (D7): the auth matrix, idempotency, rate limits and input checks; the
+parse job it queues; the admin page's host wall; and staleness on a fake clock."""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select, text
+
+from topscout.api import ingest as ingest_api
+from topscout.api.app import app as api
+from topscout.api.ratelimit import Buckets
+from topscout.core import alerts, tokens
+from topscout.core import models as m
+from topscout.ingest import freshness
+from topscout.ingest.sources.base import sha256
+from topscout.worker.app import app as worker
+
+from payloads import load
+
+
+@pytest.fixture
+def client(session):
+    ingest_api.reset_limits()
+    return TestClient(api)
+
+
+@pytest.fixture
+def token(session):
+    value = tokens.create(session, "laptop", ["scorito."])
+    session.commit()
+    return value
+
+
+def upload(name: str = "market_structure", **override) -> dict:
+    f = load(name)
+    doc = {
+        "adapter": f.adapter,
+        "endpoint": f.endpoint,
+        "params": f.params,
+        "fetched_at": f.fetched_at.isoformat(),
+        "content_type": f.content_type,
+        "content_hash": sha256(f.body),
+        "body_b64": base64.b64encode(f.body).decode(),
+    }
+    return {**doc, **override}
+
+
+def post(client, token: str | None, doc: dict, *, gz: bool = True):
+    data = json.dumps(doc).encode()
+    headers = {"Content-Type": "application/json"}
+    if gz:
+        data, headers["Content-Encoding"] = gzip.compress(data), "gzip"
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.post("/ingest", content=data, headers=headers)
+
+
+# --- auth matrix -------------------------------------------------------------------------
+
+
+def test_auth_matrix(client, token, session):
+    doc = upload()
+    assert post(client, None, doc).status_code == 401
+    assert post(client, "not-a-token", doc).status_code == 401
+    assert post(client, "tsi_" + "x" * 43, doc).status_code == 401  # well-formed, unknown
+    assert (
+        client.post("/ingest", content=b"{}", headers={"Authorization": token}).status_code == 401
+    )
+
+    res = post(client, token, doc)
+    assert res.status_code == 201, res.text
+    assert res.json()["status"] == "stored"
+
+    # A token may only upload its own sources.
+    odds = upload("odds_events")
+    assert post(client, token, odds).status_code == 403
+
+    # Revoked means revoked, immediately.
+    assert tokens.revoke(session, "laptop")
+    session.commit()
+    assert post(client, token, doc).status_code == 401
+    assert (
+        client.get("/ingest/whoami", headers={"Authorization": f"Bearer {token}"}).status_code
+        == 401
+    )
+
+
+def test_tokens_are_stored_hashed(session, token):
+    row = session.scalar(select(m.IngestToken))
+    assert row.token_hash == tokens.digest(token) and token not in row.token_hash
+    assert tokens.verify(session, token).name == "laptop"
+
+
+def test_whoami(client, token):
+    res = client.get("/ingest/whoami", headers={"Authorization": f"Bearer {token}"})
+    assert res.json() == {"token": "laptop", "sources": ["scorito."]}
+
+
+# --- idempotency ------------------------------------------------------------------------
+
+
+def test_same_content_is_idempotent(client, token, session):
+    first = post(client, token, upload())
+    again = post(client, token, upload(fetched_at=datetime.now(UTC).isoformat()))
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == {
+        "status": "duplicate",
+        "raw_payload_id": first.json()["raw_payload_id"],
+        "parse": "already queued",  # the first parse hasn't run yet
+    }
+    assert session.scalar(select(func.count()).select_from(m.RawPayload)) == 1
+    raw = session.scalar(select(m.RawPayload))
+    assert raw.fetched_by == "agent:laptop" and raw.last_seen_at > raw.fetched_at
+    queued = session.execute(text("SELECT task_name, lock FROM procrastinate_jobs")).all()
+    assert queued == [("parse_payload", "ingest-parse")]  # one parse, not two
+
+
+def test_the_queued_parse_runs_on_the_default_worker(client, token, session):
+    post(client, token, upload())
+    session.commit()
+    with worker.open():
+        worker.run_worker(queues=["default"], wait=False, install_signal_handlers=False)
+    session.expire_all()
+    raw = session.scalar(select(m.RawPayload))
+    assert raw.parsed_at is not None and raw.parse_error is None
+    assert session.scalar(select(func.count()).select_from(m.Round)) == 34
+
+
+# --- input checks -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("override", "status"),
+    [
+        ({"endpoint": "https://evil.example/market/v2.0/marketstructure/312"}, 422),
+        ({"endpoint": "http://platform.scorito.com/market/v2.0/marketstructure/312"}, 422),
+        ({"adapter": "scorito.nope"}, 422),
+        ({"content_hash": "0" * 64}, 422),
+        ({"fetched_at": "2030-01-01T00:00:00+00:00"}, 422),
+        ({"fetched_at": "2026-09-01T00:00:00"}, 422),
+        ({"body_b64": "not base64!"}, 422),
+    ],
+)
+def test_bad_uploads_are_refused(client, token, override, status):
+    assert post(client, token, upload(**override)).status_code == status
+
+
+def test_size_is_capped(client, token, monkeypatch):
+    monkeypatch.setattr(ingest_api.settings(), "ingest_max_bytes", 1000)
+    assert post(client, token, upload()).status_code == 413
+    assert post(client, token, upload(), gz=False).status_code == 413
+
+
+# --- rate limits ------------------------------------------------------------------------
+
+
+def test_uploads_are_rate_limited_per_token(client, token, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(ingest_api, "per_token", Buckets(3, 0.5, clock=lambda: clock[0]))
+    codes = [post(client, token, upload()).status_code for _ in range(4)]
+    assert codes == [201, 200, 200, 429]
+    res = post(client, token, upload())
+    assert res.status_code == 429 and int(res.headers["Retry-After"]) >= 1
+    clock[0] += 2.0  # one token back
+    assert post(client, token, upload()).status_code == 200
+
+
+def test_bad_credentials_are_rate_limited_per_address(client, monkeypatch):
+    monkeypatch.setattr(ingest_api, "per_address", Buckets(2, 0.01, clock=lambda: 0.0))
+    codes = [post(client, "tsi_guess", upload()).status_code for _ in range(3)]
+    assert codes == [401, 401, 429]
+
+
+# --- admin wall -------------------------------------------------------------------------
+
+
+def test_admin_answers_only_on_admin_hosts(client, session):
+    assert client.get("/admin").status_code == 200  # testserver is a dev host
+    assert client.get("/admin", headers={"host": "topscout.keyup.nl"}).status_code == 404
+    ok = client.get("/admin", headers={"host": "topscout.tail1234.ts.net"})
+    assert ok.status_code == 200 and "Owner alerts" in ok.text
+
+
+# --- staleness on a fake clock ------------------------------------------------------------
+
+
+def test_agent_staleness_on_a_fake_clock(client, token, session):
+    t0 = (datetime.now(UTC) - timedelta(days=10)).replace(minute=0, second=0, microsecond=0)
+    post(client, token, upload(fetched_at=t0.isoformat()))
+    session.commit()
+
+    def agent(now):
+        result = {f.key: f for f in freshness.check(session, now)}
+        return result["agent"], {a.key for a in alerts.open_alerts(session, "stale")}
+
+    fresh, open_ = agent(t0 + timedelta(hours=47))
+    assert not fresh.stale and "agent" not in open_ and "scorito.market_structure" not in open_
+    stale, open_ = agent(t0 + timedelta(hours=49))
+    assert stale.stale and {"agent", "scorito.market_structure"} <= open_
+    alert = next(a for a in alerts.open_alerts(session, "stale") if a.key == "agent")
+    assert alert.severity == "critical" and f"{t0:%Y-%m-%d %H:%M}" in alert.summary
+
+    # The agent comes back: the alert resolves itself, and "as of" moves.
+    back = t0 + timedelta(hours=50)
+    post(client, token, upload(fetched_at=back.isoformat()))
+    session.commit()
+    _, open_ = agent(back + timedelta(minutes=5))
+    assert "agent" not in open_ and "scorito.market_structure" not in open_
+    assert freshness.as_of(session) == back
