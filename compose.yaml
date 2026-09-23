@@ -1,0 +1,19 @@
+# Local development: Postgres 16 only. Production runs compose.prod.yaml on the VPS.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: topscout
+      POSTGRES_PASSWORD: topscout
+      POSTGRES_DB: topscout
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U topscout"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:
