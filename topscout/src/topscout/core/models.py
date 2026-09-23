@@ -385,6 +385,8 @@ class BacktestFold(Base):
     skip_reason: Mapped[str | None] = mapped_column(Text)
     coverage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     legacy_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    # Slice 4: the fold's realized points, hindsight optimum and picks (gate audit trail).
+    metrics: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     __table_args__ = (UniqueConstraint("backtest_run_id", "round_id"),)
 
 
