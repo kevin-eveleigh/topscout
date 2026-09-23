@@ -64,3 +64,16 @@ def test_lint_blocks_a_destructive_revision(tmp_path, monkeypatch):
 def test_lint_allows_a_marked_contract_revision(tmp_path, monkeypatch):
     _with_extra_revision(tmp_path, monkeypatch, "drop display_name\n\nContract: follows 0003")
     assert migration_lint.violations() == []
+
+
+def test_older_code_leaves_a_newer_schema_alone(db_url):
+    """A rollback's migrate step must succeed against a schema from the release after it."""
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE alembic_version SET version_num = '9999'")
+    try:
+        assert migrate.upgrade(db_url) == "ahead"
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("UPDATE alembic_version SET version_num = '0002'")
+    assert migrate.upgrade(db_url) == "upgraded"

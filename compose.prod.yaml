@@ -1,0 +1,79 @@
+# Production on the VPS (/srv/topscout), driven by deploy/deploy.sh. Secrets live in .env.
+name: topscout
+
+x-app: &app
+  image: ${TOPSCOUT_IMAGE:-ghcr.io/kevin-eveleigh/topscout}:${TOPSCOUT_TAG:-main}
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    TOPSCOUT_DATABASE_URL: postgresql+psycopg://topscout:${POSTGRES_PASSWORD}@db:5432/topscout
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: topscout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: topscout
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U topscout"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Runs to completion before anything else starts. Expand-only migrations (D16) mean the
+  # previous image still works against the result, which is what makes rollback safe.
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: ["api", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # D6: alerts get their own worker, so a draft backlog can never delay one.
+  worker-alerts:
+    <<: *app
+    command: ["worker", "--queue", "alerts"]
+  worker-solve:
+    <<: *app
+    command: ["worker", "--queue", "solve"]
+  worker-default:
+    <<: *app
+    command: ["worker", "--queue", "default"]
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      TOPSCOUT_DOMAIN: ${TOPSCOUT_DOMAIN:?set TOPSCOUT_DOMAIN in .env}
+    ports:
+      - "${TOPSCOUT_HTTP_PORT:-80}:80"
+      - "${TOPSCOUT_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

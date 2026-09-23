@@ -7,3 +7,6 @@ __pycache__/
 .import_linter_cache/
 .DS_Store
 /scratch/
+.env
+.deployed-tag
+backups/

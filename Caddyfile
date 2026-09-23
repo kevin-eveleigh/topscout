@@ -1,0 +1,5 @@
+# TLS is automatic for a real domain. Slice 5 adds the PWA's static build here.
+{$TOPSCOUT_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000
+}

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 from pathlib import Path
 
 
@@ -77,6 +79,10 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=_worker)
 
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=os.environ.get("TOPSCOUT_LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     args.func(args)
 
 

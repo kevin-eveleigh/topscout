@@ -1,4 +1,6 @@
 # Local development: Postgres 16 only. Production runs compose.prod.yaml on the VPS.
+name: topscout-dev
+
 services:
   db:
     image: postgres:16-alpine
