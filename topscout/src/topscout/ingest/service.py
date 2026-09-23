@@ -152,10 +152,11 @@ def parse(
     visited = (_visited or set()) | {raw.source}
     if followups:
         match = {k: ctx.params[k] for k in parser.followup_keys if k in ctx.params}
-        for adapter in parser.followups:
+        todo = [(a, match) for a in parser.followups] + [(a, {}) for a in parser.followup_any]
+        for adapter, where in todo:
             if adapter in visited:
                 continue
-            for nxt in latest_payloads(session, adapter, match):
+            for nxt in latest_payloads(session, adapter, where):
                 parse(session, nxt, _visited=visited | {adapter})
     return report
 

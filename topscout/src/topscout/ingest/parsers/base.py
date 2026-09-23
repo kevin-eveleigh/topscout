@@ -77,6 +77,9 @@ class Parser:
     # prices). This keeps the result independent of which payload arrived first.
     followups: ClassVar[tuple[str, ...]] = ()
     followup_keys: ClassVar[tuple[str, ...]] = ("market_id",)
+    # Adapters whose latest payload is re-applied whatever its params: the injury sites,
+    # whose names match better once the market pool is fresh.
+    followup_any: ClassVar[tuple[str, ...]] = ()
 
     @property
     def parser_version(self) -> str:

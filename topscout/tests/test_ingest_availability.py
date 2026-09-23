@@ -141,3 +141,19 @@ def test_odds_events_cross_check_the_deadline(session):
     assert [(a.kind, a.key) for a in alerts.open_alerts(session)] == [
         ("deadline_after_kickoff", "round:8")
     ]
+
+
+def test_names_rematch_when_the_market_pool_arrives(session):
+    """An injury page parsed before the player list: unmatched, then matched once the
+    market pool arrives, without waiting for the page to change."""
+    ingest(session, "market_structure", "teams", "blessures")
+    assert all(r.player_id is None for r in signals(session, "blessuresenschorsingen"))
+    ingest(session, "team_players", "prices_0903")
+    latest = session.execute(
+        select(S.subject, S.status)
+        .distinct(S.subject)
+        .order_by(S.subject, S.observed_at.desc(), S.id.desc())
+        .where(S.source == "blessuresenschorsingen")
+    ).all()
+    listed = [subject for subject, status in latest if status != "available"]
+    assert sum(subject.startswith("player:") for subject in listed) > 60

@@ -27,7 +27,7 @@ from topscout.ingest.parsers.base import (
     upsert,
 )
 from topscout.ingest.parsers.scorito_game import _content
-from topscout.ingest.sources import scorito
+from topscout.ingest.sources import scorito, web
 from topscout.ingest.sources.scorito import utc
 
 POSITION = {1: "GK", 2: "DEF", 4: "MID", 8: "FWD"}
@@ -102,6 +102,8 @@ class TeamPlayers(Parser):
 class Prices(Parser):
     adapter = scorito.PRICES
     version = 1
+    # The market pool the injury sites' names are matched against has changed.
+    followup_any = (web.BLESSURES, web.FCUPDATE)
 
     def parse(self, body: bytes, params: dict[str, Any]) -> list[dict[str, Any]]:
         data = _content(body)
