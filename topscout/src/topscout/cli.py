@@ -286,7 +286,10 @@ def _squad_ids(session, args) -> list[int]:
         if len(ids) != len(legacy):
             raise SystemExit(f"only {len(ids)} of {len(legacy)} legacy players are known here")
         return ids
-    names = [n.strip() for n in Path(args.squad).read_text().splitlines() if n.strip()]
+    import sys
+
+    text = sys.stdin.read() if args.squad == "-" else Path(args.squad).read_text()
+    names = [n.strip() for n in text.splitlines() if n.strip()]
     ids, missing = [], []
     for name in names:
         found = session.scalars(
@@ -553,7 +556,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("lineup", help="dry run: the engine's lineup for a squad (stores nothing)")
     g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--squad", help="a text file with the 18 player names, one per line")
+    g.add_argument("--squad", help="a file with the 18 player names, one per line (- = stdin)")
     g.add_argument("--legacy-squad", type=int, help="a Laravel squad id (e.g. 27)")
     p.add_argument(
         "--legacy-sqlite", default=str(Path.home() / "KeyUp/pday-demo/database/topcoach.sqlite")
