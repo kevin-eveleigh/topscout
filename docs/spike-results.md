@@ -220,7 +220,7 @@ Proposals 1–4 and 10 are **applied** to the design doc (2026-09-23), folded in
    - An exact-oracle cross-check on every solve, twin players canonicalized to the lower id, and inputs ordered by id.
    - Solver state cleared before every solve, so a reused model's answer never depends on earlier questions. This was tested with interleaved questions ×20.
    - The ε tie-break stays, as best effort.
-6. **Slice 2 data model:**
+6. **Slice 2 data model** (applied in slice 2 as `market_listing`, 2026-09-23):
    - `player_price` and market membership become validity intervals (effective from and to), and pools are built as of a timestamp. 26 players left the market between 08-31 and 09-04.
    - Players who left stay representable (xp 0, unbuyable), so a roster holding one still solves.
 7. **Transfer model:** departures produce forced-sell advice. The Ueda case gains +152 net.
