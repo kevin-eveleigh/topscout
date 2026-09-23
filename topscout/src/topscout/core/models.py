@@ -31,12 +31,19 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 PROVENANCES = ("legacy_import", "scorito", "odds_api", "footystats", "topscout", "manual")
 POSITIONS = ("GK", "DEF", "MID", "FWD")
+# Availability comes from Scorito and from two server-reachable sites (slice 3). The table
+# has its own check: widening the shared provenance check would need a DROP CONSTRAINT.
+AVAILABILITY_SOURCES = ("scorito", "blessuresenschorsingen", "fcupdate", "manual")
+AVAILABILITY_STATUSES = ("available", "doubtful", "out")
+AVAILABILITY_REASONS = ("injury", "suspension", "illness", "other", "unknown")
+ALERT_SEVERITIES = ("info", "warning", "critical")
 
 # Deterministic constraint names, so expand/contract migrations can name what they touch.
 NAMING = {
@@ -97,6 +104,12 @@ class RawPayload(Base):
     fetched_at: Mapped[datetime]
     parsed_at: Mapped[datetime | None]
     parse_error: Mapped[str | None] = mapped_column(Text)
+    # Slice 3: the request as the fetcher described it (path ids, query, context such as the
+    # market round a batch of matches belongs to). `params_hash` is its canonical hash.
+    params: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The same content fetched again only moves this: it is what "data as of" means.
+    last_seen_at: Mapped[datetime | None]
+    parser_version: Mapped[str | None] = mapped_column(String(32))
     __table_args__ = (
         UniqueConstraint("source", "endpoint", "params_hash", "content_hash"),
         Index("ix_raw_payload_source_fetched_at", "source", "fetched_at"),
@@ -138,6 +151,12 @@ class Round(Provenanced, Base):
     scorito_market_round_id: Mapped[int | None] = mapped_column(unique=True)
     # Scorito's own captain factor, kept for the ruleset parity check (D8).
     scorito_captain_factor: Mapped[int | None] = mapped_column(SmallInteger)
+    # Slice 3. Points are final after `definitive_at`. The match of the week is kept as
+    # Scorito's match id, so it never depends on which payload was parsed first.
+    definitive_at: Mapped[datetime | None]
+    scorito_market_phase_id: Mapped[int | None]
+    scorito_game_phase_id: Mapped[int | None]
+    scorito_match_of_week_id: Mapped[int | None]
     __table_args__ = (
         provenance_check(),
         UniqueConstraint("season_id", "number"),
@@ -180,6 +199,8 @@ class MarketListing(Provenanced, Base):
     valid_from: Mapped[datetime]
     valid_to: Mapped[datetime | None]
     scorito_team_player_id: Mapped[int | None]
+    # Scorito's contract row: one price at one club from start to end (slice 3).
+    scorito_contract_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     __table_args__ = (
         provenance_check(),
         CheckConstraint(_in("position", POSITIONS), name="position"),
@@ -232,12 +253,19 @@ class Appearance(Provenanced, Base):
 
 
 class PointsBreakdown(Base):
+    """Scorito's official points per category. Legacy rows have no payload; rows from the
+    `scorito.points` adapter carry theirs (slice 3)."""
+
     __tablename__ = "points_breakdown"
     appearance_id: Mapped[int] = mapped_column(
         ForeignKey("appearance.id", ondelete="CASCADE"), primary_key=True
     )
     points_type: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     points: Mapped[int]
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
 
 
 class OddsQuote(Provenanced, Base):
@@ -301,6 +329,9 @@ class ProjectionRun(Provenanced, Base):
     as_of: Mapped[datetime | None]
     params: Mapped[dict[str, Any]] = mapped_column(default=dict)
     completed_at: Mapped[datetime | None]
+    # Set by `topscout reparse` when data this run may have read was re-parsed (D4).
+    stale_since: Mapped[datetime | None]
+    stale_reason: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
         provenance_check(),
         CheckConstraint(_in("purpose", ("draft", "backtest")), name="purpose"),
@@ -353,3 +384,112 @@ class BacktestFold(Base):
     coverage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     legacy_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     __table_args__ = (UniqueConstraint("backtest_run_id", "round_id"),)
+
+
+class GamePhase(Provenanced, Base):
+    """Scorito's half-season: budget, squad shape, selection window and golden subs.
+
+    Kept for the ruleset parity check (D8). It never overrides the ruleset: Scorito's own
+    `gamePhase` has disagreed with its info page on the second-half lock.
+    """
+
+    __tablename__ = "game_phase"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("season.id", ondelete="CASCADE"))
+    scorito_game_phase_id: Mapped[int] = mapped_column(unique=True)
+    budget: Mapped[int]
+    squad: Mapped[dict[str, Any]]
+    max_per_club: Mapped[int] = mapped_column(SmallInteger)
+    opens_at: Mapped[datetime | None]
+    deadline_at: Mapped[datetime | None]
+    golden_subs: Mapped[int] = mapped_column(SmallInteger)
+    golden_sub_bonus: Mapped[int]
+    scorito_market_phase_ids: Mapped[list[Any]] = mapped_column(default=list)
+
+
+class AvailabilitySignal(Base):
+    """One source's view of one player's availability, as a stream of changes.
+
+    A row is written when a source's statement about a player changes; seeing the same
+    statement again only moves `last_seen_at`. A player a complete source list no longer
+    mentions gets an `available` row. Unmatched names keep `player_id` empty and show up
+    in the admin view instead of being dropped.
+    """
+
+    __tablename__ = "availability_signal"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("season.id", ondelete="CASCADE"))
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id", ondelete="CASCADE"))
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("club.id"))
+    round_id: Mapped[int | None] = mapped_column(ForeignKey("round.id", ondelete="SET NULL"))
+    source: Mapped[str] = mapped_column(String(32))
+    subject: Mapped[str] = mapped_column(String(160))  # player id, else the source's own key
+    status: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(16))
+    play_probability: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    expected_return: Mapped[date | None] = mapped_column(Date)
+    detail: Mapped[str | None] = mapped_column(Text)
+    source_player_name: Mapped[str | None] = mapped_column(String(128))
+    observed_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    content_hash: Mapped[str] = mapped_column(String(64))
+    provenance: Mapped[str] = mapped_column(String(32))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    __table_args__ = (
+        CheckConstraint(_in("provenance", AVAILABILITY_SOURCES), name="provenance"),
+        CheckConstraint(_in("source", AVAILABILITY_SOURCES), name="source"),
+        CheckConstraint(_in("status", AVAILABILITY_STATUSES), name="status"),
+        CheckConstraint(f"reason IS NULL OR {_in('reason', AVAILABILITY_REASONS)}", name="reason"),
+        CheckConstraint(
+            "play_probability IS NULL OR play_probability BETWEEN 0 AND 1", name="probability"
+        ),
+        Index("ix_availability_signal_subject", "source", "subject", "observed_at"),
+        Index("ix_availability_signal_player_observed", "player_id", "observed_at"),
+    )
+
+
+class IngestToken(Base):
+    """A narrow, revocable credential (D7). Only its SHA-256 is stored; the token itself
+    is shown once, by `topscout token create`."""
+
+    __tablename__ = "ingest_token"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    scope: Mapped[str] = mapped_column(String(16), default="ingest")
+    # Adapter-key prefixes this token may upload, e.g. ["scorito."].
+    sources: Mapped[list[Any]] = mapped_column(default=list)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_used_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    __table_args__ = (CheckConstraint(_in("scope", ("ingest",)), name="scope"),)
+
+
+class OpsAlert(Base):
+    """Something the owner must look at: a parity mismatch, stale agent data, a parse
+    error. One open row per (kind, key); it resolves itself when the cause goes away."""
+
+    __tablename__ = "ops_alert"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(160))
+    severity: Mapped[str] = mapped_column(String(16))
+    summary: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    first_seen_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    resolved_at: Mapped[datetime | None]
+    notified_at: Mapped[datetime | None]
+    __table_args__ = (
+        CheckConstraint(_in("severity", ALERT_SEVERITIES), name="severity"),
+        Index(
+            "uq_ops_alert_open",
+            "kind",
+            "key",
+            unique=True,
+            postgresql_where=text("resolved_at IS NULL"),
+        ),
+    )

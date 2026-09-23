@@ -12,6 +12,12 @@ from topscout.core import migrate, migration_lint
 from topscout.core.models import Base
 
 
+def _head() -> str:
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(migrate.alembic_config()).get_current_head()
+
+
 def test_upgrade_creates_every_table(db_url):
     tables = set(inspect(create_engine(db_url)).get_table_names())
     assert {t.name for t in Base.metadata.sorted_tables} <= tables
@@ -43,7 +49,7 @@ def _with_extra_revision(tmp_path, monkeypatch, docstring: str):
         f'"""{docstring}"""\n'
         "from alembic import op\n"
         "revision = '0099'\n"
-        "down_revision = '0002'\n"
+        f"down_revision = '{_head()}'\n"
         "branch_labels = None\n"
         "depends_on = None\n"
         "def upgrade():\n"
@@ -75,5 +81,5 @@ def test_older_code_leaves_a_newer_schema_alone(db_url):
         assert migrate.upgrade(db_url) == "ahead"
     finally:
         with engine.begin() as conn:
-            conn.exec_driver_sql("UPDATE alembic_version SET version_num = '0002'")
+            conn.exec_driver_sql(f"UPDATE alembic_version SET version_num = '{_head()}'")
     assert migrate.upgrade(db_url) == "upgraded"
