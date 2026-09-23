@@ -104,3 +104,21 @@ to 90 s for the API's health check.
 - **Deadline hour.** The agent wakes every 5 minutes and fetches only what is due: in the last 2 h the calendar, kickoffs and availability every 30 min, and from 50 minutes before the first kickoff that match's lineups every 10 min. The box polls sportsgambler (kickoffs weeks ahead, predicted lineups, confirmed lineups with the bench about an hour before kickoff) every 10 min near any kickoff, every 2 h otherwise.
 - **Moved matches.** A Scorito deadline move is recorded (`round_deadline_change`) and sent once as a notice. If sportsgambler moves a round's first match while Scorito's deadline stays put, a `deadline_suspect` warning stays open until they agree. A match played weeks late is followed by the agent until it has been played.
 - `legacy-import --replace` now refuses: ingest has claimed the imported rows (they keep their `legacy_id`).
+
+## Projections (slice 4)
+
+- **Live runs build themselves.** The `default` worker checks every 10 minutes: a new run
+  when what the model reads has changed (market, results, availability, lineups; odds only
+  for the `odds` variant), and one run in the hour before each deadline even if nothing
+  changed. A run covers the next round to the end of its half-season. Runs are never
+  edited; a reparse marks later ones stale. The admin page shows the latest run and the
+  gate results.
+- **By hand:** `topscout projections` (add `--force` to build even when nothing changed).
+- **Model variant:** `TOPSCOUT_PROJECTION_VARIANT` (default `fixture`, the one that passed
+  the gate). Changing it without a new gate run is a decision for the owner.
+- **The gate** (`docs/backtest.md`): `topscout backtest reproduce` (Laravel's recorded
+  metric), `topscout backtest gate --variant fixture` (v3 against Laravel run 12 on the
+  identical folds, about a minute). In production:
+  `docker compose -f compose.prod.yaml exec worker-default topscout backtest gate`.
+- **Size:** a live run is about 1.4 MB (about 4,900 rows). Several a day in a match week
+  add up; see the design-doc note on retention.
