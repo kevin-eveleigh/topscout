@@ -17,10 +17,10 @@ on the real imported history.
 | First deploy (image built on the box from commit `72cf802`, since GHCR is private) | ✓ 2026-09-23 |
 | Legacy history (a data-only dump of the dev import: 455,906 rows at revision 0002) | ✓ 2026-09-23 |
 | Restore drill on production | ✓ 2026-09-23 |
-| Deploys from CI: variables and pinned host keys set; the owner authorises the CI key and sets its secret | in progress, see below |
+| Deploys from CI: pinned host keys, a CI key authorised on the box, a per-job registry login | ✓ first automatic deploy 2026-09-23 (`32c1f49`) |
 | Backups: the VPS provider's nightly backup (owner's choice, 2026-09-23), plus a dump before every deploy | ✓ |
 
-**Turning on deploys from CI.** Already done: the key pair `~/.ssh/topscout_ci` on the owner's Mac (used only by CI), and the repository variables `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS` (the box's host keys, pinned) and `DEPLOY_ENABLED`. Until the secret below exists, the deploy job skips with a warning. The owner's two steps:
+**How deploys from CI are wired** (done 2026-09-23). The repository variables are `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS` (the box's host keys, pinned) and `DEPLOY_ENABLED`, and the secret is `VPS_SSH_KEY`. The deploy job skips with a warning whenever the secret is missing. Note that a run keeps the secrets it was created with. The owner did these two steps; repeat them to rotate the key:
 
 1. Authorise the key on the box, restricted to running commands:
 
