@@ -1,0 +1,182 @@
+"""Projection model v1 (slice 4): what it learns, blank and double rounds, the live-only
+availability and lineup rules, odds, and determinism."""
+
+from __future__ import annotations
+
+import dataclasses
+import random
+from datetime import date, timedelta
+
+import pytest
+
+from topscout.core import models as m
+from topscout.projections import model, runs
+from topscout.projections.asof import build_inputs
+
+import projection_world as pw
+
+CUTOFF = pw.deadline(7)
+
+
+def by_player(projections, round_no=7):
+    return {p.player_id: p for p in projections if p.round_number == round_no}
+
+
+@pytest.fixture
+def world(session):
+    return pw.build(session, played_rounds=6)
+
+
+def test_it_learns_who_starts_and_who_scores(session, world):
+    got = by_player(model.project(build_inputs(session, world.season, CUTOFF, (7,))))
+    starter, bench = world.players[(0, 2)].id, world.players[(0, 1)].id
+    assert got[starter].p_start > 0.9 and got[bench].p_start < 0.3
+    scorer, other = world.players[(0, 9)].id, world.players[(0, 10)].id
+    assert got[scorer].xp > got[other].xp > got[bench].xp
+    assert all(0 <= p.p_start <= p.p_play <= 1 for p in got.values())  # xp may be < 0
+
+
+def test_stronger_opponents_lower_the_attack(session, world):
+    got = by_player(model.project(build_inputs(session, world.season, CUTOFF, (7,))))
+    for f in world.fixtures[7]:
+        home = next(
+            p
+            for (c, s), p in world.players.items()
+            if s == 9 and world.clubs[c].id == f.home_club_id
+        )
+        mult = got[home.id].components["fixtures"][0]["mult"]
+        assert len(mult) == 4 and all(v > 0 for v in mult)
+    base = by_player(model.project(build_inputs(session, world.season, CUTOFF, (7,)),
+                                   model.Params(variant="base")))  # fmt: skip
+    assert all(base[p].components["fixtures"][0]["mult"] == [1.0] * 4 for p in base)
+
+
+def test_blank_and_double_rounds_need_no_special_case(session, world):
+    club0, club1 = world.clubs[0].id, world.clubs[1].id
+    for f in world.fixtures[8]:  # club 0 blanks in round 8 ...
+        if club0 in (f.home_club_id, f.away_club_id):
+            session.delete(f)
+    session.add(  # ... and club 1 plays twice in round 9
+        m.Fixture(season_id=world.season.id, round_id=world.rounds[9].id, home_club_id=club1,
+                  away_club_id=world.clubs[5].id, kickoff_at=pw.deadline(9) + timedelta(days=2),
+                  status="scheduled", provenance="manual")
+    )  # fmt: skip
+    session.flush()
+    got = model.project(build_inputs(session, world.season, CUTOFF, (7, 8, 9)))
+    xp = {(p.player_id, p.round_number): p for p in got}
+    p0, p1 = world.players[(0, 9)].id, world.players[(1, 9)].id
+    assert xp[(p0, 8)].xp == 0 and xp[(p0, 8)].components["fixtures"] == []
+    assert len(xp[(p1, 9)].components["fixtures"]) == 2
+    assert xp[(p1, 9)].xp > xp[(p1, 7)].xp  # two matches beat one
+
+
+def _signal(world, player, status, *, at, returns=None, prob=None, source="fcupdate"):
+    return m.AvailabilitySignal(
+        season_id=world.season.id, player_id=player.id, source=source, subject=str(player.id),
+        status=status, play_probability=prob, expected_return=returns, observed_at=at,
+        last_seen_at=at, content_hash=f"{player.id}{status}{at}", provenance=source,
+    )  # fmt: skip
+
+
+def test_availability_rules(session, world):
+    out_long, back_soon, slipped, doubtful = (world.players[(i, 9)] for i in range(4))
+    now = CUTOFF - timedelta(days=2)
+    kick7 = min(f.kickoff_at for f in world.fixtures[7]).date()
+    session.add_all([
+        _signal(world, out_long, "out", at=now),  # no return date: out for every round
+        _signal(world, back_soon, "out", at=now, returns=kick7 + timedelta(days=5)),
+        _signal(world, slipped, "out", at=now, returns=date(2026, 8, 1)),  # return passed
+        _signal(world, doubtful, "doubtful", at=now, prob=0.25),
+    ])  # fmt: skip
+    session.flush()
+    got = model.project(build_inputs(session, world.season, CUTOFF, (7, 8, 9)))
+    xp = {(p.player_id, p.round_number): p.xp for p in got}
+    assert xp[(out_long.id, 7)] == xp[(out_long.id, 9)] == 0
+    assert xp[(back_soon.id, 7)] == 0 and xp[(back_soon.id, 8)] > 0
+    assert xp[(slipped.id, 7)] == 0 and xp[(slipped.id, 9)] > 0  # holds only near-term
+    before = build_inputs(session, world.season, now - timedelta(minutes=1), (7,))
+    healthy = {(p.player_id, p.round_number): p.xp for p in model.project(before)}
+    assert xp[(doubtful.id, 7)] == pytest.approx(0.25 * healthy[(doubtful.id, 7)], rel=0.05)
+    assert xp[(doubtful.id, 9)] > xp[(doubtful.id, 7)]  # doubtful fades beyond ten days
+    # A later statement from another source wins.
+    session.add(_signal(world, out_long, "available", at=now + timedelta(hours=1),
+                        source="blessuresenschorsingen"))  # fmt: skip
+    session.flush()
+    again = model.project(build_inputs(session, world.season, CUTOFF, (7,)))
+    assert {p.player_id: p.xp for p in again}[out_long.id] > 0
+
+
+def _lineup(session, fixture, kind, entries, at):
+    lu = m.Lineup(fixture_id=fixture.id, source="sportsgambler", kind=kind, observed_at=at,
+                  last_seen_at=at, content_hash=f"{fixture.id}{kind}{at}",
+                  provenance="sportsgambler")  # fmt: skip
+    session.add(lu)
+    session.flush()
+    for player, role in entries:
+        session.add(m.LineupPlayer(lineup_id=lu.id, side="home", role=role,
+                                   player_id=player.id, name=player.name))  # fmt: skip
+    session.flush()
+
+
+def test_lineups_settle_or_nudge_who_starts(session, world):
+    f = world.fixtures[7][0]
+    home = next(i for i, c in enumerate(world.clubs) if c.id == f.home_club_id)
+    xi = [world.players[(home, s)] for s in pw.STARTERS]
+    benched, promoted = xi[1], world.players[(home, 1)]  # a defender out, the 2nd keeper in
+    at = f.kickoff_at - timedelta(minutes=45)
+    confirmed = [(p, "starting") for p in xi if p is not benched] + [
+        (promoted, "starting"),
+        (benched, "bench"),
+    ]
+    _lineup(session, f, "predicted", [(p, "starting") for p in xi], at - timedelta(days=2))
+    predicted = by_player(model.project(build_inputs(session, world.season, at, (7,))))
+    assert predicted[xi[0].id].p_start > 0.9
+    assert predicted[promoted.id].p_start < 0.2  # not in the predicted XI: nudged down
+    _lineup(session, f, "confirmed", confirmed, at)
+    got = by_player(model.project(build_inputs(session, world.season, at, (7,))))
+    assert got[promoted.id].p_start == 1.0 and got[benched.id].p_start == 0.0
+    assert got[benched.id].p_play == pytest.approx(0.4)
+    assert got[promoted.id].components["fixtures"][0]["lineup"] == "confirmed:starting"
+
+
+def test_odds_named_by_team_feed_the_odds_variant(session, world):
+    f = world.fixtures[7][0]
+    home, away = session.get(m.Club, f.home_club_id), session.get(m.Club, f.away_club_id)
+    for sel, odds in ((home.name, 1.5), ("Draw", 4.0), (away.name, 7.0)):
+        session.add(m.OddsQuote(fixture_id=f.id, source="odds-api", bookmaker="b",
+                                market_type="h2h", selection=sel, decimal_odds=odds,
+                                fetched_at=CUTOFF - timedelta(days=1),
+                                provenance="odds_api"))  # fmt: skip
+    session.flush()
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    assert {o.side for o in inputs.odds} == {"home", "draw", "away"}
+    assert f.id in model.odds_rates(inputs)
+    plain = by_player(model.project(inputs, model.Params(variant="fixture")))
+    odds = by_player(model.project(inputs, model.Params(variant="odds")))
+    home_striker = next(p for (c, s), p in world.players.items()
+                        if s == 9 and world.clubs[c].id == home.id)  # fmt: skip
+    assert odds[home_striker.id].xp != plain[home_striker.id].xp
+
+
+def test_the_same_inputs_give_the_same_run(session, world):
+    inputs = build_inputs(session, world.season, CUTOFF, (7, 8))
+    first = model.project(inputs)
+    shuffled = list(inputs.listings)
+    random.Random(4).shuffle(shuffled)
+    again = model.project(dataclasses.replace(inputs, listings=tuple(shuffled)))
+    assert [(p.player_id, p.round_number, p.xp, p.p_start) for p in first] == [
+        (p.player_id, p.round_number, p.xp, p.p_start) for p in again
+    ]
+    a = runs.build(session, world.season, CUTOFF, (7, 8))
+    b = runs.build(session, world.season, CUTOFF, (7, 8))
+    rows = lambda r: sorted(  # noqa: E731
+        (x.player_id, x.round_id, x.xp, x.p_start, x.band)
+        for x in session.query(m.PlayerRoundProjection).filter_by(projection_run_id=r.id)
+    )
+    assert rows(a) == rows(b) and len(rows(a)) == 2 * 72
+    assert a.as_of == CUTOFF and a.params["variant"] == "fixture" and a.completed_at
+
+
+def test_unknown_variant_is_refused():
+    with pytest.raises(ValueError):
+        model.Params(variant="vibes")
