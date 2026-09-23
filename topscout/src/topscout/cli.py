@@ -83,6 +83,8 @@ def main(argv: list[str] | None = None) -> None:
         level=os.environ.get("TOPSCOUT_LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # httpx logs every request URL at INFO; the healthchecks.io ping URL is a secret.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     args.func(args)
 
 

@@ -5,39 +5,37 @@ and `compose.prod.yaml` was rehearsed locally on 2026-09-23: a good deploy, a br
 deploy that rolled itself back, the heartbeat reaching `/healthz`, and a restore drill
 on the real imported history.
 
-## One-time setup
+## One-time setup: status
 
-These need the owner: accounts, payment and DNS.
+| Step | Status |
+|---|---|
+| GitHub repo `kevin-eveleigh/topscout` (private) | ✓ 2026-09-23 |
+| VPS: Ubuntu 26.04, x86-64, 2 vCPU / 3.7 GB, user `ubuntu` in the `docker` group; ufw allows 22, 80 and 443; password SSH off | ✓ set up by the owner |
+| `/srv/topscout` with `deploy/`, `backups/` and `.env` (mode 600; the Postgres password was generated on the box and never left it) | ✓ 2026-09-23 |
+| DNS `topscout.keyup.nl` → 57.131.155.216; Caddy got a Let's Encrypt certificate on first start | ✓ 2026-09-23 |
+| healthchecks.io dead-man switch: 5-minute period, pinged by the `alerts` worker | ✓ first ping 2026-09-23 12:20 UTC |
+| First deploy (image built on the box from commit `72cf802`, since GHCR is private) | ✓ 2026-09-23 |
+| Legacy history (a data-only dump of the dev import: 455,906 rows at revision 0002) | ✓ 2026-09-23 |
+| Restore drill on production | ✓ 2026-09-23 |
+| Deploys from CI: a deploy key authorised on the box, repo secrets, `DEPLOY_ENABLED` | open, see below |
+| Nightly backup cron and an off-box target | open, see Backups |
 
-1. **GitHub.** Create the private repo `kevin-eveleigh/topscout` and push `main`. CI then
-   runs lint, import contracts and tests on every push, and on `main` builds the image to
-   `ghcr.io/kevin-eveleigh/topscout:<sha>` for amd64 and arm64.
-2. **VPS.** EU region, 3–4 vCPU, 4–8 GB RAM (spike measurements: a phase solve peaks at
-   about 0.5 GB, a draft session at 0.8 GB). Debian or Ubuntu LTS with Docker Engine and
-   the Compose plugin. Create a `deploy` user in the `docker` group, SSH key login only,
-   and open ports 22, 80 and 443.
-3. **Folder.** On the box: `/srv/topscout/` owned by `deploy`, with `deploy/` inside. CI
-   copies `compose.prod.yaml`, `Caddyfile` and `deploy/*.sh` there on every deploy.
-4. **Secrets**, in `/srv/topscout/.env` (mode 600, never in git):
+**Turning on deploys from CI.**
+1. Generate a key used only by CI:
 
    ```
-   POSTGRES_PASSWORD=<long random>
-   TOPSCOUT_DOMAIN=topscout.keyup.nl
-   TOPSCOUT_HEALTHCHECKS_PING_URL=https://hc-ping.com/<uuid>
+   ssh-keygen -t ed25519 -N "" -C topscout-ci -f ~/.ssh/topscout_ci
+   ```
+2. Authorise it on the box by adding `~/.ssh/topscout_ci.pub` to `/home/ubuntu/.ssh/authorized_keys`, ideally prefixed with `no-port-forwarding,no-agent-forwarding,no-X11-forwarding `.
+3. Give it to GitHub:
+
+   ```
+   gh secret set VPS_SSH_KEY < ~/.ssh/topscout_ci
+   gh secret set VPS_HOST --body 57.131.155.216
+   gh variable set DEPLOY_ENABLED --body true
    ```
 
-5. **DNS.** An A (and AAAA) record `topscout.keyup.nl` → the VPS. Caddy gets the TLS
-   certificate by itself on first start.
-6. **Dead-man switch** (D5). A healthchecks.io check with a 5-minute period and 10-minute
-   grace. Its ping URL goes in `.env`. The heartbeat runs on the `alerts` worker, so the
-   owner hears about it if the alerts worker stops, not just the API.
-7. **Registry access.** If the image stays private, `docker login ghcr.io` on the box with
-   a read-only package token.
-8. **Turn on deploys.** Repository variable `DEPLOY_ENABLED=true`, secrets `VPS_HOST`,
-   `VPS_USER` (`deploy`) and `VPS_SSH_KEY` (a key authorised only for `deploy`), and a
-   GitHub environment `production`.
-9. **Legacy history.** Once, from the laptop: open an SSH tunnel to the box's Postgres,
-   then run `topscout legacy-import` and `topscout leakage-audit` against it.
+The deploy job logs the box into GHCR with GitHub's own per-job token and logs out when it's done, so no long-lived registry credential ever lives on the box.
 
 ## Deploying
 
@@ -49,7 +47,7 @@ to 90 s for the API's health check.
 - **Migrations only ever expand** (D16). CI blocks any revision that drops, renames or
   retypes unless it is marked `Contract:`. So the previous image always runs against the
   newer schema; its `migrate` step sees the database is ahead and does nothing.
-- **Manual deploy or rollback:** `ssh deploy@<box> /srv/topscout/deploy/deploy.sh <sha>`.
+- **Manual deploy or rollback:** `ssh topscout /srv/topscout/deploy/deploy.sh <sha>`. The image must be on the box already, or a `docker login ghcr.io` must be in effect.
 
 ## Watching
 
@@ -61,7 +59,7 @@ to 90 s for the API's health check.
 
 ## Backups
 
-- **Nightly**, from the `deploy` user's crontab:
+- **Nightly**, from the `ubuntu` user's crontab (not installed yet):
 
   ```
   15 3 * * * cd /srv/topscout && ./deploy/backup.sh >> backups/backup.log 2>&1
@@ -73,5 +71,4 @@ to 90 s for the API's health check.
   weekly copies. Until a target is chosen (Hetzner Storage Box, Backblaze B2 or any S3),
   the script warns that the backup is **not** off-box.
 - **Restore drill:** `./deploy/restore-drill.sh backups/<dump>` restores into a throwaway
-  database and prints the revision and row counts. Run it once after setup, and after
-  any change to the backup.
+  database and prints the revision and row counts. Last run on production: 2026-09-23 (a 9.6 MB dump, revision 0002, all counts matching). Run it again after any change to the backup.
