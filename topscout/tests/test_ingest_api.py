@@ -210,3 +210,34 @@ def test_agent_staleness_on_a_fake_clock(client, token, session):
     _, open_ = agent(back + timedelta(minutes=5))
     assert "agent" not in open_ and "scorito.market_structure" not in open_
     assert freshness.as_of(session) == back
+
+
+def test_acknowledged_alerts_stop_failing_the_owner_check(session, monkeypatch):
+    from topscout.worker import tasks
+
+    pings: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(
+        tasks, "ping", lambda url, client=None, body=None: pings.append((url, body))
+    )
+    monkeypatch.setattr(tasks.settings(), "healthchecks_alerts_ping_url", "https://hc.example/x")
+    alerts.raise_alert(session, "ruleset_parity", "lock", "gamePhase says 2027-02-05")
+    session.commit()
+
+    tasks.notify_owner(timestamp=0)
+    assert pings[-1][0] == "https://hc.example/x/fail" and "2027-02-05" in pings[-1][1]
+
+    alert = alerts.open_alerts(session)[0]
+    assert alerts.acknowledge(session, alert.id)
+    session.commit()
+    tasks.notify_owner(timestamp=0)
+    assert pings[-1] == ("https://hc.example/x", None)  # acknowledged: the check is up
+
+    # The same finding again stays acknowledged; a changed one alerts again.
+    alerts.raise_alert(session, "ruleset_parity", "lock", "gamePhase says 2027-02-05")
+    session.commit()
+    tasks.notify_owner(timestamp=0)
+    assert pings[-1] == ("https://hc.example/x", None)
+    alerts.raise_alert(session, "ruleset_parity", "lock", "gamePhase says 2027-02-12")
+    session.commit()
+    tasks.notify_owner(timestamp=0)
+    assert pings[-1][0] == "https://hc.example/x/fail" and "2027-02-12" in pings[-1][1]

@@ -483,6 +483,10 @@ class OpsAlert(Base):
     last_seen_at: Mapped[datetime]
     resolved_at: Mapped[datetime | None]
     notified_at: Mapped[datetime | None]
+    # The owner has seen it and accepts it for now (the known lock-date conflict): it
+    # stays open and listed, but no longer fails the owner-alerts check. A changed
+    # summary clears it, so a new development alerts again.
+    acknowledged_at: Mapped[datetime | None]
     __table_args__ = (
         CheckConstraint(_in("severity", ALERT_SEVERITIES), name="severity"),
         Index(

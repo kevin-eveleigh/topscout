@@ -98,6 +98,7 @@ to 90 s for the API's health check.
 - On a Cloudflare challenge the agent backs off 6 hours by itself. If the server is down, payloads wait in the agent's spool and go up first on the next run.
 - Admin page: sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
 - **A parser fix is a version bump plus a reparse**, never SQL: `topscout reparse --source scorito.prices --since r8` (or an ISO date). It marks later v3 projection runs stale.
+- **Owner alerts:** `topscout alerts list` shows open ones; `topscout alerts ack <#>` accepts one for now (it stays listed but stops failing the owner-alerts check, and alerts again if its text changes). Acknowledge the known lock-date conflict once; resolve the rest.
 - `topscout parity` compares the ruleset with Scorito's game phases and rounds. It reports, it never edits the ruleset. Known and expected: the second-half lock (ruleset 13-02-2027, Scorito's `gamePhase` 2027-02-05, which is no round's deadline).
 - `topscout fetch fcupdate|blessuresenschorsingen|odds.events` fetches a server-side source now; `topscout freshness` shows each source's age.
 - `legacy-import --replace` now refuses: ingest has claimed the imported rows (they keep their `legacy_id`).

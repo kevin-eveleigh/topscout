@@ -83,10 +83,22 @@ def _sections(session: Session, now: datetime) -> list[tuple[str, str]]:
         (
             f"Owner alerts ({len(open_)} open)",
             _table(
-                ["Severity", "Kind", "Summary", "Since"],
-                [[_sev(a.severity), a.kind, a.summary, _t(a.first_seen_at)] for a in open_],
+                ["#", "Severity", "Kind", "Summary", "Since", "Acknowledged"],
+                [
+                    [
+                        a.id,
+                        _sev(a.severity),
+                        a.kind,
+                        a.summary,
+                        _t(a.first_seen_at),
+                        _t(a.acknowledged_at) if a.acknowledged_at else "no",
+                    ]
+                    for a in open_
+                ],
                 "No open alerts.",
-            ),
+            )
+            + '<p class="muted">Acknowledge one with <code>topscout alerts ack &lt;#&gt;</code>: '
+            "it stays listed but stops failing the owner-alerts check.</p>",
         )
     )
 

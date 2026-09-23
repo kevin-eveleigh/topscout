@@ -141,6 +141,21 @@ def _freshness(args: argparse.Namespace) -> None:
             print(f"{'STALE' if f.stale else 'ok   '} {f.label:<28} {seen}")
 
 
+def _alerts(args: argparse.Namespace) -> None:
+    from topscout.core import alerts
+    from topscout.core.db import session_scope
+
+    with session_scope() as session:
+        if args.action == "ack":
+            if args.id is None or not alerts.acknowledge(session, args.id):
+                raise SystemExit(f"no open alert #{args.id}")
+            print(f"acknowledged #{args.id}")
+            return
+        for a in alerts.open_alerts(session):
+            ack = f"ack {a.acknowledged_at:%Y-%m-%d}" if a.acknowledged_at else "NEW"
+            print(f"#{a.id:<4} {ack:<14} [{a.severity}] {a.kind}: {a.summary}")
+
+
 def _agent(args: argparse.Namespace) -> None:
     from datetime import UTC, datetime
 
@@ -244,6 +259,11 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("freshness", help="when each source last reported")
     p.add_argument("--alert", action="store_true", help="also open/resolve stale alerts")
     p.set_defaults(func=_freshness)
+
+    p = sub.add_parser("alerts", help="list open owner alerts, or acknowledge one")
+    p.add_argument("action", choices=["list", "ack"])
+    p.add_argument("id", type=int, nargs="?")
+    p.set_defaults(func=_alerts)
 
     p = sub.add_parser("agent", help="the residential fetch agent (Scorito -> /ingest)")
     p.add_argument(

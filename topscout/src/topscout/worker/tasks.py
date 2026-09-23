@@ -142,7 +142,8 @@ def notify_owner(timestamp: int) -> None:
     emails the owner when the check goes down (until Telegram, slice 5)."""
     url = settings().healthchecks_alerts_ping_url
     with session_scope() as session:
-        open_ = alerts.open_alerts(session)
+        # Acknowledged alerts stay open (and on the admin page) but don't fail the check.
+        open_ = alerts.open_alerts(session, unacknowledged=True)
         summary = "\n".join(f"[{a.severity}] {a.kind}: {a.summary}" for a in open_)
         if url:
             ping(f"{url}/fail", body=summary) if open_ else ping(url)

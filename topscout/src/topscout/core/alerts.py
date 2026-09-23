@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import case, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -42,6 +42,7 @@ def raise_alert(
         first_seen_at=at,
         last_seen_at=at,
     )
+    table = OpsAlert.__table__
     session.execute(
         stmt.on_conflict_do_update(
             index_elements=["kind", "key"],
@@ -51,6 +52,11 @@ def raise_alert(
                 "summary": stmt.excluded.summary,
                 "details": stmt.excluded.details,
                 "last_seen_at": stmt.excluded.last_seen_at,
+                # Something new about an acknowledged alert makes it alert again.
+                "acknowledged_at": case(
+                    (table.c.summary != stmt.excluded.summary, None),
+                    else_=table.c.acknowledged_at,
+                ),
             },
         )
     )
@@ -74,8 +80,19 @@ def resolve(
     return session.execute(stmt.values(resolved_at=now or _now())).rowcount
 
 
-def open_alerts(session: Session, kind: str | None = None) -> list[OpsAlert]:
+def open_alerts(
+    session: Session, kind: str | None = None, *, unacknowledged: bool = False
+) -> list[OpsAlert]:
     stmt = select(OpsAlert).where(OPEN).order_by(OpsAlert.first_seen_at)
     if kind:
         stmt = stmt.where(OpsAlert.kind == kind)
+    if unacknowledged:
+        stmt = stmt.where(OpsAlert.acknowledged_at.is_(None))
     return list(session.scalars(stmt))
+
+
+def acknowledge(session: Session, alert_id: int, *, now: datetime | None = None) -> bool:
+    done = session.execute(
+        update(OpsAlert).where(OPEN, OpsAlert.id == alert_id).values(acknowledged_at=now or _now())
+    ).rowcount
+    return bool(done)
