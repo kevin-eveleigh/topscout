@@ -168,37 +168,15 @@ def _legacy_run(session, legacy_id: int):
     return run
 
 
-def _legacy_overrides(session, sqlite_path: str | None) -> dict[int, float] | None:
-    """Laravel's own points for the legacy appearances without an official total."""
-    import sqlite3
-
-    from sqlalchemy import select
-
-    from topscout.core.models import Appearance
-
-    if not sqlite_path:
-        return None
-    src = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
-    legacy = dict(src.execute(
-        "SELECT id, topcoach_points FROM player_appearances "
-        "WHERE scorito_points_total IS NULL AND topcoach_points <> 0"
-    ).fetchall())  # fmt: skip
-    ids = dict(session.execute(
-        select(Appearance.legacy_id, Appearance.id).where(Appearance.legacy_id.in_(list(legacy)))
-    ).all())  # fmt: skip
-    return {ids[k]: float(v) for k, v in legacy.items() if k in ids}
-
-
 def _backtest(args: argparse.Namespace) -> None:
     from topscout.core.db import session_scope
     from topscout.projections import backtest, model
 
     with session_scope() as session:
         if args.action == "reproduce":
-            overrides = _legacy_overrides(session, args.legacy_sqlite)
             ids = args.legacy_run or list(range(1, 13))
             for legacy_id in ids:
-                r = backtest.reproduce(session, _legacy_run(session, legacy_id), overrides)
+                r = backtest.reproduce(session, _legacy_run(session, legacy_id))
                 mine, rec, d = r["recomputed"], r["recorded"], r["delta"]
                 print(
                     f"legacy run {legacy_id:>2}: {r['folds']} folds  n {mine['sample_size']}/"
@@ -290,6 +268,138 @@ def _agent(args: argparse.Namespace) -> None:
         print("uninstalled")
 
 
+def _squad_ids(session, args) -> list[int]:
+    """TopScout player ids from a legacy Laravel squad or a file of 18 names."""
+    import sqlite3
+
+    from sqlalchemy import func, select
+
+    from topscout.core.models import Player
+
+    if args.legacy_squad:
+        src = sqlite3.connect(f"file:{args.legacy_sqlite}?mode=ro", uri=True)
+        legacy = [r[0] for r in src.execute(
+            "SELECT player_id FROM squad_players WHERE squad_id = ?", (args.legacy_squad,)
+        )]  # fmt: skip
+        ids = list(session.scalars(select(Player.id).where(Player.legacy_id.in_(legacy))))
+        if len(ids) != len(legacy):
+            raise SystemExit(f"only {len(ids)} of {len(legacy)} legacy players are known here")
+        return ids
+    names = [n.strip() for n in Path(args.squad).read_text().splitlines() if n.strip()]
+    ids, missing = [], []
+    for name in names:
+        found = session.scalars(
+            select(Player.id).where(func.lower(Player.name) == name.lower())
+        ).all()
+        (ids.append(found[0]) if len(found) == 1 else missing.append(name))
+    if missing:
+        raise SystemExit(f"no unique player named: {', '.join(missing)}")
+    return ids
+
+
+def _lineup(args: argparse.Namespace) -> None:
+    """The engine's lineup for a squad from the latest projection run (owner's dry run;
+    nothing is stored)."""
+    from engine.lineup import lineup
+    from engine.ruleset import load_ruleset
+    from topscout.core.db import session_scope
+    from topscout.core.models import Player, PlayerRoundProjection, Round, Season
+    from topscout.projections import live
+    from topscout.projections.pool import engine_pool
+
+    with session_scope() as session:
+        run = live.latest(session)
+        if run is None:
+            raise SystemExit("no projection run yet: topscout projections")
+        rnd = args.round or run.params["target_rounds"][0]
+        squad = _squad_ids(session, args)
+        pool = engine_pool(session, run, [rnd])
+        rules = load_ruleset(session.get(Season, run.season_id).slug)
+        missing = [p for p in squad if p not in pool]
+        if missing:
+            names = [session.get(Player, p).name for p in missing]
+            print(f"not on the market at the run's cutoff (count 0): {', '.join(names)}")
+        picked, info = lineup(pool, rules, [p for p in squad if p in pool], rnd)
+        if picked is None:
+            raise SystemExit(f"no legal lineup ({info.status})")
+        round_id = session.query(Round.id).filter_by(season_id=run.season_id, number=rnd).scalar()
+        rows = {
+            r.player_id: r
+            for r in session.query(PlayerRoundProjection).filter_by(
+                projection_run_id=run.id, round_id=round_id
+            )
+        }
+
+        def line(pid: int, role: str) -> str:
+            r = rows.get(pid)
+            p = session.get(Player, pid)
+            pos = pool.player(pid).position if pid in pool else "?"
+            if r is None:
+                return f"  {role:<8} {pos:<3} {p.name:<26} (no projection)"
+            notes = [f.get("lineup") for f in r.components.get("fixtures", []) if f.get("lineup")]
+            av = r.components.get("availability")
+            extra = ", ".join(x for x in [av, *notes] if x)
+            return (f"  {role:<8} {pos:<3} {p.name:<26} xp {float(r.xp):6.1f}  "
+                    f"p_start {float(r.p_start or 0):.2f}  {extra}")  # fmt: skip
+
+        variant, factor = run.params.get("variant"), rules.captain_factor_for(rnd)
+        print(f"round {rnd} from projection run #{run.id} (as of {run.as_of:%Y-%m-%d %H:%M} UTC, "
+              f"{variant}); captain x{factor}")  # fmt: skip
+        for pid in sorted(picked.starters, key=lambda x: -float(rows[x].xp) if x in rows else 0):
+            print(line(pid, "CAPTAIN" if pid == picked.captain else "start"))
+        for pid in picked.bench:
+            print(line(pid, "bench"))
+        for pid in picked.tribune:
+            print(line(pid, "tribune"))
+        print(f"expected {picked.units / (100 * rules.scale):.1f} points")
+
+
+class _LocalSink:
+    """Stores and parses each payload straight into this machine's database: what the
+    server does with an upload, without the HTTP hop (dev backfills)."""
+
+    def __init__(self) -> None:
+        self.parsed: dict[str, int] = {}
+
+    def flush_spool(self) -> tuple[int, int]:
+        return 0, 0
+
+    def upload(self, fetched) -> str:
+        from topscout.core.db import session_scope
+        from topscout.ingest import service
+
+        with session_scope() as session:
+            stored = service.store(session, fetched, "backfill")
+            if stored.needs_parse:
+                service.parse(session, stored.raw_payload_id)
+        return "stored" if stored.created else "duplicate"
+
+
+def _backfill(args: argparse.Namespace) -> None:
+    """A finished season, fetched once from this (residential) machine."""
+    from topscout.agent.runner import Config, run_once
+    from topscout.agent.schedule import backfill_plan
+    from topscout.agent.state import default_dir
+    from topscout.ingest.sources.scorito import Season
+
+    local = args.to == "local"
+    target = "local" if local else args.server.split("//")[-1]
+    config = Config(
+        server=args.server,
+        season=Season(args.market_id, args.event_id),
+        max_requests=args.max,
+        state_dir=default_dir() / f"backfill-{target}-{args.market_id}",
+    )
+    summary = run_once(
+        config,
+        planner=backfill_plan,
+        **({"token": "local", "uploader": _LocalSink()} if local else {}),
+    )
+    print(json.dumps(summary.__dict__, default=str))
+    if summary.stopped:
+        raise SystemExit(1)
+
+
 def _api(args: argparse.Namespace) -> None:
     import uvicorn
 
@@ -360,7 +470,6 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("action", choices=["reproduce", "rescore", "gate"])
     p.add_argument("--legacy-run", type=int, action="append", help="imported run (default 12)")
     p.add_argument("--variant", action="append", choices=["base", "fixture", "odds"])
-    p.add_argument("--legacy-sqlite", help="reproduce: Laravel's points where Scorito has none")
     p.set_defaults(func=_backtest)
 
     p = sub.add_parser("projections", help="build a projection run now (if inputs changed)")
@@ -384,6 +493,26 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--max", type=int, help="request cap for this run (default 40)")
     p.add_argument("--interval", type=int, default=300, help="launchd interval in seconds")
     p.set_defaults(func=_agent)
+
+    p = sub.add_parser("backfill", help="fetch a finished Scorito season once (residential IP)")
+    p.add_argument("--market-id", type=int, required=True, help="e.g. 271 for 2024-25")
+    p.add_argument("--event-id", type=int, required=True, help="e.g. 711 for 2024-25")
+    p.add_argument("--to", choices=["local", "server"], default="local")
+    p.add_argument(
+        "--server", default=os.environ.get("TOPSCOUT_AGENT_SERVER", "https://topscout.keyup.nl")
+    )
+    p.add_argument("--max", type=int, default=600, help="request cap for this run")
+    p.set_defaults(func=_backfill)
+
+    p = sub.add_parser("lineup", help="dry run: the engine's lineup for a squad (stores nothing)")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--squad", help="a text file with the 18 player names, one per line")
+    g.add_argument("--legacy-squad", type=int, help="a Laravel squad id (e.g. 27)")
+    p.add_argument(
+        "--legacy-sqlite", default=str(Path.home() / "KeyUp/pday-demo/database/topcoach.sqlite")
+    )
+    p.add_argument("--round", type=int, help="default: the run's first round")
+    p.set_defaults(func=_lineup)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")
