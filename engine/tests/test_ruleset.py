@@ -105,3 +105,10 @@ def test_rejects_gaps_between_halves():
 def test_rounds_outside_the_season_are_errors(rules):
     with pytest.raises(RulesetError):
         rules.captain_factor_for(35)
+
+
+def test_the_historical_2025_26_ruleset_used_by_the_backtests():
+    old = load_ruleset("2025-26")
+    assert old.super_captain_rounds == {10, 17, 28, 34}
+    assert [old.budget_for(r) for r in (6, 17, 18, 34)] == [46_000_000] * 2 + [47_000_000] * 2
+    assert old.unit_weights(10) == (2, 1, 4)

@@ -1,0 +1,60 @@
+# Scorito TopCoach Eredivisie, season 2025-26 (historical).
+#
+# Used by the slice-4 backtests: every legacy fold is a round of this season, and the
+# gate solves each fold's round draft under this ruleset.
+#
+# Sources: the owner and the slice-1 fact check (2026-09-22): budgets 46M then 47M,
+# super-captain rounds 10, 17, 28 and 34. The legacy rounds' own `captainFactor`
+# agrees (x3 in exactly those four rounds). The free/locked split of each half is not
+# recorded anywhere we hold; it is assumed to have the 2026-27 shape. A round draft only
+# reads the budget and the captain factor, so the backtests do not depend on it.
+season: "2025-26"
+version: 1
+amended: "2026-09-23"
+rounds: 34
+
+squad:
+  size: 18
+  positions: {GK: 2, DEF: 5, MID: 6, FWD: 5}
+  max_per_club: 4
+
+lineup:
+  starters: 11
+  bench: 4
+  tribune: 3
+  formation:
+    GK: [1, 1]
+    DEF: [3, 5]
+    MID: [2, 5]
+    FWD: [1, 4]
+  auto_subs: false
+
+scoring:
+  starter: "1"
+  bench: "1/2"
+  tribune: "0"
+  captain_factor: 2
+  super_captain_factor: 3
+  super_captain_rounds: [10, 17, 28, 34]
+  match_of_the_week:
+    toto: 64
+    exact: 128
+    exact_includes_toto: true
+
+halves:
+  - name: first
+    budget: 46000000
+    free_rounds: [1, 4]  # assumed (see above)
+    locked_rounds: [5, 17]
+    lock_deadline: null
+    free_rounds_dropped_worst: null
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: historical
+  - name: second
+    budget: 47000000
+    free_rounds: [18, 22]  # assumed (see above)
+    locked_rounds: [23, 34]
+    lock_deadline: null
+    free_rounds_dropped_worst: null
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: historical
