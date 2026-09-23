@@ -113,6 +113,9 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
                         if kickoff == first:
                             add(scorito.match_overview(season, nxt.id, match_id), 10 * M,
                                 "lineups (first match)")  # fmt: skip
+    if after is not None and state.round_matches.get(after.id):
+        # The round after next: its kickoffs still move (TV slots, cup matches, weather).
+        add(scorito.matches(season, after.id, state.round_matches[after.id]), D, "kickoffs")
 
     # Results: the round being played and the two before it.
     for r in [x for x in (*recent, current) if x is not None]:

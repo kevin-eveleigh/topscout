@@ -253,3 +253,11 @@ def test_sportsgambler_is_polled_around_kickoff(session):
     adapters = [(r.adapter, r.params.get("sportsgambler_id")) for r in due]
     assert ("sportsgambler.list", None) in adapters  # every 10 min near a kickoff
     assert ("sportsgambler.lineup", 5781762) in adapters
+
+
+def test_the_round_after_next_gets_its_kickoffs_daily(tmp_path):
+    state = state_with_round8(tmp_path)
+    state.round_matches[7348] = [3]  # round 9
+    due = plan(state, SEASON, R8_DEADLINE - timedelta(days=10))
+    assert any(d.request.adapter == scorito.MATCHES and d.request.params["market_round_id"] == 7348
+               for d in due)  # fmt: skip
