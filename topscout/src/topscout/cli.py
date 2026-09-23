@@ -375,6 +375,47 @@ class _LocalSink:
         return "stored" if stored.created else "duplicate"
 
 
+def _replay(args: argparse.Namespace) -> None:
+    """Upload what a local backfill already fetched, oldest first: the server gets the
+    same payloads without Scorito being asked twice (D17)."""
+    from urllib.parse import urlsplit
+
+    from sqlalchemy import select
+
+    from topscout.agent import keychain
+    from topscout.agent.state import default_dir
+    from topscout.agent.upload import Uploader
+    from topscout.core.db import session_scope
+    from topscout.core.models import RawPayload
+    from topscout.ingest.sources.base import Fetched
+
+    account = urlsplit(args.server).netloc
+    token = keychain.get(account)
+    if not token:
+        raise SystemExit(f"no ingest token in the keychain for {account}")
+    uploader = Uploader(args.server, token, default_dir() / f"replay-{account}" / "spool")
+    counts: dict[str, int] = {}
+    with session_scope() as session:
+        ids = session.scalars(
+            select(RawPayload.id)
+            .where(
+                RawPayload.fetched_by == "backfill",
+                RawPayload.params["market_id"].as_integer() == args.market_id,
+            )
+            .order_by(RawPayload.id)
+        ).all()
+    for i, rid in enumerate(ids, 1):
+        with session_scope() as session:
+            r = session.get(RawPayload, rid)
+            fetched = Fetched(r.source, r.endpoint, r.params or {}, r.body, r.content_type,
+                              r.fetched_at)  # fmt: skip
+        status = uploader.upload(fetched)
+        counts[status] = counts.get(status, 0) + 1
+        if i % 100 == 0:
+            print(f"{i}/{len(ids)} {counts}", flush=True)
+    print(json.dumps({"payloads": len(ids), **counts}))
+
+
 def _backfill(args: argparse.Namespace) -> None:
     """A finished season, fetched once from this (residential) machine."""
     from topscout.agent.runner import Config, run_once
@@ -383,6 +424,10 @@ def _backfill(args: argparse.Namespace) -> None:
     from topscout.ingest.sources.scorito import Season
 
     local = args.to == "local"
+    if args.replay:
+        if local:
+            raise SystemExit("--replay uploads to a server: add --to server")
+        return _replay(args)
     target = "local" if local else args.server.split("//")[-1]
     config = Config(
         server=args.server,
@@ -502,6 +547,7 @@ def main(argv: list[str] | None = None) -> None:
         "--server", default=os.environ.get("TOPSCOUT_AGENT_SERVER", "https://topscout.keyup.nl")
     )
     p.add_argument("--max", type=int, default=600, help="request cap for this run")
+    p.add_argument("--replay", action="store_true", help="upload a local backfill's payloads")
     p.set_defaults(func=_backfill)
 
     p = sub.add_parser("lineup", help="dry run: the engine's lineup for a squad (stores nothing)")
