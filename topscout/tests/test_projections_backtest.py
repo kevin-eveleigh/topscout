@@ -150,3 +150,31 @@ def test_a_run_feeds_the_engine(session):
     picked, info = lineup(pool, rules, squad.squad, 5)
     assert info.is_exact and validate_lineup(pool, rules, squad.squad, picked) == []
     assert picked.captain in picked.starters
+
+
+def test_pruning_keeps_what_decided_a_round(session):
+    world = pw.build(session, played_rounds=4)
+    player = world.players[(0, 9)]
+    built = []
+    for day in range(6):  # a run a day before round 5's deadline, each on new data
+        at = pw.deadline(5) - timedelta(days=6 - day)
+        session.add(m.AvailabilitySignal(
+            season_id=world.season.id, player_id=player.id, source="fcupdate",
+            subject=str(player.id), status="out" if day % 2 else "available", observed_at=at,
+            last_seen_at=at, content_hash=f"x{day}", provenance="fcupdate",
+        ))  # fmt: skip
+        session.flush()
+        built.append(live.refresh(session, at + timedelta(minutes=1)))
+    later = live.refresh(session, pw.deadline(6) - timedelta(minutes=30))  # final hour
+    assert all(built) and later is not None
+    assert live.prune(session, pw.deadline(5) + timedelta(days=3)) == 0  # all recent
+    deleted = live.prune(session, pw.deadline(6) + timedelta(days=30))
+    left = {r.id for r in session.query(m.ProjectionRun).filter_by(purpose="draft")}
+    # Kept: the last run before round 5's deadline and the latest (round 6's final hour).
+    assert left == {built[-1].id, later.id} and deleted == len(built) - 1
+    assert (
+        session.query(m.PlayerRoundProjection)
+        .filter(m.PlayerRoundProjection.projection_run_id == built[0].id)
+        .count()
+        == 0
+    )

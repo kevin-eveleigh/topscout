@@ -245,3 +245,12 @@ def build_projections(timestamp: int) -> None:
                 run.as_of,
                 run.params["target_rounds"],
             )
+
+
+@app.periodic(cron="40 4 * * *", periodic_id="prune_projections")
+@app.task(queue="default", name="prune_projections")
+def prune_projections(timestamp: int) -> None:
+    with session_scope() as session:
+        deleted = live.prune(session, datetime.now(UTC))
+    if deleted:
+        log.info("pruned %d superseded projection run(s)", deleted)

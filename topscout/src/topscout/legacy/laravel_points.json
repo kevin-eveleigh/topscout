@@ -1,0 +1,110 @@
+{
+ "about": "Points Laravel computed itself for 15 appearances Scorito never scored (no official points rows, checked against Scorito's matchplayerpoints on 2026-09-23). Used only to reproduce Laravel's recorded backtest metrics; realized points everywhere else stay official (0).",
+ "appearances": [
+  {
+   "scorito_match_id": 62663,
+   "scorito_player_id": 57644,
+   "player": "Jadiel Pereira da Gama",
+   "minutes": 5,
+   "laravel_points": -24
+  },
+  {
+   "scorito_match_id": 62668,
+   "scorito_player_id": 54059,
+   "player": "Ruud Nijstad",
+   "minutes": 83,
+   "laravel_points": 54
+  },
+  {
+   "scorito_match_id": 62896,
+   "scorito_player_id": 54059,
+   "player": "Ruud Nijstad",
+   "minutes": 90,
+   "laravel_points": 18
+  },
+  {
+   "scorito_match_id": 62689,
+   "scorito_player_id": 50551,
+   "player": "Kasper Boogaard",
+   "minutes": 67,
+   "laravel_points": 20
+  },
+  {
+   "scorito_match_id": 62729,
+   "scorito_player_id": 58407,
+   "player": "Shaqueel van Persie",
+   "minutes": 9,
+   "laravel_points": -24
+  },
+  {
+   "scorito_match_id": 62851,
+   "scorito_player_id": 38921,
+   "player": "Rayane Bounida",
+   "minutes": 72,
+   "laravel_points": 22
+  },
+  {
+   "scorito_match_id": 62697,
+   "scorito_player_id": 50915,
+   "player": "Sean Steur",
+   "minutes": 72,
+   "laravel_points": 70
+  },
+  {
+   "scorito_match_id": 62710,
+   "scorito_player_id": 50551,
+   "player": "Kasper Boogaard",
+   "minutes": 75,
+   "laravel_points": 34
+  },
+  {
+   "scorito_match_id": 62887,
+   "scorito_player_id": 50915,
+   "player": "Sean Steur",
+   "minutes": 45,
+   "laravel_points": 22
+  },
+  {
+   "scorito_match_id": 62887,
+   "scorito_player_id": 38921,
+   "player": "Rayane Bounida",
+   "minutes": 19,
+   "laravel_points": -24
+  },
+  {
+   "scorito_match_id": 62903,
+   "scorito_player_id": 58404,
+   "player": "Lushendry Martes",
+   "minutes": 45,
+   "laravel_points": 102
+  },
+  {
+   "scorito_match_id": 62792,
+   "scorito_player_id": 57670,
+   "player": "Noah Fernandez",
+   "minutes": 59,
+   "laravel_points": 22
+  },
+  {
+   "scorito_match_id": 62906,
+   "scorito_player_id": 50551,
+   "player": "Kasper Boogaard",
+   "minutes": 90,
+   "laravel_points": 70
+  },
+  {
+   "scorito_match_id": 62794,
+   "scorito_player_id": 50551,
+   "player": "Kasper Boogaard",
+   "minutes": 82,
+   "laravel_points": 16
+  },
+  {
+   "scorito_match_id": 62838,
+   "scorito_player_id": 57670,
+   "player": "Noah Fernandez",
+   "minutes": 27,
+   "laravel_points": -24
+  }
+ ]
+}

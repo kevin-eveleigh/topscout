@@ -15,7 +15,7 @@ import json
 from dataclasses import asdict
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from engine.ruleset import load_ruleset
@@ -101,3 +101,42 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         purpose="draft",
         extra={"fingerprint": digest},
     )
+
+
+KEEP_DAYS = 14
+
+
+def prune(session: Session, now: datetime, *, keep_days: int = KEEP_DAYS) -> int:
+    """Delete superseded live runs older than `keep_days` (owner, 2026-09-23). Always kept:
+    the latest run, the last run before each round's deadline (what that round was
+    decided on), and any run a backtest fold refers to. Returns how many were deleted."""
+    P = m.ProjectionRun
+    live_runs = session.execute(
+        select(P.id, P.season_id, P.as_of)
+        .where(P.provenance == "topscout", P.purpose == "draft", P.completed_at.is_not(None))
+        .order_by(P.as_of, P.id)
+    ).all()
+    if not live_runs:
+        return 0
+    keep = {live_runs[-1].id}
+    deadlines = session.execute(
+        select(m.Round.season_id, m.Round.deadline_at).where(
+            m.Round.deadline_at.is_not(None), m.Round.deadline_at <= now
+        )
+    ).all()
+    for season_id, deadline in deadlines:
+        before = [r for r in live_runs if r.season_id == season_id and r.as_of < deadline]
+        if before:
+            keep.add(before[-1].id)
+    keep.update(
+        session.scalars(
+            select(m.BacktestFold.projection_run_id).where(
+                m.BacktestFold.projection_run_id.is_not(None)
+            )
+        )
+    )
+    cutoff = now - timedelta(days=keep_days)
+    doomed = [r.id for r in live_runs if r.as_of < cutoff and r.id not in keep]
+    for i in range(0, len(doomed), 200):
+        session.execute(delete(P).where(P.id.in_(doomed[i : i + 200])))
+    return len(doomed)

@@ -21,10 +21,12 @@ with each fold's picks, so a result can be audited.
 
 from __future__ import annotations
 
+import json
 import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib import resources
 
 import numpy as np
 from sqlalchemy import func, select
@@ -212,18 +214,37 @@ def bootstrap(diffs: list[float], *, n: int = 4000, seed: int = 20260923) -> dic
 # --- 1. reproduce a legacy run --------------------------------------------------------------
 
 
-def reproduce(
-    session: Session,
-    legacy_run: m.BacktestRun,
-    overrides: dict[int, float] | None = None,
-) -> dict:
+def laravel_points(session: Session) -> dict[int, float]:
+    """Appearance id -> the points Laravel computed for the 15 appearances Scorito never
+    scored (`topscout/legacy/laravel_points.json`, keyed on Scorito's match and player)."""
+    data = json.loads(
+        resources.files("topscout.legacy").joinpath("laravel_points.json").read_text()
+    )
+    A, F, P = m.Appearance, m.Fixture, m.Player
+    out = {}
+    for row in data["appearances"]:
+        aid = session.scalar(
+            select(A.id)
+            .join(F, F.id == A.fixture_id)
+            .join(P, P.id == A.player_id)
+            .where(
+                F.scorito_match_id == row["scorito_match_id"],
+                P.scorito_player_id == row["scorito_player_id"],
+            )
+        )
+        if aid is not None:
+            out[aid] = float(row["laravel_points"])
+    return out
+
+
+def reproduce(session: Session, legacy_run: m.BacktestRun) -> dict:
     """Laravel's D46 metrics recomputed from the run's stored projections.
 
-    `overrides` maps appearance id -> points, for the 15 legacy appearances whose official
-    total is missing and which Laravel scored with its own computed points (the legacy
-    SQLite has them; the import kept official totals only). Without them the MAE differs
-    by a player's handful of points; with them it must match exactly.
+    Outcomes are official Scorito points, except for the 15 appearances Scorito never
+    scored, where Laravel used points it computed itself (`laravel_points`): the
+    reproduction uses those too, so it matches the recorded metric exactly.
     """
+    overrides = laravel_points(session)
     totals: dict[int, list[float]] = {}
     extra: dict[tuple[int, int], float] = defaultdict(float)
     if overrides:
