@@ -33,7 +33,7 @@ from topscout.ingest.parsers.base import (
 )
 from topscout.ingest.parsers.lineups import Slot, write_lineup
 from topscout.ingest.parsers.scorito_game import _content
-from topscout.ingest.sources import scorito
+from topscout.ingest.sources import scorito, web
 from topscout.ingest.sources.scorito import utc
 
 ROUND_KEYS = ("market_id", "market_round_id")
@@ -56,6 +56,8 @@ class Matches(Parser):
     version = 1
     followups = (scorito.MATCH_OVERVIEW,)
     followup_keys = ROUND_KEYS
+    # New kickoffs: re-check them against sportsgambler's latest calendar.
+    followup_any = (web.SPORTSGAMBLER_LIST,)
 
     def parse(self, body: bytes, params: dict[str, Any]) -> list[dict[str, Any]]:
         data = _content(body)

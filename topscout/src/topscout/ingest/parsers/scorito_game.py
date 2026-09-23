@@ -28,7 +28,7 @@ from topscout.ingest.parsers.base import (
     season_for,
     upsert,
 )
-from topscout.ingest.sources import scorito
+from topscout.ingest.sources import scorito, web
 from topscout.ingest.sources.scorito import content, utc
 
 
@@ -57,6 +57,8 @@ class RoundRow:
 class MarketStructure(Parser):
     adapter = scorito.MARKET_STRUCTURE
     version = 1
+    # New deadlines: re-check them against sportsgambler's latest calendar.
+    followup_any = (web.SPORTSGAMBLER_LIST,)
 
     def parse(self, body: bytes, params: dict[str, Any]) -> tuple[int, list[RoundRow]]:
         data = _content(body)

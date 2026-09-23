@@ -261,3 +261,28 @@ def test_the_round_after_next_gets_its_kickoffs_daily(tmp_path):
     due = plan(state, SEASON, R8_DEADLINE - timedelta(days=10))
     assert any(d.request.adapter == scorito.MATCHES and d.request.params["market_round_id"] == 7348
                for d in due)  # fmt: skip
+
+
+def test_scorito_catching_up_resolves_the_notice(session):
+    """sportsgambler's list flags a moved match; when Scorito's own kickoffs arrive and
+    agree, the notice resolves without waiting for the list to change."""
+    ingest(session, "market_structure", "teams")
+    season = session.scalar(select(m.Season))
+    r8 = session.scalar(select(m.Round).where(m.Round.number == 8))
+    clubs = {c.short_name: c.id for c in session.scalars(select(m.Club))}
+    session.add(
+        m.Fixture(
+            season_id=season.id, round_id=r8.id, home_club_id=clubs["PSV"],
+            away_club_id=clubs["HEE"], kickoff_at=R8_DEADLINE - timedelta(hours=2),
+            status="scheduled", scorito_match_id=64999, provenance="scorito",
+        )
+    )  # fmt: skip
+    session.flush()
+    store(session, "sportsgambler_list")
+    assert [a.kind for a in alerts.open_alerts(session)] == ["kickoff_moved"]
+
+    doc = [{"MatchId": 64999, "HomeTeamId": 7, "AwayTeamId": 4, "Status": 0,
+            "MatchPhaseType": 0, "MatchDate": "2026-10-09T18:00:00"}]  # fmt: skip
+    data = json.dumps({"ResultCode": 0, "Content": doc}).encode()
+    store(session, "matches_7346", data, at=LISTED + timedelta(hours=1))
+    assert alerts.open_alerts(session) == []
