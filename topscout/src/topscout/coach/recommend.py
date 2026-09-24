@@ -26,7 +26,7 @@ from engine.lineup import lineup
 from engine.pool import Player, Pool
 from engine.prediction import pick
 from engine.scoring import best_lineup
-from topscout.coach import teams
+from topscout.coach import teams, transfers
 from topscout.core import models as m
 
 log = logging.getLogger(__name__)
@@ -185,6 +185,9 @@ def recommend(
     if result is None:
         return None
     answer_hash = _hash(_answer(result))
+    # Golden-sub advice rides along in the explanation: it never changes the lineup
+    # advice's identity (the answer hash), and follows the latest run like the xp.
+    swap_advice = transfers.advise(session, team, rnd, run)
     previous = latest(session, team.id, rnd.id)
     if previous is not None and previous.answer_hash == answer_hash:
         previous.checked_run_id = run.id
@@ -193,6 +196,7 @@ def recommend(
             **previous.detail,
             "players": result["players"],
             "expected_points": result.get("expected_points"),
+            "transfer": swap_advice,
         }
         rec = previous
     else:
@@ -219,6 +223,7 @@ def recommend(
             detail={
                 "players": result["players"],
                 "expected_points": result.get("expected_points"),
+                "transfer": swap_advice,
                 "captain_factor": result.get("captain_factor"),
                 **({"solver": result["solver"]} if "solver" in result else {}),
             },

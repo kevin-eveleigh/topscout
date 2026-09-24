@@ -596,6 +596,16 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "transfer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TransferOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -990,6 +1000,62 @@
     "title": "SquadIn",
     "type": "object"
    },
+   "Swap": {
+    "properties": {
+     "in": {
+      "$ref": "#/components/schemas/SwapPlayer"
+     },
+     "out": {
+      "$ref": "#/components/schemas/SwapPlayer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "round",
+     "out",
+     "in"
+    ],
+    "title": "Swap",
+    "type": "object"
+   },
+   "SwapPlayer": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position"
+    ],
+    "title": "SwapPlayer",
+    "type": "object"
+   },
    "SyncIn": {
     "properties": {
      "payload": {
@@ -1071,6 +1137,47 @@
      "expires_at"
     ],
     "title": "TelegramLinkOut",
+    "type": "object"
+   },
+   "TransferOut": {
+    "properties": {
+     "bonus": {
+      "title": "Bonus",
+      "type": "integer"
+     },
+     "exact": {
+      "title": "Exact",
+      "type": "boolean"
+     },
+     "gain_points": {
+      "title": "Gain Points",
+      "type": "number"
+     },
+     "subs_left": {
+      "title": "Subs Left",
+      "type": "integer"
+     },
+     "subs_used_known": {
+      "title": "Subs Used Known",
+      "type": "boolean"
+     },
+     "swaps": {
+      "items": {
+       "$ref": "#/components/schemas/Swap"
+      },
+      "title": "Swaps",
+      "type": "array"
+     }
+    },
+    "required": [
+     "subs_left",
+     "subs_used_known",
+     "gain_points",
+     "bonus",
+     "exact",
+     "swaps"
+    ],
+    "title": "TransferOut",
     "type": "object"
    },
    "ValidationError": {

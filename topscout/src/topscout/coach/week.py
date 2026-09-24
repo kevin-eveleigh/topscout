@@ -139,6 +139,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
             or sel.seen_recommendation_id != rec.id,
             "players": sorted(lines, key=_order),
             "prediction": _prediction(session, rec.prediction),
+            "transfer": _transfer(session, rec.detail.get("transfer"), now, team.season_id),
         }
     if sel is not None and sel.status != "recommended":
         slots = dict(
@@ -199,6 +200,29 @@ def _fixture_line(fixtures, f: dict, club: str | None) -> dict:
         "attack": mult[0],
         "clean_sheet": mult[1],
         "result": mult[3],
+    }
+
+
+def _transfer(session: Session, advice: dict | None, now, season_id: int) -> dict | None:
+    if not advice:
+        return None
+    ids = [p for s in advice.get("swaps", []) for p in (s["out"], s["in"])]
+    meta = _names(session, ids, now, season_id)
+    blank = {"name": "?", "club": None, "position": "?"}
+    return {
+        "subs_left": advice["subs_left"],
+        "subs_used_known": advice["subs_used_known"],
+        "gain_points": advice.get("gain_points", 0.0),
+        "bonus": advice.get("bonus", 250),
+        "exact": advice.get("status") in ("optimal", "no_subs_left"),
+        "swaps": [
+            {
+                "round": s["round"],
+                "out": {"player_id": s["out"], **meta.get(s["out"], blank)},
+                "in": {"player_id": s["in"], **meta.get(s["in"], blank)},
+            }
+            for s in advice.get("swaps", [])
+        ],
     }
 
 

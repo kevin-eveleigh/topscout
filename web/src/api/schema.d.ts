@@ -534,6 +534,7 @@ export interface components {
             prediction: components["schemas"]["Prediction"] | null;
             /** Status */
             status: string;
+            transfer?: components["schemas"]["TransferOut"] | null;
         };
         /** RoundResult */
         RoundResult: {
@@ -654,6 +655,24 @@ export interface components {
             /** Player Ids */
             player_ids: number[];
         };
+        /** Swap */
+        Swap: {
+            in: components["schemas"]["SwapPlayer"];
+            out: components["schemas"]["SwapPlayer"];
+            /** Round */
+            round: number;
+        };
+        /** SwapPlayer */
+        SwapPlayer: {
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+        };
         /** SyncIn */
         SyncIn: {
             /** Payload */
@@ -691,6 +710,21 @@ export interface components {
             expires_at: string;
             /** Url */
             url: string;
+        };
+        /** TransferOut */
+        TransferOut: {
+            /** Bonus */
+            bonus: number;
+            /** Exact */
+            exact: boolean;
+            /** Gain Points */
+            gain_points: number;
+            /** Subs Left */
+            subs_left: number;
+            /** Subs Used Known */
+            subs_used_known: boolean;
+            /** Swaps */
+            swaps: components["schemas"]["Swap"][];
         };
         /** ValidationError */
         ValidationError: {

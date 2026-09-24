@@ -175,6 +175,28 @@ class Prediction(BaseModel):
     expected_points: float | None = None
 
 
+class SwapPlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+
+
+class Swap(BaseModel):
+    round: int
+    out: SwapPlayer
+    in_: SwapPlayer = Field(alias="in")
+
+
+class TransferOut(BaseModel):
+    subs_left: int
+    subs_used_known: bool
+    gain_points: float
+    bonus: int
+    exact: bool
+    swaps: list[Swap]
+
+
 class RecommendationOut(BaseModel):
     id: int
     status: str
@@ -186,6 +208,7 @@ class RecommendationOut(BaseModel):
     changed_since_seen: bool
     players: list[PlayerLine]
     prediction: Prediction | None
+    transfer: TransferOut | None = None
 
 
 class SelectionOut(BaseModel):

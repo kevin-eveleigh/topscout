@@ -58,6 +58,7 @@ export function WeekPage() {
             </p>
           )}
           {rec?.status === "ok" && <CaptainAndPrediction week={data} />}
+          {rec?.transfer && <GoldenSubs week={data} />}
           <LastRound week={data} />
           <Footer week={data} />
         </>
@@ -249,6 +250,46 @@ function CaptainAndPrediction({ week }: { week: Week }) {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+function GoldenSubs({ week }: { week: Week }) {
+  const t = week.recommendation!.transfer!;
+  return (
+    <section>
+      <h3 className="section-title">Gouden wissels · nog {t.subs_left}</h3>
+      <div className="panel">
+        {t.subs_left === 0 ? (
+          <span className="muted">Je hebt geen gouden wissels meer deze helft.</span>
+        ) : t.swaps.length === 0 ? (
+          <span className="muted">
+            Houden: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.
+          </span>
+        ) : (
+          <>
+            {t.swaps.map((s, i) => (
+              <div key={i} className="split" style={{ padding: "4px 0" }}>
+                <span>
+                  <b>{s.out.name}</b> <span className="muted">→</span> <b>{s.in.name}</b>
+                  <span className="faint" style={{ marginLeft: 6 }}>{s.in.club}</span>
+                </span>
+                <span className="faint">ronde {s.round}</span>
+              </div>
+            ))}
+            <div className="sub">
+              Levert naar verwachting <b>{num(t.gain_points, 0)}</b> punten meer op dan{" "}
+              {t.swaps.length === 1 ? `de bonus van ${t.bonus}` : `${t.swaps.length}× de bonus van ${t.bonus}`} houden.
+              {!t.exact && " (Benadering: de berekening liep tegen zijn tijdslimiet.)"}
+            </div>
+          </>
+        )}
+      </div>
+      {!t.subs_used_known && (
+        <p className="faint" style={{ margin: "6px 0 0" }}>
+          Uitgaande van {t.subs_left} ongebruikte wissels. Sync vanaf Scorito om dat te controleren.
+        </p>
+      )}
     </section>
   );
 }
