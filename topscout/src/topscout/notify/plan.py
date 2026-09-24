@@ -1,0 +1,248 @@
+"""What should be sent: deadline reminders, deadline-moved notices, availability alerts
+and the owner's ops alerts, each enqueued once under its key.
+
+**Reminders are keyed on (round, deadline)** (T8). A moved deadline plans new rows under
+new keys and cancels the pending ones for the old deadline, so an old reminder can never
+fire. Times are computed in Europe/Amsterdam, so the Friday nudge stays at its local
+hour across the DST change; the T-30 alert is simply 30 minutes before the (UTC)
+deadline.
+
+- **Nudge:** 14:00 local on the deadline's day for an evening deadline (17:00 or later),
+  else 19:00 local the evening before.
+- **Final call (T-30):** 30 minutes before the deadline.
+- **Availability:** each player's effective status is the most recent statement across
+  sources (as the model reads it). A change of status writes one `availability_change`,
+  which fans out once to every user whose current roster holds the player. The first
+  run only seeds the table, so a deploy doesn't flood anyone.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from topscout.coach import teams
+from topscout.core import alerts
+from topscout.core import models as m
+from topscout.notify import outbox
+
+AMS = ZoneInfo("Europe/Amsterdam")
+FINAL_CALL = timedelta(minutes=30)
+PLAN_AHEAD = timedelta(days=8)
+MOVED_RECENT = timedelta(hours=6)
+
+
+def nudge_time(deadline: datetime) -> datetime:
+    local = deadline.astimezone(AMS)
+    if local.time() >= time(17, 0):
+        at = datetime.combine(local.date(), time(14, 0), AMS)
+    else:
+        at = datetime.combine(local.date() - timedelta(days=1), time(19, 0), AMS)
+    return at.astimezone(deadline.tzinfo)
+
+
+def _key_time(at: datetime) -> str:
+    return at.astimezone(AMS).isoformat(timespec="minutes")
+
+
+def audience(session: Session, season_id: int, pref: str) -> list[int]:
+    """Users with a roster this season who want this kind of message."""
+    P = m.NotificationPref
+    return list(
+        session.scalars(
+            select(m.Team.user_id)
+            .join(m.AppUser, m.AppUser.id == m.Team.user_id)
+            .outerjoin(P, P.user_id == m.Team.user_id)
+            .where(
+                m.Team.season_id == season_id,
+                m.AppUser.disabled_at.is_(None),
+                select(m.TeamRoster.id).where(m.TeamRoster.team_id == m.Team.id).exists(),
+                (getattr(P, pref).is_(None)) | (getattr(P, pref).is_(True)),
+            )
+            .order_by(m.Team.user_id)
+        )
+    )
+
+
+def plan_reminders(session: Session, now: datetime) -> int:
+    rounds = session.scalars(
+        select(m.Round).where(m.Round.deadline_at > now, m.Round.deadline_at <= now + PLAN_AHEAD)
+    ).all()
+    added = 0
+    for rnd in rounds:
+        deadline = rnd.deadline_at
+        # Anything pending for this round under another deadline is void.
+        for row in session.scalars(
+            select(m.Notification).where(
+                m.Notification.kind.in_(("nudge", "final")),
+                m.Notification.sent_at.is_(None),
+                m.Notification.cancelled_at.is_(None),
+                m.Notification.context["round_id"].as_integer() == rnd.id,
+            )
+        ):
+            if row.context.get("deadline") != deadline.isoformat():
+                outbox.cancel(session, row, "deadline_moved", now)
+        context = {"round_id": rnd.id, "round": rnd.number, "deadline": deadline.isoformat()}
+        plans = [
+            ("nudge", "nudge", nudge_time(deadline)),
+            ("final", "final_call", deadline - FINAL_CALL),
+        ]
+        for kind, pref, due in plans:
+            # Planned late (a deploy, a moved deadline): a nudge still makes sense until
+            # the final call; a final call only while its moment hasn't passed by much.
+            late_limit = (
+                deadline - FINAL_CALL if kind == "nudge" else deadline - timedelta(minutes=10)
+            )
+            if due < now - timedelta(hours=1) or now > late_limit:
+                continue
+            for user_id in audience(session, rnd.season_id, pref):
+                key = f"{kind}:{user_id}:{rnd.id}:{_key_time(deadline)}"
+                added += outbox.enqueue(session, key, kind, user_id, max(due, now), now, context)
+    return added
+
+
+def plan_deadline_moves(session: Session, now: datetime) -> int:
+    added = 0
+    for change in session.scalars(
+        select(m.RoundDeadlineChange).where(
+            m.RoundDeadlineChange.observed_at > now - MOVED_RECENT,
+            m.RoundDeadlineChange.previous_at.is_not(None),
+            m.RoundDeadlineChange.deadline_at.is_not(None),
+        )
+    ):
+        rnd = session.get(m.Round, change.round_id)
+        if rnd.deadline_at != change.deadline_at or rnd.deadline_at <= now:
+            continue  # superseded by a later move, or already past
+        context = {"round_id": rnd.id, "round": rnd.number, "deadline": rnd.deadline_at.isoformat(),
+                   "previous": change.previous_at.isoformat()}  # fmt: skip
+        for user_id in audience(session, rnd.season_id, "deadline_moves"):
+            key = f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}"
+            added += outbox.enqueue(session, key, "moved", user_id, now, now, context)
+    return added
+
+
+# --- availability ------------------------------------------------------------------------
+
+EFFECTIVE = text(
+    """
+    SELECT DISTINCT ON (player_id) player_id, id, status, reason, expected_return, detail,
+           source, observed_at
+    FROM availability_signal
+    WHERE player_id IS NOT NULL
+    ORDER BY player_id, observed_at DESC, id DESC
+    """
+)
+
+
+def detect_availability(session: Session, now: datetime) -> int:
+    """Record every change of a player's effective status. Returns how many.
+
+    - Same status as before: only the details (reason, expected return) are refreshed.
+    - A player seen for the first time: news only if he isn't available (and never
+      while seeding an empty table).
+    - A different status: news."""
+    current = {s.player_id: s for s in session.scalars(select(m.AvailabilityState))}
+    seeding = not current
+    changes = 0
+    for row in session.execute(EFFECTIVE):
+        state = current.get(row.player_id)
+        previous = state.status if state is not None else None
+        if state is None:
+            state = m.AvailabilityState(player_id=row.player_id, changed_at=row.observed_at)
+            session.add(state)
+        elif previous != row.status:
+            state.changed_at = row.observed_at
+        state.status, state.reason, state.expected_return = (
+            row.status,
+            row.reason,
+            row.expected_return,
+        )
+        state.signal_id = row.id
+        first_seen = previous is None
+        news = (previous != row.status) and not (
+            first_seen and (seeding or row.status == "available")
+        )
+        if not news:
+            continue
+        session.add(
+            m.AvailabilityChange(
+                player_id=row.player_id, previous_status=previous, status=row.status,
+                reason=row.reason, expected_return=row.expected_return, detail=row.detail,
+                source=row.source, signal_id=row.id, changed_at=now,
+            )
+        )  # fmt: skip
+        changes += 1
+    session.flush()
+    return changes
+
+
+def fan_out_availability(session: Session, now: datetime) -> int:
+    pending = session.scalars(
+        select(m.AvailabilityChange)
+        .where(m.AvailabilityChange.fanned_out_at.is_(None))
+        .order_by(m.AvailabilityChange.id)
+    ).all()
+    if not pending:
+        return 0
+    season = teams.current_season(session, now)
+    added = 0
+    owners = _owners(session, season.id) if season else {}
+    wanting = set(audience(session, season.id, "availability")) if season else set()
+    for change in pending:
+        for user_id in sorted(owners.get(change.player_id, set()) & wanting):
+            key = f"avail:{change.id}:{user_id}"
+            context = {"change_id": change.id, "player_id": change.player_id}
+            added += outbox.enqueue(session, key, "avail", user_id, now, now, context)
+        change.fanned_out_at = now
+    return added
+
+
+def _owners(session: Session, season_id: int) -> dict[int, set[int]]:
+    """player -> users whose current roster (this season) holds him."""
+    rows = session.execute(
+        text(
+            """
+            SELECT DISTINCT ON (r.team_id) r.id, r.user_id
+            FROM team_roster r JOIN team t ON t.id = r.team_id
+            WHERE t.season_id = :season
+            ORDER BY r.team_id, r.created_at DESC, r.id DESC
+            """
+        ),
+        {"season": season_id},
+    ).all()
+    out: dict[int, set[int]] = {}
+    for roster_id, user_id in rows:
+        for pid in session.scalars(
+            select(m.TeamRosterPlayer.player_id).where(m.TeamRosterPlayer.roster_id == roster_id)
+        ):
+            out.setdefault(pid, set()).add(user_id)
+    return out
+
+
+# --- the owner's ops alerts ----------------------------------------------------------------
+
+
+def plan_ops(session: Session, now: datetime) -> int:
+    """Every open owner alert the owner hasn't accepted, once per summary (a changed
+    summary is news)."""
+    owner = session.scalar(
+        select(m.AppUser)
+        .where(m.AppUser.is_owner.is_(True), m.AppUser.disabled_at.is_(None))
+        .order_by(m.AppUser.id)
+    )
+    if owner is None:
+        return 0
+    added = 0
+    for a in alerts.open_alerts(session):
+        # Acknowledged means "accepted for now", except for notices, which `notify_owner`
+        # acknowledges as soon as healthchecks has seen them.
+        if a.acknowledged_at is not None and a.severity != "info":
+            continue
+        digest = hashlib.sha256(a.summary.encode()).hexdigest()[:12]
+        added += outbox.enqueue(session, f"ops:{a.id}:{digest}", "ops", owner.id, now, now,
+                                {"alert_id": a.id})  # fmt: skip
+    return added

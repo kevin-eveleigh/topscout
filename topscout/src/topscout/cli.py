@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -358,6 +359,100 @@ def _lineup(args: argparse.Namespace) -> None:
         print(f"expected {picked.units / (100 * rules.scale):.1f} points")
 
 
+def _user(args: argparse.Namespace) -> None:
+    """Users are invited through a league; the owner is created here, once."""
+    from sqlalchemy import select
+
+    from topscout.core import auth
+    from topscout.core.db import session_scope
+    from topscout.core.models import AppUser
+
+    with session_scope() as session:
+        if args.action == "create":
+            user = auth.create_user(session, args.email, owner=args.owner, name=args.name)
+            print(f"user #{user.id} {user.email}{' (owner)' if user.is_owner else ''}")
+        elif args.action == "list":
+            for u in session.scalars(select(AppUser).order_by(AppUser.id)):
+                flags = [f for f, on in (("owner", u.is_owner), ("disabled", u.disabled_at)) if on]
+                last = u.last_login_at or "-"
+                print(f"#{u.id:<4} {u.email:<36} last login {last} {' '.join(flags)}")
+        elif args.action in ("disable", "enable"):
+            user = session.scalar(select(AppUser).where(AppUser.email == args.email.lower()))
+            if user is None:
+                raise SystemExit(f"no user {args.email}")
+            user.disabled_at = datetime.now(UTC) if args.action == "disable" else None
+            print(f"{args.action}d {user.email}")
+
+
+def _league(args: argparse.Namespace) -> None:
+    from sqlalchemy import select
+
+    from topscout.core import auth
+    from topscout.core.db import session_scope
+    from topscout.core.models import AppUser, League, LeagueMember
+    from topscout.settings import settings
+
+    base = settings().public_url.rstrip("/")
+    with session_scope() as session:
+        if args.action == "create":
+            owner = session.scalar(select(AppUser).where(AppUser.is_owner.is_(True)))
+            if owner is None:
+                raise SystemExit("create the owner first: topscout user create --email ... --owner")
+            league = League(name=args.name, invite_code=auth.invite_code(), owner_user_id=owner.id)
+            session.add(league)
+            session.flush()
+            session.add(LeagueMember(league_id=league.id, user_id=owner.id))
+            print(
+                f"league #{league.id} {league.name}: invite link {base}/join/{league.invite_code}"
+            )
+        elif args.action == "list":
+            for lg in session.scalars(select(League).order_by(League.id)):
+                n = session.query(LeagueMember).filter_by(league_id=lg.id).count()
+                state = "closed" if lg.invites_closed_at else f"{n}/{lg.max_members}"
+                print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code} ({state})")
+        elif args.action in ("close", "open", "new-code"):
+            lg = session.get(League, args.id)
+            if lg is None:
+                raise SystemExit(f"no league #{args.id}")
+            if args.action == "close":
+                lg.invites_closed_at = datetime.now(UTC)
+            elif args.action == "open":
+                lg.invites_closed_at = None
+            else:
+                lg.invite_code = auth.invite_code()
+            print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code}"
+                  f"{' (closed)' if lg.invites_closed_at else ''}")  # fmt: skip
+
+
+def _telegram(args: argparse.Namespace) -> None:
+    from topscout.notify import telegram
+    from topscout.settings import settings
+
+    if args.action == "set-webhook":
+        url = settings().public_url.rstrip("/") + "/telegram/webhook"
+        print(json.dumps(telegram.set_webhook(url)))
+
+
+def _team(args: argparse.Namespace) -> None:
+    """Seed a user's roster (source `import`), e.g. the owner's Laravel squad 27, so the
+    weekly loop runs before the bookmarklet is used."""
+    from sqlalchemy import select
+
+    from topscout.coach import selection
+    from topscout.core.db import session_scope
+    from topscout.core.models import AppUser
+
+    with session_scope() as session:
+        user = session.scalar(select(AppUser).where(AppUser.email == args.email.lower()))
+        if user is None:
+            raise SystemExit(f"no user {args.email}")
+        ids = _squad_ids(session, args)
+        roster, created = selection.set_squad(
+            session, user.id, ids, datetime.now(UTC), source="import"
+        )
+        print(f"roster #{roster.id} for {user.email} ({'new' if created else 'unchanged'})")
+
+
 class _LocalSink:
     """Stores and parses each payload straight into this machine's database: what the
     server does with an upload, without the HTTP hop (dev backfills)."""
@@ -563,6 +658,34 @@ def main(argv: list[str] | None = None) -> None:
     )
     p.add_argument("--round", type=int, help="default: the run's first round")
     p.set_defaults(func=_lineup)
+
+    p = sub.add_parser("user", help="create the owner, list, disable or enable users")
+    p.add_argument("action", choices=["create", "list", "disable", "enable"])
+    p.add_argument("--email")
+    p.add_argument("--name")
+    p.add_argument("--owner", action="store_true")
+    p.set_defaults(func=_user)
+
+    p = sub.add_parser("league", help="the invite group: create, list, close/open, new code")
+    p.add_argument("action", choices=["create", "list", "close", "open", "new-code"])
+    p.add_argument("--name", default="TopScout")
+    p.add_argument("--id", type=int)
+    p.set_defaults(func=_league)
+
+    p = sub.add_parser("telegram", help="register the bot's webhook (after setting its token)")
+    p.add_argument("action", choices=["set-webhook"])
+    p.set_defaults(func=_telegram)
+
+    p = sub.add_parser("team", help="seed a user's roster from 18 names or a Laravel squad")
+    p.add_argument("action", choices=["seed"])
+    p.add_argument("--email", required=True)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--squad", help="a file with the 18 player names, one per line (- = stdin)")
+    g.add_argument("--legacy-squad", type=int, help="a Laravel squad id (e.g. 27)")
+    p.add_argument(
+        "--legacy-sqlite", default=str(Path.home() / "KeyUp/pday-demo/database/topcoach.sqlite")
+    )
+    p.set_defaults(func=_team)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")

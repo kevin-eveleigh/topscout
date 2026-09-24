@@ -5,9 +5,13 @@
 - Server-side sources (default): blessuresenschorsingen.nl, fcupdate.nl and the odds
   API, fetched from this box on a schedule (design: Constraints).
 - `check_freshness` and `notify_owner` (alerts): stale data and other owner alerts go
-  to healthchecks.io until Telegram arrives in slice 5.
+  to the owner's Telegram (slice 5), and still to healthchecks.io's owner-alerts check.
+- `notify_tick` (alerts, every minute): plan reminders keyed on (round, deadline),
+  detect availability changes, and send what is due from the outbox.
 - `build_projections` (default): a new immutable projection run when the model's inputs
-  changed, and once in the hour before each deadline (slice 4).
+  changed, and once in the hour before each deadline (slice 4). A new run queues a
+  `recommend_team` job (solve) for every team. In the two hours before a deadline, a
+  parsed lineup triggers the check at once instead of waiting for the next tick.
 """
 
 from __future__ import annotations
@@ -20,12 +24,14 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy import func, select
 
-from topscout.core import alerts
+from topscout.coach import recommend, results, teams
+from topscout.core import alerts, jobs
 from topscout.core.db import session_scope
-from topscout.core.models import Fixture, RawPayload
+from topscout.core.models import Fixture, RawPayload, Team
 from topscout.ingest import freshness, parity, service
 from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
+from topscout.notify import outbox, plan, render, telegram
 from topscout.projections import live
 from topscout.settings import settings
 from topscout.worker.app import app
@@ -34,6 +40,9 @@ log = logging.getLogger(__name__)
 
 # Parsing these can change what the ruleset parity check sees.
 PARITY_INPUTS = {scorito.MARKET_STRUCTURE, scorito.GAME_PHASES, scorito.ROUND_ENRICHED}
+# Sources whose parse can bring a lineup (confirmed ones arrive 30-60 min before kickoff).
+LINEUP_INPUTS = {web.SPORTSGAMBLER_LINEUP, scorito.MATCH_OVERVIEW}
+URGENT_WINDOW = timedelta(hours=2)
 
 
 def ping(url: str, client: httpx.Client | None = None, *, body: str | None = None) -> bool:
@@ -66,6 +75,8 @@ def parse_payload(raw_payload_id: int) -> None:
         source = session.get(RawPayload, raw_payload_id).source
         if report is not None and source in PARITY_INPUTS:
             parity.run(session)
+        if report is not None:
+            after_parse(session, source, datetime.now(UTC))
     log.info("parsed #%s %s: %s", raw_payload_id, source, report and report.as_dict())
 
 
@@ -77,6 +88,8 @@ def fetch_and_parse(request: base.Request, *, expect_json: bool = True) -> dict:
     with session_scope() as session:
         stored = service.store(session, fetched, "worker")
         report = service.parse(session, stored.raw_payload_id) if stored.needs_parse else None
+        if report is not None:
+            after_parse(session, request.adapter, datetime.now(UTC))
     return {
         "adapter": request.adapter,
         "raw_payload_id": stored.raw_payload_id,
@@ -214,7 +227,8 @@ def check_freshness(timestamp: int) -> None:
 @app.task(queue="alerts", name="notify_owner")
 def notify_owner(timestamp: int) -> None:
     """Success while no owner alert is open; /fail with the list when one is. healthchecks
-    emails the owner when the check goes down (until Telegram, slice 5)."""
+    emails the owner when the check goes down. `notify_tick` also sends each alert to the
+    owner's Telegram (slice 5)."""
     url = settings().healthchecks_alerts_ping_url
     with session_scope() as session:
         # Acknowledged alerts stay open (and on the admin page) but don't fail the check.
@@ -233,18 +247,108 @@ def notify_owner(timestamp: int) -> None:
         log.warning("%d open owner alert(s):\n%s", len(open_), summary)
 
 
-@app.periodic(cron="*/10 * * * *", periodic_id="build_projections")
-@app.task(queue="default", name="build_projections")
-def build_projections(timestamp: int) -> None:
+def after_parse(session, source: str, now: datetime) -> None:
+    """A lineup parsed close to a deadline refreshes projections now: the T-30 alert and
+    the last recommendation must see it (not 10 minutes later)."""
+    if source not in LINEUP_INPUTS:
+        return
+    rnd = teams.next_round(session, now)
+    if rnd is None or rnd.deadline_at - now > URGENT_WINDOW:
+        return
+    if not jobs.queued(session, "refresh_projections", {}):
+        jobs.defer(session, "default", "refresh_projections", {}, lock="projections")
+
+
+def _refresh(now: datetime) -> None:
     with session_scope() as session:
-        run = live.refresh(session, datetime.now(UTC))
-        if run is not None:
-            log.info(
-                "projection run #%s as of %s for rounds %s",
-                run.id,
-                run.as_of,
-                run.params["target_rounds"],
-            )
+        run = live.refresh(session, now)
+        if run is None:
+            return
+        log.info(
+            "projection run #%s as of %s for rounds %s", run.id, run.as_of,
+            run.params["target_rounds"],
+        )  # fmt: skip
+        queue_recommendations(session, run.season_id)
+
+
+def queue_recommendations(session, season_id: int) -> int:
+    ids = recommend.teams_to_recommend(session, season_id)
+    for team_id in ids:
+        args = {"team_id": team_id}
+        if not jobs.queued(session, "recommend_team", args):
+            jobs.defer(session, "solve", "recommend_team", args, lock=f"team-{team_id}")
+    return len(ids)
+
+
+@app.periodic(cron="* * * * *", periodic_id="notify_tick")
+@app.task(queue="alerts", name="notify_tick", lock="notify")
+def notify_tick(timestamp: int) -> None:
+    tick(datetime.now(UTC))
+
+
+def tick(now: datetime) -> dict[str, int]:
+    """One pass of the alert loop; the fake-clock tests drive it with their own `now`."""
+    with session_scope() as session:
+        planned = plan.plan_reminders(session, now) + plan.plan_deadline_moves(session, now)
+        changes = plan.detect_availability(session, now)
+        planned += plan.fan_out_availability(session, now) + plan.plan_ops(session, now)
+    with session_scope() as session:
+
+        def deliver(row, text, buttons):
+            chat = telegram.chat_of(session, row.user_id)
+            if chat is None:
+                return "cancel:no_channel"
+            error = telegram.send(chat, text, buttons)
+            if error == "cancel:blocked":
+                telegram.mark_blocked(session, chat, now)
+            return error
+
+        counts = outbox.send_due(session, now, render.render, deliver)
+    if planned or changes or any(counts.values()):
+        log.info("notify: planned %d, availability changes %d, %s", planned, changes, counts)
+    return {"planned": planned, "changes": changes, **counts}
+
+
+@app.periodic(cron="*/10 * * * *", periodic_id="build_projections")
+@app.task(queue="default", name="build_projections", lock="projections")
+def build_projections(timestamp: int) -> None:
+    _refresh(datetime.now(UTC))
+
+
+@app.task(queue="default", name="refresh_projections", lock="projections")
+def refresh_projections() -> None:
+    _refresh(datetime.now(UTC))
+
+
+@app.task(queue="solve", name="recommend_team")
+def recommend_team(team_id: int) -> None:
+    """This team's recommendation for the next round from the latest run (D9: the same
+    run and roster give the same answer, so a repeat is harmless)."""
+    now = datetime.now(UTC)
+    with session_scope() as session:
+        team = session.get(Team, team_id)
+        rnd = teams.next_round(session, now)
+        if team is None or rnd is None or rnd.season_id != team.season_id:
+            return
+        run = live.latest(session, team.season_id)
+        if run is None:
+            return
+        rec = recommend.recommend(session, team, rnd, run, now)
+        if rec is not None:
+            log.info("team %s round %s: recommendation #%s (run #%s)", team_id, rnd.number,
+                     rec.id, run.id)  # fmt: skip
+
+
+@app.periodic(cron="5 * * * *", periodic_id="recommend_all")
+@app.task(queue="default", name="recommend_all")
+def recommend_all(timestamp: int) -> None:
+    """Hourly safety net: every team gets checked against the latest run, even if a
+    queued job was lost."""
+    now = datetime.now(UTC)
+    with session_scope() as session:
+        season = teams.current_season(session, now)
+        if season is not None:
+            queue_recommendations(session, season.id)
 
 
 @app.periodic(cron="40 4 * * *", periodic_id="prune_projections")
@@ -254,3 +358,13 @@ def prune_projections(timestamp: int) -> None:
         deleted = live.prune(session, datetime.now(UTC))
     if deleted:
         log.info("pruned %d superseded projection run(s)", deleted)
+
+
+@app.periodic(cron="25 * * * *", periodic_id="score_rounds")
+@app.task(queue="default", name="score_rounds")
+def score_rounds(timestamp: int) -> None:
+    """Each user's recent rounds against the official points, and what was recommended."""
+    with session_scope() as session:
+        n = results.score_recent(session, datetime.now(UTC))
+    if n:
+        log.info("scored %d round selection(s)", n)
