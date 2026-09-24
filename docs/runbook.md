@@ -137,3 +137,97 @@ to 90 s for the API's health check.
   `ssh topscout 'cd /srv/topscout && docker compose -f compose.prod.yaml exec -T worker-default topscout lineup --squad -' < squad.txt`
   prints the engine's XI, bench and captain from the latest run, with availability and
   lineup notes. It stores nothing.
+
+## The co-coach (slice 5)
+
+What runs: the web app at `/` (served by the API from the same image), magic-link
+sign-in, team sync, a recommendation per team after every projection run (`solve`
+worker), round scoring (hourly), and Telegram alerts from the `alerts` worker: the
+nudge on deadline day, the T-30 final call, availability changes of your players,
+deadline moves, and the owner's ops alerts. healthchecks.io stays the dead-man switch.
+
+### One-time setup (owner): credentials
+
+**0. GitHub token scope** (so CI changes can be pushed from this Mac):
+`gh auth refresh -h github.com -s workflow`, then push the waiting commit
+(`git push`).
+
+**1. Resend (magic-link email).**
+1. Create an account at resend.com, then *Domains → Add domain*: `topscout.keyup.nl`,
+   region **EU (Ireland)**.
+2. Add the DNS records Resend shows at your DNS host for keyup.nl. They look like this;
+   copy the exact values from Resend:
+   - `MX  send.topscout.keyup.nl  → feedback-smtp.eu-west-1.amazonses.com` (priority 10)
+   - `TXT send.topscout.keyup.nl  → "v=spf1 include:amazonses.com ~all"`
+   - `TXT resend._domainkey.topscout.keyup.nl → "p=MIGf..."` (DKIM)
+   - Recommended: `TXT _dmarc.topscout.keyup.nl → "v=DMARC1; p=none;"`
+3. Wait for *Verified*. Then *API Keys → Create*: permission **Sending access**, domain
+   `topscout.keyup.nl`.
+4. On the box, in `/srv/topscout/.env`:
+   ```
+   TOPSCOUT_RESEND_API_KEY=re_...
+   TOPSCOUT_MAIL_FROM=TopScout <inloggen@topscout.keyup.nl>
+   ```
+
+**2. Telegram bot.**
+1. In Telegram, open @BotFather: `/newbot`, name `TopScout`, and a username ending in
+   `bot` (for example `TopScoutKeyUpBot`). BotFather replies with the token.
+2. Still with BotFather: `/setcommands`, pick the bot, and send:
+   ```
+   advies - Het advies voor deze ronde
+   stop - Ontkoppel deze chat
+   ```
+3. In `/srv/topscout/.env` (make the secret on the box with `openssl rand -hex 32`):
+   ```
+   TOPSCOUT_TELEGRAM_BOT_TOKEN=123456:ABC...
+   TOPSCOUT_TELEGRAM_BOT_USERNAME=TopScoutKeyUpBot
+   TOPSCOUT_TELEGRAM_WEBHOOK_SECRET=<64 hex characters>
+   ```
+4. Restart and register the webhook:
+   ```
+   cd /srv/topscout
+   docker compose -f compose.prod.yaml up -d
+   docker compose -f compose.prod.yaml exec api topscout telegram set-webhook
+   ```
+   It prints `{"ok": true, ...}`. Telegram now posts to
+   `https://topscout.keyup.nl/telegram/webhook` with the secret header; anything
+   without it gets a 401.
+
+### One-time setup (owner): you as the first user
+
+```
+cd /srv/topscout
+docker compose -f compose.prod.yaml exec api topscout user create --email <you> --owner --name Kevin
+docker compose -f compose.prod.yaml exec api topscout league create --name "<league name>"
+```
+The second command prints the invite link (`https://topscout.keyup.nl/join/<code>`).
+Seed your squad (Laravel squad 27) from the Mac, so the loop runs before the
+bookmarklet is ever used:
+```
+ssh topscout 'cd /srv/topscout && docker compose -f compose.prod.yaml exec -T api topscout team seed --email <you> --squad -' < ~/Library/Application\ Support/TopScout/owner-squad.txt
+```
+Then sign in at https://topscout.keyup.nl. Under *Instellingen*: link Telegram, and
+drag the *TopScout sync* bookmarklet to the bookmarks bar.
+
+### Day to day
+
+- **Invites:** `topscout league list | close --id N | open --id N | new-code --id N`.
+  A friend opens the link, enters an email, clicks the magic link, picks their 18 (or
+  syncs from scorito.com), and links Telegram. `docs/how-to-start.md` is their page.
+- **Users:** `topscout user list`, `topscout user disable --email X` (sessions and import
+  tokens stop working at once).
+- **What went out:** the `notification` table holds every message with its key, due
+  time, sent or cancelled time and the reason (`deadline_moved`, `too_late`, `stale`,
+  `blocked`, `resolved`). A moved deadline shows as a cancelled `final:` row and a new
+  one under the new deadline.
+- **Recommendations** are rebuilt after every projection run and hourly as a safety net
+  (`recommend_all`); in the last two hours before a deadline a parsed lineup refreshes
+  the projections at once.
+- **Sync uploads** are kept in `team_sync` with any error; a parser fix can re-apply
+  them.
+- **The web client** is generated from the API: after an API change run
+  `uv run topscout openapi --out web/openapi.json && (cd web && npm run api-types)`. A
+  Python test fails while the committed spec is stale.
+- **Local development:** `docker compose up -d db`, then start `api-dev` and `web-dev`
+  (`.claude/launch.json`: the API with `TOPSCOUT_COOKIE_SECURE=false` on :8000, Vite on
+  :5173 proxying `/api`). Without a Resend key the magic link is printed in the API log.
