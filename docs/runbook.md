@@ -45,6 +45,10 @@ to 90 s for the API's health check.
 - **Migrations only ever expand** (D16). CI blocks any revision that drops, renames or
   retypes unless it is marked `Contract:`. So the previous image always runs against the
   newer schema; its `migrate` step sees the database is ahead and does nothing.
+- **After editing `.env`:** `docker compose -f compose.prod.yaml up -d` restarts the
+  running version with the new settings. The compose file's default tag is `:deployed`,
+  which `deploy.sh` points at whatever it deployed. (Until 2026-09-24 the default was
+  `:main`, a stale build on the box: a plain `up -d` rolled production back.)
 - **Manual deploy or rollback:** `ssh topscout /srv/topscout/deploy/deploy.sh <sha>`. The image must be on the box already, or a `docker login ghcr.io` must be in effect.
 
 ## Watching
