@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
     telegram_webhook_secret: str = ""
+    # The built web app (web/dist); empty: /app/web in the image, else the repo's web/dist.
+    web_dir: str = ""
     # Per address, for the sign-in and import endpoints.
     auth_burst: int = 20
     auth_per_second: float = 0.2

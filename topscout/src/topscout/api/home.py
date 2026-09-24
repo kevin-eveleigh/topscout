@@ -1,12 +1,8 @@
 # ruff: noqa: E501 -- the page is one HTML literal; wrapping it would only hurt readability.
-"""The public landing page at `/`: a placeholder until slice 5 puts the PWA there."""
+"""The placeholder page, served at `/` only when no web build is present (development
+and tests); production serves the PWA (api/web.py)."""
 
 from __future__ import annotations
-
-from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
-
-router = APIRouter()
 
 PAGE = """<!doctype html>
 <html lang="nl">
@@ -56,8 +52,3 @@ footer { color: var(--muted); font-size: .85rem; }
 </body>
 </html>
 """
-
-
-@router.get("/", response_class=HTMLResponse, include_in_schema=False)
-def home() -> HTMLResponse:
-    return HTMLResponse(PAGE, headers={"Cache-Control": "public, max-age=300"})

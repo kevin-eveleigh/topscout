@@ -71,6 +71,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         "captain_factor": None,
         "has_team": roster is not None,
         "last_synced_at": team.last_synced_at if team else None,
+        "squad_updated_at": roster.created_at if roster else None,
         "recommendation": None,
         "selection": None,
         "availability": [],
@@ -109,15 +110,20 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         extra = _names(
             session, [int(p) for p in rec.detail.get("players", {})], now, team.season_id
         )
+        fixtures = _fixtures(session, rec.detail.get("players", {}).values())
         lines = []
         for pid_s, d in rec.detail.get("players", {}).items():
             pid = int(pid_s)
+            fx = [
+                f for f in d.get("fixtures", []) if isinstance(f, dict) and f.get("id") in fixtures
+            ]
             meta = info.get(pid) or extra.get(pid) or {"name": "?", "club": None, "position": "?"}
             lines.append({
                 "player_id": pid, **meta, "role": role.get(pid),
                 "captain": pid == rec.captain_player_id, "xp": d.get("xp"),
                 "p_start": d.get("p_start"), "availability": d.get("availability"),
                 "lineup": d.get("lineup") or [], "on_market": d.get("on_market", True),
+                "fixtures": [_fixture_line(fixtures, f, meta.get("club")) for f in fx],
             })  # fmt: skip
         out["recommendation"] = {
             "id": rec.id,
@@ -167,6 +173,33 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
     out["availability"] = _availability(session, squad, info, now)
     out["last_round"] = _last_result(session, team, now)
     return out
+
+
+def _fixtures(session: Session, players) -> dict[int, tuple[str, str, datetime]]:
+    """fixture id -> (home club, away club, kickoff) for the fixtures these players play."""
+    ids = {f["id"] for d in players for f in d.get("fixtures", []) if isinstance(f, dict)}
+    if not ids:
+        return {}
+    clubs = dict(session.execute(select(m.Club.id, m.Club.short_name)).all())
+    return {
+        f.id: (clubs.get(f.home_club_id, "?"), clubs.get(f.away_club_id, "?"), f.kickoff_at)
+        for f in session.scalars(select(m.Fixture).where(m.Fixture.id.in_(ids)))
+    }
+
+
+def _fixture_line(fixtures, f: dict, club: str | None) -> dict:
+    home, away, kickoff = fixtures[f["id"]]
+    is_home = club == home
+    mult = f.get("mult") or [None] * 4
+    return {
+        "opponent": away if is_home else home,
+        "home": is_home,
+        "kickoff_at": kickoff,
+        "p_start": f.get("p_start"),
+        "attack": mult[0],
+        "clean_sheet": mult[1],
+        "result": mult[3],
+    }
 
 
 def _prediction(session: Session, pred: dict | None) -> dict | None:

@@ -11,3 +11,5 @@ tools
 engine/tests
 topscout/tests
 scratch
+web/node_modules
+web/dist

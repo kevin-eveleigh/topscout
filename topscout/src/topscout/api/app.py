@@ -1,5 +1,5 @@
 """The HTTP API: the health endpoint the deploy and Docker rely on (D5), the agent's
-`/ingest` (slice 3), the owner-only admin pages and the public landing page."""
+`/ingest` (slice 3), the owner-only admin pages, the co-coach API and the web app (slice 5)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
-from topscout.api import admin, auth, coach, home, ingest, telegram
+from topscout.api import admin, auth, coach, ingest, telegram, web
 from topscout.core.db import engine
 from topscout.settings import settings
 
@@ -18,7 +18,6 @@ app.include_router(auth.router)
 app.include_router(coach.router)
 app.include_router(telegram.router)
 app.include_router(admin.router)
-app.include_router(home.router)
 
 # Oldest waiting job per queue: waiting since it was deferred, or since its scheduled time.
 QUEUE_LAG = text(
@@ -66,3 +65,7 @@ def healthz(response: Response) -> dict[str, Any]:
     ok, checks = health()
     response.status_code = 200 if ok else 503
     return {"status": "ok" if ok else "degraded", "checks": checks}
+
+
+# Last: the web app's catch-all must not shadow any route above.
+app.include_router(web.router)

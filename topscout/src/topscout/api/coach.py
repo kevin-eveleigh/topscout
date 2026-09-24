@@ -139,6 +139,16 @@ def ruleset() -> Ruleset:
 # --- this week -----------------------------------------------------------------------------
 
 
+class FixtureLine(BaseModel):
+    opponent: str
+    home: bool
+    kickoff_at: datetime | None
+    p_start: float | None = None
+    attack: float | None = None
+    clean_sheet: float | None = None
+    result: float | None = None
+
+
 class PlayerLine(BaseModel):
     player_id: int
     name: str
@@ -151,6 +161,7 @@ class PlayerLine(BaseModel):
     availability: str | None = None
     lineup: list[str] = Field(default_factory=list)
     on_market: bool = True
+    fixtures: list[FixtureLine] = Field(default_factory=list)
 
 
 class Prediction(BaseModel):
@@ -214,6 +225,7 @@ class Week(BaseModel):
     captain_factor: int | None
     has_team: bool
     last_synced_at: datetime | None
+    squad_updated_at: datetime | None
     recommendation: RecommendationOut | None
     selection: SelectionOut | None
     availability: list[AvailabilityOut]

@@ -544,6 +544,17 @@ def _backfill(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
+def _openapi(args: argparse.Namespace) -> None:
+    """The API's OpenAPI spec, which the web app's typed client is generated from."""
+    from topscout.api.app import app
+
+    text = json.dumps(app.openapi(), indent=1, sort_keys=True) + "\n"
+    if args.out:
+        Path(args.out).write_text(text)
+    else:
+        print(text, end="")
+
+
 def _api(args: argparse.Namespace) -> None:
     import uvicorn
 
@@ -686,6 +697,10 @@ def main(argv: list[str] | None = None) -> None:
         "--legacy-sqlite", default=str(Path.home() / "KeyUp/pday-demo/database/topcoach.sqlite")
     )
     p.set_defaults(func=_team)
+
+    p = sub.add_parser("openapi", help="print (or --out) the API's OpenAPI spec")
+    p.add_argument("--out")
+    p.set_defaults(func=_openapi)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")

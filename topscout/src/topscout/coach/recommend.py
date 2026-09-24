@@ -139,7 +139,17 @@ def _explain(row: m.PlayerRoundProjection | None, listing: m.MarketListing, as_o
         "on_market": on_market,
         **({"availability": comp["availability"]} if comp.get("availability") else {}),
         **({"lineup": notes} if notes else {}),
-        "fixtures": [f["fixture"] for f in comp.get("fixtures", [])],
+        # Per fixture: start and sub chance and the factors (attack, clean sheet,
+        # conceded, result) against the club's average match; the web app's detail.
+        "fixtures": [
+            {
+                "id": f["fixture"],
+                "p_start": f.get("p_start"),
+                "p_sub": f.get("p_sub"),
+                "mult": f.get("mult"),
+            }
+            for f in comp.get("fixtures", [])
+        ],
     }
 
 

@@ -1,4 +1,13 @@
 # One image for every role: `topscout api`, `topscout worker --queue ...`, `topscout migrate`.
+# The web app is built here too and served by the API (api/web.py), so the client and the
+# API it was generated against always ship and roll back together.
+FROM node:20-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
 FROM python:3.13-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
@@ -17,6 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.13-slim
 RUN useradd --system --uid 10001 --no-create-home topscout
 COPY --from=build /app/.venv /app/.venv
+COPY --from=web /web/dist /app/web
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 WORKDIR /app
 USER topscout
