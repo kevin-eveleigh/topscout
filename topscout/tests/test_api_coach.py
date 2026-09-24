@@ -109,26 +109,11 @@ def test_the_friend_onboarding_path(client, world):
     assert not client.get("/api/week").json()["recommendation"]["changed_since_seen"]
 
 
-def test_use_recommendation_then_a_sync_overrides_it(client, world):
-    uid = sign_in(client)
-    ids = cw.squad_ids(world)
-    assert client.post("/api/team/squad", json={"player_ids": ids}).status_code == 200
-    rec_id = recommend_now(uid)
-    res = client.post("/api/week/use-recommendation", json={"recommendation_id": rec_id})
-    assert res.status_code == 200
-    assert res.json()["selection"]["source"] == "recommendation"
-    assert res.json()["selection"]["matches_recommendation"] is True
-    client.post("/api/sync", json={"payload": cw.payload(world, 5)})
-    assert client.get("/api/week").json()["selection"]["source"] == "sync"
-
-
-def test_someone_elses_recommendation_is_refused(client, world):
+def test_someone_elses_recommendation_is_not_theirs_to_mark(client, world):
     uid = sign_in(client, "a@example.nl")
     client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})
     rec_id = recommend_now(uid)
     sign_in(client, "b@example.nl")
-    res = client.post("/api/week/use-recommendation", json={"recommendation_id": rec_id})
-    assert res.status_code == 409
     assert client.post("/api/week/seen", json={"recommendation_id": rec_id}).status_code == 404
 
 

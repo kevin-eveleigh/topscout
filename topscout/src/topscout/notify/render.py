@@ -80,30 +80,15 @@ def _advice_lines(session: Session, rec: m.Recommendation | None) -> list[str]:
     return out
 
 
-def _selection(session, team, rnd) -> m.RoundSelection | None:
-    return session.scalar(
-        select(m.RoundSelection).where(
-            m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-        )
-    )
-
-
 def nudge(session, row, rnd, now):
     team = _team(session, row.user_id, rnd.season_id)
     if team is None:
         return "no_team"
     rec = latest(session, team.id, rnd.id)
-    sel = _selection(session, team, rnd)
     lines = [f"<b>Speelronde {rnd.number}</b>: deadline {when(rnd.deadline_at)}.", ""]
     lines += _advice_lines(session, rec)
-    if sel is not None and sel.status == "submitted":
-        lines += ["", "Je opstelling is gesynct. Wijzig je nog iets in Scorito? Sync dan opnieuw."]
-    else:
-        lines += ["", "Zet je opstelling in Scorito en sync, of tik op 'Advies gebruikt'."]
-    buttons = [[("Open TopScout", app_url("/"))]]
-    if rec is not None and rec.status == "ok":
-        buttons.insert(0, [("Advies gebruikt ✓", f"cb:use:{rec.id}")])
-    return "\n".join(lines), buttons
+    lines += ["", "Zet je opstelling in Scorito. Het volledige advies staat in TopScout."]
+    return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
 
 
 def _call(c: lineups.PlayerCall) -> str:
@@ -125,20 +110,18 @@ def _call(c: lineups.PlayerCall) -> str:
 
 def final_call(session, row, rnd, now):
     """T-30: for each of the user's players in the first match(es), starting / bench / out
-    from the confirmed lineups; later matches get their predicted role and injuries."""
+    from the confirmed lineups, next to what the advice had him as; later matches get
+    their predicted role and injuries. TopScout doesn't know the lineup the user fielded
+    (it tracks the squad only), so warnings are about the advice."""
     team = _team(session, row.user_id, rnd.season_id)
     roster = teams.current_roster(session, team.id) if team else None
     if roster is None:
         return "no_team"
     squad = teams.roster_players(session, roster.id)
-    sel = _selection(session, team, rnd)
-    roles = {}
-    if sel is not None:
-        roles = dict(session.execute(
-            select(m.RoundSelectionSlot.player_id, m.RoundSelectionSlot.role)
-            .where(m.RoundSelectionSlot.selection_id == sel.id)
-        ).all())  # fmt: skip
     rec = latest(session, team.id, rnd.id)
+    advised = {}
+    if rec is not None and rec.status == "ok":
+        advised = {**dict.fromkeys(rec.starters, "xi"), **dict.fromkeys(rec.bench, "bench")}
     calls = lineups.calls(session, rnd, squad, now)
     first = [c for c in calls if c.first_match]
     later = [
@@ -153,28 +136,19 @@ def final_call(session, row, rnd, now):
         kickoff = first[0].kickoff_at
         lines += ["", f"<b>Eerste wedstrijd ({clock(kickoff)})</b>"]
         for c in first:
-            mine = {"xi": " · jouw basis", "bench": " · jouw bank"}.get(roles.get(c.player_id), "")
-            warn = (
-                " ⚠️" if roles.get(c.player_id) == "xi" and c.confirmed in ("bench", "out") else ""
+            note = {"xi": " · advies: basis", "bench": " · advies: bank"}.get(
+                advised.get(c.player_id), ""
             )
-            lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}{mine}{warn}")
+            warn = (
+                " ⚠️" if advised.get(c.player_id) == "xi" and c.confirmed in ("bench", "out") else ""
+            )
+            lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}{note}{warn}")
     if later:
         lines += ["", "<b>Later dit weekend</b>"]
         for c in later:
             lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}")
     lines += ["", *_advice_lines(session, rec)]
-    if sel is None or sel.status == "recommended":
-        lines.append("Je hebt deze ronde nog niet gesynct.")
-    elif (
-        rec is not None
-        and rec.status == "ok"
-        and sel.captain_player_id not in (None, rec.captain_player_id)
-    ):
-        lines.append("Let op: je kapitein wijkt af van het advies.")
-    buttons = [[("Open TopScout", app_url("/"))]]
-    if rec is not None and rec.status == "ok":
-        buttons.insert(0, [("Advies gebruikt ✓", f"cb:use:{rec.id}")])
-    return "\n".join(lines), buttons
+    return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
 
 
 def moved(session, row, rnd, now):

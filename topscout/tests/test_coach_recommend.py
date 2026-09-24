@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from engine.ruleset import load_ruleset
 from engine.validate import validate_lineup
-from topscout.coach import recommend, selection, sync, teams
+from topscout.coach import recommend, selection, teams
 from topscout.core import models as m
 from topscout.projections.pool import engine_pool
 
@@ -101,19 +101,6 @@ def test_no_roster_no_recommendation(session):
     run, now = cw.run_before(session, world, 5)
     team = teams.team_for(session, user.id, world.season.id)
     assert recommend.recommend(session, team, world.rounds[5], run, now) is None
-
-
-def test_using_the_recommendation_submits_it_and_a_sync_overrides(session):
-    world, user, team, run, now = setup(session)
-    rnd = world.rounds[5]
-    rec = recommend.recommend(session, team, rnd, run, now)
-    sel = selection.use_recommendation(session, user.id, rec.id, now)
-    assert (sel.status, sel.source, sel.captain_player_id) == (
-        "submitted", "recommendation", rec.captain_player_id,
-    )  # fmt: skip
-    sync.apply(session, user.id, cw.payload(world, 5), "bookmarklet", now + timedelta(hours=1))
-    session.refresh(sel)
-    assert sel.source == "sync" and sel.status == "submitted"
 
 
 def test_a_player_who_left_the_market_still_gets_a_role(session):

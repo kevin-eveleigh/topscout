@@ -288,10 +288,7 @@ def app_():
     return app
 
 
-def update(text=None, chat=555, callback=None):
-    if callback:
-        return {"update_id": 1, "callback_query": {"id": "cb1", "data": callback,
-                "message": {"chat": {"id": chat, "type": "private"}}}}  # fmt: skip
+def update(text, chat=555):
     return {"update_id": 1, "message": {"chat": {"id": chat, "type": "private"}, "text": text,
                                         "from": {"username": "vriend"}}}  # fmt: skip
 
@@ -303,15 +300,11 @@ def test_the_webhook_needs_the_secret(client):
     assert bad.status_code == 401
 
 
-def test_linking_a_chat_and_using_the_recommendation_from_telegram(client, session):
-    from topscout.coach import recommend, teams
-
+def test_linking_a_chat_from_telegram(client, session):
     world = cw.build(session)
     user = cw.user(session)
-    run, now = cw.run_before(session, world, 5)
+    _, now = cw.run_before(session, world, 5)
     selection.set_squad(session, user.id, cw.squad_ids(world), now)
-    team = teams.team_for(session, user.id, world.season.id)
-    rec = recommend.recommend(session, team, world.rounds[5], run, now)
     code, _ = telegram.new_link_code(session, user.id, datetime.now(UTC))
     session.commit()
     h = {"X-Telegram-Bot-Api-Secret-Token": "s3cret"}
@@ -323,10 +316,9 @@ def test_linking_a_chat_and_using_the_recommendation_from_telegram(client, sessi
         assert s.get(m.TelegramLink, user.id).chat_id == 555
     stranger = client.post("/telegram/webhook", json=update("/advies", chat=999), headers=h)
     assert "niet gekoppeld" in stranger.json()["text"]
-    cb = client.post("/telegram/webhook", json=update(callback=f"use:{rec.id}"), headers=h)
-    # The world's deadline is in the past relative to the wall clock: it is recorded locked.
-    assert cb.json()["method"] == "answerCallbackQuery"
-    assert "Genoteerd" in cb.json()["text"]
+    mine = client.post("/telegram/webhook", json=update("/advies"), headers=h)
+    assert mine.json()["method"] == "sendMessage"
+    stop = client.post("/telegram/webhook", json=update("/stop"), headers=h)
+    assert "Ontkoppeld" in stop.json()["text"]
     with session_scope() as s:
-        sel = s.scalar(select(m.RoundSelection))
-        assert sel.source == "recommendation"
+        assert s.get(m.TelegramLink, user.id).chat_id is None

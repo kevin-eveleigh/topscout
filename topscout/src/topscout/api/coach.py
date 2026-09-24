@@ -242,17 +242,6 @@ def seen(body: Seen, user: Viewer = Depends(current_user)) -> Response:
     return Response(status_code=204)
 
 
-@router.post("/week/use-recommendation", response_model=Week)
-def use_recommendation(body: Seen, user: Viewer = Depends(current_user)) -> Week:
-    now = _now()
-    try:
-        with session_scope() as session:
-            selection.use_recommendation(session, user.id, body.recommendation_id, now)
-            return Week(**week_view(session, user.id, now))
-    except sync.SyncError as exc:
-        raise HTTPException(409, str(exc)) from exc
-
-
 # --- sync ----------------------------------------------------------------------------------
 
 

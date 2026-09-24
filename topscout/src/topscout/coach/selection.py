@@ -1,15 +1,13 @@
-"""What a user tells TopScout directly, without a Scorito sync: "I used the
-recommendation" (one tap) and the squad picker for friends who only use the Scorito app.
-
-A later sync always overrides either: it is what Scorito actually holds.
-"""
+"""The squad picker: a user's 18 without a Scorito sync, for friends who only use the
+Scorito app. TopScout tracks the squad, not each round's lineup (owner, 2026-09-24):
+nobody reports what they fielded every round, and Scorito gets nothing back."""
 
 from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from topscout.coach import teams
@@ -30,43 +28,6 @@ def selection_for(session: Session, team: m.Team, rnd: m.Round, now: datetime) -
         )  # fmt: skip
         session.add(row)
         session.flush()
-    return row
-
-
-def use_recommendation(
-    session: Session, user_id: int, recommendation_id: int, now: datetime
-) -> m.RoundSelection:
-    rec = session.get(m.Recommendation, recommendation_id)
-    if rec is None or rec.user_id != user_id or rec.status != "ok":
-        raise SyncError("Dit advies bestaat niet (meer).")
-    team = session.get(m.Team, rec.team_id)
-    current = teams.current_roster(session, team.id)
-    if current is None or current.id != rec.roster_id:
-        raise SyncError("Dit advies hoort bij een oudere selectie. Vernieuw de pagina.")
-    rnd = session.get(m.Round, rec.round_id)
-    row = selection_for(session, team, rnd, now)
-    session.execute(delete(m.RoundSelectionSlot).where(m.RoundSelectionSlot.selection_id == row.id))
-    roles = {**dict.fromkeys(rec.starters, "xi"), **dict.fromkeys(rec.bench, "bench"),
-             **dict.fromkeys(rec.tribune, "tribune")}  # fmt: skip
-    session.add_all(
-        m.RoundSelectionSlot(selection_id=row.id, player_id=p, role=r)
-        for p, r in sorted(roles.items())
-    )
-    row.roster_id = rec.roster_id
-    row.captain_player_id = rec.captain_player_id
-    if rec.prediction:
-        row.prediction = {"home": rec.prediction["home"], "away": rec.prediction["away"]}
-    row.source = "recommendation"
-    row.sync_id = None
-    row.recommendation_id = rec.id if now < rnd.deadline_at else row.recommendation_id or rec.id
-    row.scored_at = None
-    row.updated_at = now
-    if now < rnd.deadline_at:
-        row.status, row.submitted_at = "submitted", now
-    else:
-        row.status, row.locked_at = "locked", now
-        row.submitted_at = row.submitted_at or now
-    session.flush()
     return row
 
 

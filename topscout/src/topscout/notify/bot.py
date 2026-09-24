@@ -4,8 +4,6 @@ back in the webhook response (or None).
 - `/start <code>`: link this chat to the user who asked for the code in the web app.
 - `/week` (or `/advies`): this round's advice and whether it's synced.
 - `/stop`: unlink this chat.
-- The "Advies gebruikt" button (`use:<recommendation id>`): record that the user fielded
-  the recommendation.
 - A pasted sync payload (JSON): for friends who copied it on a phone browser.
 """
 
@@ -16,7 +14,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from topscout.coach import selection, sync, teams
+from topscout.coach import sync, teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
 from topscout.notify import telegram
@@ -34,8 +32,6 @@ def _reply(chat_id: int, text: str, buttons: list | None = None) -> dict[str, An
 
 
 def handle(session: Session, update: dict[str, Any], now: datetime) -> dict[str, Any] | None:
-    if "callback_query" in update:
-        return _callback(session, update["callback_query"], now)
     msg = update.get("message") or {}
     chat = msg.get("chat") or {}
     chat_id, text = chat.get("id"), (msg.get("text") or "").strip()
@@ -90,24 +86,4 @@ def _week(session: Session, user_id: int, now: datetime) -> tuple[str, list]:
     rec = latest(session, team.id, rnd.id)
     lines = [f"<b>Speelronde {rnd.number}</b>: deadline {when(rnd.deadline_at)}.", ""]
     lines += _advice_lines(session, rec)
-    buttons = [[("Open TopScout", app_url("/"))]]
-    if rec is not None and rec.status == "ok":
-        buttons.insert(0, [("Advies gebruikt ✓", f"cb:use:{rec.id}")])
-    return "\n".join(lines), buttons
-
-
-def _callback(session: Session, query: dict[str, Any], now: datetime) -> dict[str, Any] | None:
-    answer = {"method": "answerCallbackQuery", "callback_query_id": query.get("id")}
-    chat_id = ((query.get("message") or {}).get("chat") or {}).get("id")
-    user = telegram.user_for_chat(session, chat_id) if isinstance(chat_id, int) else None
-    data = query.get("data") or ""
-    if user is None:
-        return {**answer, "text": "Deze chat is niet gekoppeld."}
-    if data.startswith("use:") and data[4:].isdigit():
-        try:
-            sel = selection.use_recommendation(session, user.id, int(data[4:]), now)
-        except sync.SyncError as exc:
-            return {**answer, "text": str(exc), "show_alert": True}
-        rnd = session.get(m.Round, sel.round_id)
-        return {**answer, "text": f"Genoteerd: advies gebruikt voor speelronde {rnd.number} ✓"}
-    return {**answer}
+    return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
