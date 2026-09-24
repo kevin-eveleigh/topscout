@@ -80,6 +80,33 @@ def _advice_lines(session: Session, rec: m.Recommendation | None) -> list[str]:
     return out
 
 
+POS_ORDER = ("GK", "DEF", "MID", "FWD")
+
+
+def lineup_lines(session: Session, rec: m.Recommendation | None, now: datetime) -> list[str]:
+    """The advised XI by position, then bench and tribune, captain marked (C)."""
+    if rec is None or rec.status != "ok":
+        return []
+    team = session.get(m.Team, rec.team_id)
+    ids = [*rec.starters, *rec.bench, *rec.tribune]
+    names = dict(
+        session.execute(select(m.Player.id, m.Player.name).where(m.Player.id.in_(ids))).all()
+    )
+    listings = teams.listings_for(session, team.season_id, ids, now)
+
+    def name(pid: int) -> str:
+        return esc(names.get(pid, "?")) + (" (C)" if pid == rec.captain_player_id else "")
+
+    out = ["<b>Basis</b>"]
+    for pos in POS_ORDER:
+        group = [p for p in rec.starters if p in listings and listings[p].position == pos]
+        if group:
+            out.append(f"{pos}: {', '.join(name(p) for p in group)}")
+    out.append(f"<b>Bank</b>: {', '.join(name(p) for p in rec.bench)}")
+    out.append(f"<b>Tribune</b>: {', '.join(name(p) for p in rec.tribune)}")
+    return out
+
+
 def nudge(session, row, rnd, now):
     team = _team(session, row.user_id, rnd.season_id)
     if team is None:
@@ -87,7 +114,9 @@ def nudge(session, row, rnd, now):
     rec = latest(session, team.id, rnd.id)
     lines = [f"<b>Speelronde {rnd.number}</b>: deadline {when(rnd.deadline_at)}.", ""]
     lines += _advice_lines(session, rec)
-    lines += ["", "Zet je opstelling in Scorito. Het volledige advies staat in TopScout."]
+    if rec is not None and rec.status == "ok":
+        lines += ["", *lineup_lines(session, rec, now)]
+    lines += ["", "Zet je opstelling in Scorito."]
     return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
 
 

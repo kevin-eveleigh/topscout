@@ -336,3 +336,23 @@ def test_nothing_is_planned_for_an_unlinked_user_until_they_link(session):
         s.add(m.TelegramLink(user_id=user.id, chat_id=1001, linked_at=deadline))
     tasks.tick(deadline - timedelta(minutes=30))
     assert sum("Nog 30 minuten" in t for t in texts()) == 1
+
+
+def test_advies_shows_the_whole_lineup(session):
+    from topscout.coach import recommend, teams
+    from topscout.notify import bot
+
+    world = cw.build(session)
+    user = cw.user(session)
+    session.add(m.TelegramLink(user_id=user.id, chat_id=777, linked_at=pw.SEASON_START))
+    run, now = cw.run_before(session, world, 5)
+    selection.set_squad(session, user.id, cw.squad_ids(world), now)
+    team = teams.team_for(session, user.id, world.season.id)
+    rec = recommend.recommend(session, team, world.rounds[5], run, now)
+    reply = bot.handle(session, update("/advies", chat=777), now)
+    text = reply["text"]
+    assert "<b>Basis</b>" in text and "<b>Bank</b>" in text and "<b>Tribune</b>" in text
+    assert text.count("(C)") == 1
+    for pid in [*rec.starters, *rec.bench, *rec.tribune]:
+        assert session.get(m.Player, pid).name in text
+    assert all(f"{pos}:" in text for pos in ("GK", "DEF", "MID", "FWD"))

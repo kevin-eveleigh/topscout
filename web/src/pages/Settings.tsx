@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { SettingsOut } from "../api/client";
@@ -13,6 +13,21 @@ const PREFS: [keyof SettingsOut["prefs"], string, string][] = [
   ["availability", "Blessures en schorsingen", "Zodra de status van een van je spelers verandert."],
   ["deadline_moves", "Verschoven deadline", "Als een eerste wedstrijd verplaatst wordt."],
 ];
+
+/** A draggable bookmarklet. React 19 refuses to render `javascript:` hrefs (it swaps in
+ * an error), so the href is set on the element itself after render. */
+function Bookmarklet({ code, label }: { code: string; label: string }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    ref.current?.setAttribute("href", code);
+  }, [code]);
+  return (
+    <a ref={ref} className="bookmarklet" draggable
+       onClick={(e) => { e.preventDefault(); alert("Sleep deze knop naar je bladwijzerbalk."); }}>
+      {label}
+    </a>
+  );
+}
 
 export function Settings() {
   const settings = useSettings();
@@ -110,10 +125,7 @@ export function Settings() {
             <li>Sleep deze knop naar je bladwijzerbalk:</li>
           </ol>
           <p style={{ margin: "4px 0" }}>
-            <a className="bookmarklet" href={fragmentBookmarklet(origin)}
-               onClick={(e) => { e.preventDefault(); alert("Sleep deze knop naar je bladwijzerbalk."); }}>
-              TopScout sync
-            </a>
+            <Bookmarklet code={fragmentBookmarklet(origin)} label="TopScout sync" />
           </p>
           <ol className="muted" start={2} style={{ margin: 0, paddingLeft: 20 }}>
             <li>Open je team op scorito.com en wacht tot je spelers er staan.</li>
@@ -131,10 +143,7 @@ export function Settings() {
             {token ? (
               <>
                 <p style={{ margin: "4px 0" }}>
-                  <a className="bookmarklet" href={postBookmarklet(origin, token)}
-                     onClick={(e) => { e.preventDefault(); alert("Sleep deze knop naar je bladwijzerbalk."); }}>
-                    TopScout sync (direct)
-                  </a>
+                  <Bookmarklet code={postBookmarklet(origin, token)} label="TopScout sync (direct)" />
                 </p>
                 <p className="faint" style={{ margin: 0 }}>Sleep hem nu; de sleutel wordt niet opnieuw getoond.</p>
               </>

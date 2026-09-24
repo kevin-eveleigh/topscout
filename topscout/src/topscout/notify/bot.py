@@ -18,7 +18,7 @@ from topscout.coach import sync, teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
 from topscout.notify import telegram
-from topscout.notify.render import _advice_lines, app_url, when
+from topscout.notify.render import _advice_lines, app_url, lineup_lines, when
 
 HELP = (
     "Ik ben de TopScout-bot. Ik stuur je de herinnering voor de deadline, het laatste "
@@ -86,4 +86,6 @@ def _week(session: Session, user_id: int, now: datetime) -> tuple[str, list]:
     rec = latest(session, team.id, rnd.id)
     lines = [f"<b>Speelronde {rnd.number}</b>: deadline {when(rnd.deadline_at)}.", ""]
     lines += _advice_lines(session, rec)
+    if rec is not None and rec.status == "ok":
+        lines += ["", *lineup_lines(session, rec, now)]
     return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
