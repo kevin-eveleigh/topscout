@@ -251,6 +251,30 @@ def odds_rates(inputs: FoldInputs) -> dict[int, tuple[float, float]]:
     return out
 
 
+def fixture_rates(inputs: FoldInputs, params: Params) -> dict[str, list]:
+    """Expected goals (home, away) for every target-round fixture, with their source:
+    bookmaker odds fetched before the cutoff where there are any, else the club-strength
+    fit. Stored on live runs for the match-of-the-week pick; not read by the model."""
+    targets = set(inputs.target_rounds)
+    wanted = [
+        f
+        for f in sorted(inputs.fixtures, key=lambda f: (f.kickoff_at, f.id))
+        if f.season_id == inputs.season_id and f.round_number in targets and not f.played
+    ]
+    if not wanted:
+        return {}
+    ratings = fit_ratings(list(inputs.fixtures), inputs.as_of, params, inputs.season_id)
+    by_odds = odds_rates(inputs)
+    out = {}
+    for f in wanted:
+        if f.id in by_odds:
+            lh, la, source = *by_odds[f.id], "odds"
+        else:
+            lh, la, source = *ratings.rates(f.home_club_id, f.away_club_id), "ratings"
+        out[str(f.id)] = [round(lh, 4), round(la, 4), source]
+    return out
+
+
 # --- the model ------------------------------------------------------------------------------
 
 

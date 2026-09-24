@@ -142,7 +142,7 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         model.project(inputs, params),
         params,
         purpose="draft",
-        extra={"fingerprint": digest},
+        extra={"fingerprint": digest, "fixture_rates": model.fixture_rates(inputs, params)},
     )
     _checked[season.id] = change_token(session, now, rounds, params.variant, run.id)
     return run
