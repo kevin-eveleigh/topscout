@@ -8,10 +8,15 @@ tag="${1:?usage: deploy.sh <image tag>}"
 previous="$(cat .deployed-tag 2>/dev/null || true)"
 compose=(docker compose -f compose.prod.yaml)
 
+image="${TOPSCOUT_IMAGE:-ghcr.io/kevin-eveleigh/topscout}"
+
 up() {
   # TOPSCOUT_SKIP_PULL=1 only for rehearsals with locally built images.
   [ -n "${TOPSCOUT_SKIP_PULL:-}" ] || TOPSCOUT_TAG="$1" "${compose[@]}" pull --quiet
   TOPSCOUT_TAG="$1" "${compose[@]}" up -d --remove-orphans
+  # What is running is also `:deployed`, the compose file's default tag: a plain
+  # `docker compose up -d` (after editing .env) restarts this version, never an old one.
+  docker tag "$image:$1" "$image:deployed"
 }
 
 healthy() {

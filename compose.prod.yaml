@@ -2,7 +2,9 @@
 name: topscout
 
 x-app: &app
-  image: ${TOPSCOUT_IMAGE:-ghcr.io/kevin-eveleigh/topscout}:${TOPSCOUT_TAG:-main}
+  # deploy.sh sets TOPSCOUT_TAG and also tags what it deployed as `:deployed`, so a plain
+  # `docker compose up -d` restarts the running version. (`:main` on the box is stale.)
+  image: ${TOPSCOUT_IMAGE:-ghcr.io/kevin-eveleigh/topscout}:${TOPSCOUT_TAG:-deployed}
   env_file:
     - path: .env
       required: false
