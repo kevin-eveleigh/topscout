@@ -50,14 +50,19 @@ def _key_time(at: datetime) -> str:
 
 
 def audience(session: Session, season_id: int, pref: str) -> list[int]:
-    """Users with a roster this season who want this kind of message."""
-    P = m.NotificationPref
+    """Users with a roster this season and a linked Telegram chat who want this kind of
+    message. Only reachable users get a row: a message planned for someone who links
+    Telegram later is planned then, not cancelled now and lost to its key."""
+    P, T = m.NotificationPref, m.TelegramLink
     return list(
         session.scalars(
             select(m.Team.user_id)
             .join(m.AppUser, m.AppUser.id == m.Team.user_id)
+            .join(T, T.user_id == m.Team.user_id)
             .outerjoin(P, P.user_id == m.Team.user_id)
             .where(
+                T.chat_id.is_not(None),
+                T.blocked_at.is_(None),
                 m.Team.season_id == season_id,
                 m.AppUser.disabled_at.is_(None),
                 select(m.TeamRoster.id).where(m.TeamRoster.team_id == m.Team.id).exists(),
@@ -226,6 +231,11 @@ def _owners(session: Session, season_id: int) -> dict[int, set[int]]:
 # --- the owner's ops alerts ----------------------------------------------------------------
 
 
+def telegram_chat(session: Session, user_id: int) -> int | None:
+    link = session.get(m.TelegramLink, user_id)
+    return link.chat_id if link and link.chat_id and link.blocked_at is None else None
+
+
 def plan_ops(session: Session, now: datetime) -> int:
     """Every open owner alert the owner hasn't accepted, once per summary (a changed
     summary is news)."""
@@ -234,8 +244,8 @@ def plan_ops(session: Session, now: datetime) -> int:
         .where(m.AppUser.is_owner.is_(True), m.AppUser.disabled_at.is_(None))
         .order_by(m.AppUser.id)
     )
-    if owner is None:
-        return 0
+    if owner is None or telegram_chat(session, owner.id) is None:
+        return 0  # nothing is planned until the owner's Telegram is linked
     added = 0
     for a in alerts.open_alerts(session):
         # Acknowledged means "accepted for now", except for notices, which `notify_owner`

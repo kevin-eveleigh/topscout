@@ -322,3 +322,17 @@ def test_linking_a_chat_from_telegram(client, session):
     assert "Ontkoppeld" in stop.json()["text"]
     with session_scope() as s:
         assert s.get(m.TelegramLink, user.id).chat_id is None
+
+
+def test_nothing_is_planned_for_an_unlinked_user_until_they_link(session):
+    world = cw.build(session)
+    user = cw.user(session)
+    selection.set_squad(session, user.id, cw.squad_ids(world), pw.SEASON_START)
+    session.commit()
+    deadline = world.rounds[5].deadline_at
+    tasks.tick(deadline - timedelta(days=3))
+    assert rows() == []  # no row that could burn the key
+    with session_scope() as s:
+        s.add(m.TelegramLink(user_id=user.id, chat_id=1001, linked_at=deadline))
+    tasks.tick(deadline - timedelta(minutes=30))
+    assert sum("Nog 30 minuten" in t for t in texts()) == 1
