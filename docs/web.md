@@ -35,10 +35,14 @@ Top to bottom (owner's order):
 2. **Nieuws over je spelers**: one line per player who is out or doubtful, or changed in
    the last 7 days (red dot for out, amber for doubtful, green for fit again), with the
    reason, expected return and when it changed. Hidden when there is nothing.
-3. **Advies**: Basis (grouped GK/DEF/MID/FWD), Bank (telt 50%), Tribune. Each row shows
-   position, name, club and xp, plus a tag only when it matters (twijfel, valt af, bank
-   verwacht, niet op de markt). The captain has a C badge. **Tap a row to expand**: the
-   fixture(s), start chance, lineup note, and the fixture factors (aanval, nul, winst).
+3. **Advies** on a pitch (owner, 2026-09-24: "more in the direction of Scorito", not a
+   copy): the XI in formation, forwards at the top, each player as a shirt in his club's
+   colours with his surname and xp, a C badge for the captain and a red or amber dot
+   when something matters (out, doubtful, bench expected, not on the market). The
+   formation (e.g. 3-4-3) sits above the pitch. Bench (telt 50%) and tribune follow as
+   smaller shirts on a dark strip. **Tap a player** for the detail under the pitch: the
+   fixture(s), start chance, lineup note, the fixture factors (aanval, nul, winst) and
+   his tags.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
    the week with the pick (no points blurb).
 5. **Vorige ronde**: what the advice scored, and the prediction's points.

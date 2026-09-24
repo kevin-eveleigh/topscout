@@ -48,7 +48,7 @@ button { font: inherit; color: inherit; }
 .app { max-width: 34rem; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
 .page { flex: 1; padding: 16px 16px 24px; padding-top: max(16px, env(safe-area-inset-top)); }
 .tabs {
-  position: sticky; bottom: 0; display: flex; background: var(--card); border-top: 1px solid var(--line);
+  position: sticky; bottom: 0; z-index: 10; display: flex; background: var(--card); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs a {
@@ -168,3 +168,47 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .brand span { color: var(--accent); }
 .skeleton { background: var(--line); border-radius: 8px; height: 16px; margin: 10px 0; opacity: 0.6; }
 .pick button:disabled { opacity: 0.35; cursor: default; }
+
+/* The advice on a pitch (owner, 2026-09-24: more like Scorito's own view). */
+.pitch-head { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 0 6px; }
+.pitch {
+  position: relative; border-radius: 16px 16px 0 0; padding: 14px 4px 10px; overflow: hidden;
+  background:
+    linear-gradient(rgba(255,255,255,.18), rgba(255,255,255,.18)) center 50% / 100% 1.5px no-repeat,
+    radial-gradient(circle at 50% 50%, transparent 46px, rgba(255,255,255,.18) 47px, rgba(255,255,255,.18) 48.5px, transparent 49.5px),
+    repeating-linear-gradient(180deg, #2f8a4a 0 44px, #2a8043 44px 88px);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.pitch::after {
+  /* the goal box at the keeper's end */
+  content: ""; position: absolute; left: 28%; right: 28%; bottom: -1.5px; height: 64px;
+  border: 1.5px solid rgba(255,255,255,.18); border-bottom: 0; pointer-events: none;
+}
+.pitch-line { display: flex; justify-content: space-around; align-items: flex-start; gap: 2px; min-height: 92px; position: relative; z-index: 1; }
+.token {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 1 86px; min-width: 0;
+  min-height: 44px; padding: 4px 2px; border: 0; background: none; cursor: pointer; border-radius: 10px;
+  font: inherit; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+.token[aria-pressed="true"] { background: rgba(255,255,255,.16); }
+.token .kit { position: relative; display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,.28)); }
+.token .cap.on-kit { position: absolute; left: -6px; top: -2px; margin: 0; background: #1b1f1a; color: #fff; border: 1.5px solid #fff; }
+.token .flag { position: absolute; right: -2px; top: 0; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; }
+.token .flag.red { background: #d93025; } .token .flag.amber { background: #f0a500; }
+.token .tag-name {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #fff; color: #1b1f1a; font-size: 12px; font-weight: 600; line-height: 1.5;
+  padding: 0 6px; border-radius: 6px 6px 0 0;
+}
+.token .tag-xp {
+  background: #1b1f1a; color: #fff; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
+  line-height: 1.5; padding: 0 6px; border-radius: 0 0 6px 6px; min-width: 38px; text-align: center; margin-top: -2px;
+}
+.token.small .tag-name { font-size: 11px; }
+.dugout { background: #1f2a22; border-radius: 0 0 16px 16px; padding: 8px 4px 10px; }
+.dugout .pitch-line { min-height: 80px; }
+.dugout-title { color: #d7e6da; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; padding: 4px 12px 2px; }
+.dugout-title span { color: #8fae98; font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.pitch-detail { margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
+.detail-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4px !important; }
+.detail-head b { font-size: 15px; }

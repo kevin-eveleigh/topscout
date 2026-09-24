@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { PlayerLine, Week } from "../api/client";
 import { api } from "../api/client";
 import { useWeek } from "../api/hooks";
+import { Shirt } from "../components/Shirt";
 import { countdown, num, pct, stamp, when } from "../format";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
@@ -166,66 +167,111 @@ function lineupNote(notes: string[]): string {
   return `${kind === "confirmed" ? "bevestigd" : "voorspeld"}: ${r}`;
 }
 
-function PlayerRow({ p }: { p: PlayerLine }) {
-  const [open, setOpen] = useState(false);
-  const id = `p-${p.player_id}`;
+/** "Stijn van Gassel" -> "van Gassel": the surname, as on a shirt. */
+function surname(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? parts.slice(1).join(" ") : name;
+}
+
+function status(p: PlayerLine): "red" | "amber" | null {
+  const t = tags(p);
+  if (t.some((x) => x.tone === "red")) return "red";
+  return t.length ? "amber" : null;
+}
+
+function Token({ p, selected, onSelect, small = false }: {
+  p: PlayerLine; selected: boolean; onSelect: () => void; small?: boolean;
+}) {
+  const dot = status(p);
   return (
-    <li>
-      <button className="row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <span className="pos">{p.position}</span>
-        <span className="name">
-          {p.name}
-          {p.captain && <span className="cap" aria-label="kapitein">C</span>}
-          {p.club && <span className="club">{p.club}</span>}
-          {tags(p).map((t) => (
-            <span key={t.text} className={`tag ${t.tone}`}>{t.text}</span>
-          ))}
-        </span>
-        <span className="xp">{num(p.xp)}</span>
-        <span className="chev" aria-hidden="true">›</span>
-      </button>
-      {open && (
-        <div className="detail" id={id}>
-          {(p.fixtures ?? []).map((f, i) => (
-            <div key={i}>
-              <span>Wedstrijd</span>
-              <b>
-                {f.home ? "thuis" : "uit"} tegen {f.opponent}
-                {f.kickoff_at ? `, ${when(f.kickoff_at)}` : ""}
-              </b>
-            </div>
-          ))}
-          <div><span>Kans op basis</span><b>{pct(p.p_start)}</b></div>
-          <div><span>Opstelling</span><b>{lineupNote(p.lineup ?? [])}</b></div>
-          {(p.fixtures ?? []).map((f, i) => (
-            <div key={`m${i}`}>
-              <span>Wedstrijdfactor aanval · nul · winst</span>
-              <b className="num">×{num(f.attack, 2)} · ×{num(f.clean_sheet, 2)} · ×{num(f.result, 2)}</b>
-            </div>
-          ))}
-          <div><span>Verwachte punten</span><b>{num(p.xp)}</b></div>
-        </div>
-      )}
-    </li>
+    <button className={`token${small ? " small" : ""}`} aria-pressed={selected} onClick={onSelect}
+            aria-label={`${p.name}, ${p.club ?? ""}, ${num(p.xp)} verwachte punten${p.captain ? ", kapitein" : ""}`}>
+      <span className="kit">
+        <Shirt club={p.club} size={small ? 36 : 46} />
+        {p.captain && <span className="cap on-kit" aria-hidden="true">C</span>}
+        {dot && <span className={`flag ${dot}`} aria-hidden="true" />}
+      </span>
+      <span className="tag-name">{surname(p.name)}</span>
+      <span className="tag-xp">{num(p.xp)}</span>
+    </button>
   );
 }
 
-function Advice({ players }: { players: PlayerLine[] }) {
-  const groups: [string, string, PlayerLine[]][] = [
-    ["Advies · basis", "xi", players.filter((p) => p.role === "xi")],
-    ["Bank · telt 50%", "bench", players.filter((p) => p.role === "bench")],
-    ["Tribune", "tribune", players.filter((p) => p.role === "tribune")],
-  ];
+function PlayerDetail({ p }: { p: PlayerLine }) {
   return (
-    <section>
-      {groups.map(([title, cls, list]) => (
-        <div key={cls} className={cls}>
-          <h3 className="section-title">{title}</h3>
-          <ul className="lineup">
-            {list.map((p) => <PlayerRow key={p.player_id} p={p} />)}
-          </ul>
+    <div className="detail pitch-detail" aria-live="polite">
+      <div className="detail-head">
+        <b>{p.name}{p.captain && <span className="cap" aria-label="kapitein">C</span>}</b>
+        <span className="muted">{p.club} · {p.position}</span>
+      </div>
+      {tags(p).length > 0 && (
+        <div style={{ justifyContent: "flex-start" }}>
+          {tags(p).map((t) => <span key={t.text} className={`tag ${t.tone}`} style={{ marginLeft: 0, marginRight: 6 }}>{t.text}</span>)}
+        </div>
+      )}
+      {(p.fixtures ?? []).map((f, i) => (
+        <div key={i}>
+          <span>Wedstrijd</span>
+          <b>{f.home ? "thuis" : "uit"} tegen {f.opponent}{f.kickoff_at ? `, ${when(f.kickoff_at)}` : ""}</b>
         </div>
       ))}
+      <div><span>Kans op basis</span><b>{pct(p.p_start)}</b></div>
+      <div><span>Opstelling</span><b>{lineupNote(p.lineup ?? [])}</b></div>
+      {(p.fixtures ?? []).map((f, i) => (
+        <div key={`m${i}`}>
+          <span>Wedstrijdfactor aanval · nul · winst</span>
+          <b className="num">×{num(f.attack, 2)} · ×{num(f.clean_sheet, 2)} · ×{num(f.result, 2)}</b>
+        </div>
+      ))}
+      <div><span>Verwachte punten</span><b>{num(p.xp)}</b></div>
+    </div>
+  );
+}
+
+const LINES = ["FWD", "MID", "DEF", "GK"] as const;
+
+/** The advice on a pitch: the XI in formation (forwards at the top), the bench and the
+ * tribune below. Tap a player for the why. */
+function Advice({ players }: { players: PlayerLine[] }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const xi = players.filter((p) => p.role === "xi");
+  const bench = players.filter((p) => p.role === "bench");
+  const tribune = players.filter((p) => p.role === "tribune");
+  const byLine = (pos: string) =>
+    xi.filter((p) => p.position === pos).sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0));
+  const formation = ["DEF", "MID", "FWD"].map((pos) => byLine(pos).length).join("-");
+  const chosen = players.find((p) => p.player_id === selected);
+  const pick = (id: number) => setSelected(selected === id ? null : id);
+  return (
+    <section>
+      <div className="pitch-head">
+        <h3 className="section-title" style={{ margin: 0 }}>Advies</h3>
+        <span className="faint">Formatie {formation}</span>
+      </div>
+      <div className="pitch">
+        {LINES.map((pos) => (
+          <div key={pos} className="pitch-line">
+            {byLine(pos).map((p) => (
+              <Token key={p.player_id} p={p} selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+            ))}
+          </div>
+        ))}
+      </div>
+      {chosen && <PlayerDetail p={chosen} />}
+      <div className="dugout">
+        <div className="dugout-title">Bank <span>telt 50%</span></div>
+        <div className="pitch-line">
+          {bench.map((p) => (
+            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+          ))}
+        </div>
+        <div className="dugout-title">Tribune</div>
+        <div className="pitch-line">
+          {tribune.map((p) => (
+            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+          ))}
+        </div>
+      </div>
     </section>
   );
 }
@@ -240,7 +286,8 @@ function CaptainAndPrediction({ week }: { week: Week }) {
       <div className="panel">
         <div className="split">
           <div className="big">
-            {captain?.name ?? "–"} <span className="muted" style={{ fontSize: 14, fontWeight: 400 }}>kapitein ×{rec.captain_factor ?? week.captain_factor}</span>
+            {captain?.name ?? "–"}
+            <span className="muted" style={{ display: "block", fontSize: 13, fontWeight: 400 }}>kapitein ×{rec.captain_factor ?? week.captain_factor}</span>
           </div>
           <div className="muted"><b className="num" style={{ color: "var(--fg)", fontSize: 18 }}>{num(rec.expected_points)}</b> verwacht</div>
         </div>
