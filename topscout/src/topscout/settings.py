@@ -46,6 +46,25 @@ class Settings(BaseSettings):
     # The model variant live runs use: base | fixture | odds (the gate decides).
     projection_variant: str = "fixture"
 
+    # --- the co-coach (slice 5) ---
+    # Where users reach the app; links in emails and Telegram point here.
+    public_url: str = "https://topscout.keyup.nl"
+    # Magic links go out through Resend. Without a key the link is only logged (dev).
+    resend_api_key: str = ""
+    mail_from: str = "TopScout <inloggen@topscout.keyup.nl>"
+    login_link_ttl_s: int = 15 * 60
+    session_days: int = 90
+    # Session cookies are Secure (HTTPS only) except in local development.
+    cookie_secure: bool = True
+    # Telegram: the bot token from BotFather, the bot's username (for t.me links) and the
+    # secret Telegram echoes on every webhook call (D7). Empty token: nothing is sent.
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: str = ""
+    # Per address, for the sign-in and import endpoints.
+    auth_burst: int = 20
+    auth_per_second: float = 0.2
+
     @property
     def libpq_url(self) -> str:
         """The same URL without the SQLAlchemy driver suffix, for psycopg and Procrastinate."""

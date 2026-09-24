@@ -63,6 +63,12 @@ source_modules = ["topscout.projections"]
 forbidden_modules = ["topscout.api", "topscout.worker"]
 
 [[tool.importlinter.contracts]]
+name = "The co-coach and its alerts never import the API or the worker"
+type = "forbidden"
+source_modules = ["topscout.coach", "topscout.notify"]
+forbidden_modules = ["topscout.api", "topscout.worker"]
+
+[[tool.importlinter.contracts]]
 name = "The API and the worker never import the fetch agent"
 type = "forbidden"
 source_modules = ["topscout.api", "topscout.worker"]
@@ -100,6 +106,10 @@ forbidden_modules = [
     "procrastinate",
 ]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be called in argument defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query", "fastapi.Body"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["engine", "topscout"]
-known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads", "conftest", "projection_world"]
+known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads", "conftest", "projection_world", "coach_world"]

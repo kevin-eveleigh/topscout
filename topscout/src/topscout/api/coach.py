@@ -1,0 +1,495 @@
+"""The co-coach API the web app reads (slice 5): who you are, this week, your team's
+sync, the squad picker, and settings. Everything is scoped to the signed-in user.
+
+Two ways in for a sync:
+- `POST /api/sync`, with the session cookie: the web app posts what the bookmarklet
+  handed it in the URL fragment (proposal 8), or what the user pasted.
+- `POST /api/import`, with the user's import token: the bookmarklet posts straight from
+  scorito.com (D7: CORS for scorito.com only, rate-limited, import-only).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from engine.ruleset import POSITIONS
+from topscout.api.deps import Viewer, current_user, throttle
+from topscout.coach import selection, sync, teams
+from topscout.coach.week import week_view
+from topscout.core import auth, jobs
+from topscout.core import models as m
+from topscout.core.db import session_scope
+from topscout.settings import settings
+
+router = APIRouter(prefix="/api", tags=["coach"])
+SCORITO_ORIGINS = {"https://www.scorito.com", "https://scorito.com"}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def queue_recommendation(session: Session, team_id: int) -> None:
+    args = {"team_id": team_id}
+    if not jobs.queued(session, "recommend_team", args):
+        jobs.defer(session, "solve", "recommend_team", args, lock=f"team-{team_id}")
+
+
+# --- who you are ---------------------------------------------------------------------------
+
+
+class Me(BaseModel):
+    user_id: int
+    email: str
+    name: str | None
+    is_owner: bool
+    telegram_linked: bool
+    has_team: bool
+    last_synced_at: datetime | None
+    league: str | None
+    invite_code: str | None = None
+
+
+@router.get("/me", response_model=Me)
+def me(user: Viewer = Depends(current_user)) -> Me:
+    now = _now()
+    with session_scope() as session:
+        season = teams.current_season(session, now)
+        team = (
+            session.scalar(
+                select(m.Team).where(m.Team.user_id == user.id, m.Team.season_id == season.id)
+            )
+            if season
+            else None
+        )
+        has_roster = team is not None and teams.current_roster(session, team.id) is not None
+        link = session.get(m.TelegramLink, user.id)
+        league = session.scalar(
+            select(m.League)
+            .join(m.LeagueMember, m.LeagueMember.league_id == m.League.id)
+            .where(m.LeagueMember.user_id == user.id)
+            .order_by(m.League.id)
+            .limit(1)
+        )
+        return Me(
+            user_id=user.id,
+            email=user.email,
+            name=user.display_name,
+            is_owner=user.is_owner,
+            telegram_linked=bool(link and link.chat_id and not link.blocked_at),
+            has_team=has_roster,
+            last_synced_at=team.last_synced_at if team else None,
+            league=league.name if league else None,
+            invite_code=league.invite_code if league and league.owner_user_id == user.id else None,
+        )
+
+
+# --- the rules the web app validates against (it never hard-codes one) -----------------------
+
+
+class Ruleset(BaseModel):
+    season: str
+    version: int
+    content_hash: str
+    squad_size: int
+    positions: dict[str, int]
+    max_per_club: int
+    starters: int
+    bench: int
+    tribune: int
+    formation: dict[str, tuple[int, int]]
+    captain_factor: int
+    super_captain_factor: int
+    super_captain_rounds: list[int]
+    match_of_the_week: dict[str, Any]
+
+
+@router.get("/ruleset", response_model=Ruleset)
+def ruleset() -> Ruleset:
+    with session_scope() as session:
+        season = teams.current_season(session, _now())
+        if season is None:
+            raise HTTPException(404, "Geen seizoen actief.")
+        r = teams.ruleset_for(session, season.id)
+    return Ruleset(
+        season=r.season,
+        version=r.version,
+        content_hash=r.content_hash,
+        squad_size=r.squad_size,
+        positions=r.positions,
+        max_per_club=r.max_per_club,
+        starters=r.starters,
+        bench=r.bench,
+        tribune=r.tribune,
+        formation=r.formation_bounds,
+        captain_factor=r.captain_factor,
+        super_captain_factor=r.super_captain_factor,
+        super_captain_rounds=sorted(r.super_captain_rounds),
+        match_of_the_week=dict(r.match_of_the_week),
+    )
+
+
+# --- this week -----------------------------------------------------------------------------
+
+
+class PlayerLine(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    role: str | None = None  # xi | bench | tribune
+    captain: bool = False
+    xp: float | None = None
+    p_start: float | None = None
+    availability: str | None = None
+    lineup: list[str] = Field(default_factory=list)
+    on_market: bool = True
+
+
+class Prediction(BaseModel):
+    home_club: str
+    away_club: str
+    kickoff_at: datetime | None
+    home: int
+    away: int
+    p_outcome: float | None = None
+    p_exact: float | None = None
+    expected_points: float | None = None
+
+
+class RecommendationOut(BaseModel):
+    id: int
+    status: str
+    created_at: datetime
+    checked_at: datetime
+    data_as_of: datetime | None
+    expected_points: float | None
+    captain_factor: int | None
+    changed_since_seen: bool
+    players: list[PlayerLine]
+    prediction: Prediction | None
+
+
+class SelectionOut(BaseModel):
+    status: str
+    source: str | None
+    submitted_at: datetime | None
+    locked_at: datetime | None
+    roles_known: bool
+    players: list[PlayerLine]
+    prediction: dict[str, int] | None
+    matches_recommendation: bool | None
+
+
+class AvailabilityOut(BaseModel):
+    player_id: int
+    name: str
+    status: str
+    reason: str | None
+    expected_return: str | None
+    changed_at: datetime
+
+
+class RoundResult(BaseModel):
+    round: int
+    status: str
+    unconfirmed: bool
+    points_actual: float | None
+    prediction_points: int | None
+    recommended_points: float | None
+    recommended_prediction_points: int | None
+
+
+class Week(BaseModel):
+    round: int | None
+    deadline_at: datetime | None
+    deadline_moved_from: datetime | None
+    captain_factor: int | None
+    has_team: bool
+    last_synced_at: datetime | None
+    recommendation: RecommendationOut | None
+    selection: SelectionOut | None
+    availability: list[AvailabilityOut]
+    last_round: RoundResult | None
+
+
+@router.get("/week", response_model=Week)
+def week(user: Viewer = Depends(current_user)) -> Week:
+    with session_scope() as session:
+        return Week(**week_view(session, user.id, _now()))
+
+
+class Seen(BaseModel):
+    recommendation_id: int
+
+
+@router.post("/week/seen", status_code=204)
+def seen(body: Seen, user: Viewer = Depends(current_user)) -> Response:
+    with session_scope() as session:
+        rec = session.get(m.Recommendation, body.recommendation_id)
+        if rec is None or rec.user_id != user.id:
+            raise HTTPException(404, "Onbekend advies.")
+        team = session.get(m.Team, rec.team_id)
+        sel = selection.selection_for(session, team, session.get(m.Round, rec.round_id), _now())
+        sel.seen_recommendation_id = rec.id
+    return Response(status_code=204)
+
+
+@router.post("/week/use-recommendation", response_model=Week)
+def use_recommendation(body: Seen, user: Viewer = Depends(current_user)) -> Week:
+    now = _now()
+    try:
+        with session_scope() as session:
+            selection.use_recommendation(session, user.id, body.recommendation_id, now)
+            return Week(**week_view(session, user.id, now))
+    except sync.SyncError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+# --- sync ----------------------------------------------------------------------------------
+
+
+class SyncIn(BaseModel):
+    payload: dict[str, Any]
+    via: Literal["bookmarklet", "paste"] = "bookmarklet"
+
+
+class SyncOut(BaseModel):
+    round: int
+    status: str
+    duplicate: bool
+    roster_created: bool
+    roles_known: bool
+    notes: list[str]
+
+
+def _apply_sync(user_id: int, payload: dict[str, Any], via: str) -> SyncOut:
+    if len(json.dumps(payload)) > sync.MAX_BYTES:
+        raise HTTPException(413, "Te groot.")
+    now = _now()
+    error = None
+    with session_scope() as session:
+        try:
+            result = sync.apply(session, user_id, payload, via, now)
+            team = session.get(m.Team, session.get(m.TeamSync, result.sync_id).team_id)
+            queue_recommendation(session, team.id)
+        except sync.SyncError as exc:  # the upload stays recorded with its error
+            error = str(exc)
+    if error:
+        raise HTTPException(422, error)
+    return SyncOut(**{k: v for k, v in result.as_dict().items() if k != "sync_id"})
+
+
+@router.post("/sync", response_model=SyncOut, dependencies=[Depends(throttle)])
+def sync_team(body: SyncIn, user: Viewer = Depends(current_user)) -> SyncOut:
+    return _apply_sync(user.id, body.payload, body.via)
+
+
+def _cors(request: Request, response: Response) -> None:
+    origin = request.headers.get("origin")
+    if origin in SCORITO_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+
+
+@router.options("/import", include_in_schema=False)
+def import_preflight(request: Request) -> Response:
+    response = Response(status_code=204)
+    if request.headers.get("origin") in SCORITO_ORIGINS:
+        _cors(request, response)
+        response.headers["Access-Control-Allow-Methods"] = "POST"
+        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+        response.headers["Access-Control-Max-Age"] = "600"
+    return response
+
+
+@router.post("/import", response_model=SyncOut, dependencies=[Depends(throttle)])
+def import_team(
+    body: dict[str, Any],
+    request: Request,
+    response: Response,
+    authorization: str | None = Header(default=None),
+) -> SyncOut:
+    """The direct-POST bookmarklet: import-only, per-user token (D7)."""
+    origin = request.headers.get("origin")
+    if origin and origin not in SCORITO_ORIGINS:
+        raise HTTPException(403, "origin not allowed")
+    token = (
+        authorization[7:].strip()
+        if authorization and authorization[:7].lower() == "bearer "
+        else None
+    )
+    with session_scope() as session:
+        user = auth.import_user(session, token)
+        user_id = user.id if user else None
+    if user_id is None:
+        raise HTTPException(401, "Ongeldige of ingetrokken importsleutel.")
+    _cors(request, response)
+    return _apply_sync(user_id, body, "post")
+
+
+# --- the squad picker ----------------------------------------------------------------------
+
+
+class MarketPlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str
+    position: str
+    price: int
+
+
+@router.get("/players", response_model=list[MarketPlayer])
+def players(
+    q: str = "", position: str | None = None, user: Viewer = Depends(current_user)
+) -> list[MarketPlayer]:
+    now = _now()
+    with session_scope() as session:
+        season = teams.current_season(session, now)
+        if season is None:
+            return []
+        ML = m.MarketListing
+        stmt = (
+            select(ML.player_id, m.Player.name, m.Club.short_name, ML.position, ML.price)
+            .join(m.Player, m.Player.id == ML.player_id)
+            .join(m.Club, m.Club.id == ML.club_id)
+            .where(
+                ML.season_id == season.id,
+                ML.valid_from <= now,
+                (ML.valid_to.is_(None)) | (ML.valid_to > now),
+            )
+            .order_by(ML.price.desc(), m.Player.name)
+        )
+        if q.strip():
+            like = f"%{q.strip().lower()}%"
+            stmt = stmt.where(
+                func.lower(m.Player.name).like(like) | func.lower(m.Club.short_name).like(like)
+            )
+        if position in POSITIONS:
+            stmt = stmt.where(ML.position == position)
+        return [MarketPlayer(player_id=r[0], name=r[1], club=r[2], position=r[3], price=r[4])
+                for r in session.execute(stmt.limit(60))]  # fmt: skip
+
+
+class SquadIn(BaseModel):
+    player_ids: list[int] = Field(max_length=30)
+
+
+@router.post("/team/squad", response_model=Week)
+def set_squad(body: SquadIn, user: Viewer = Depends(current_user)) -> Week:
+    now = _now()
+    try:
+        with session_scope() as session:
+            roster, _ = selection.set_squad(session, user.id, body.player_ids, now)
+            queue_recommendation(session, roster.team_id)
+            return Week(**week_view(session, user.id, now))
+    except sync.SyncError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+# --- settings ------------------------------------------------------------------------------
+
+
+class Prefs(BaseModel):
+    nudge: bool = True
+    final_call: bool = True
+    availability: bool = True
+    deadline_moves: bool = True
+
+
+class SettingsOut(BaseModel):
+    telegram_linked: bool
+    telegram_username: str | None
+    telegram_bot: str | None
+    has_import_token: bool
+    prefs: Prefs
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings(user: Viewer = Depends(current_user)) -> SettingsOut:
+    with session_scope() as session:
+        return _settings(session, user.id)
+
+
+def _settings(session: Session, user_id: int) -> SettingsOut:
+    link = session.get(m.TelegramLink, user_id)
+    pref = session.get(m.NotificationPref, user_id) or m.NotificationPref(
+        nudge=True, final_call=True, availability=True, deadline_moves=True
+    )
+    return SettingsOut(
+        telegram_linked=bool(link and link.chat_id and not link.blocked_at),
+        telegram_username=link.username if link else None,
+        telegram_bot=settings().telegram_bot_username or None,
+        has_import_token=auth.has_import_token(session, session.get(m.AppUser, user_id)),
+        prefs=Prefs(
+            nudge=pref.nudge,
+            final_call=pref.final_call,
+            availability=pref.availability,
+            deadline_moves=pref.deadline_moves,
+        ),
+    )
+
+
+@router.put("/settings/prefs", response_model=SettingsOut)
+def set_prefs(body: Prefs, user: Viewer = Depends(current_user)) -> SettingsOut:
+    with session_scope() as session:
+        pref = session.get(m.NotificationPref, user.id)
+        if pref is None:
+            pref = m.NotificationPref(user_id=user.id)
+            session.add(pref)
+        for key, value in body.model_dump().items():
+            setattr(pref, key, value)
+        session.flush()
+        return _settings(session, user.id)
+
+
+class NewToken(BaseModel):
+    token: str
+
+
+@router.post("/settings/import-token", response_model=NewToken)
+def new_import_token(user: Viewer = Depends(current_user)) -> NewToken:
+    """A new import token (the old one stops working). Shown once."""
+    with session_scope() as session:
+        return NewToken(token=auth.rotate_import_token(session, session.get(m.AppUser, user.id)))
+
+
+@router.delete("/settings/import-token", status_code=204)
+def revoke_import_token(user: Viewer = Depends(current_user)) -> Response:
+    with session_scope() as session:
+        auth.revoke_import_tokens(session, session.get(m.AppUser, user.id))
+    return Response(status_code=204)
+
+
+class TelegramLinkOut(BaseModel):
+    url: str
+    expires_at: datetime
+
+
+@router.post("/settings/telegram", response_model=TelegramLinkOut)
+def link_telegram(user: Viewer = Depends(current_user)) -> TelegramLinkOut:
+    from topscout.notify import telegram
+
+    bot = settings().telegram_bot_username
+    if not bot:
+        raise HTTPException(503, "Telegram is nog niet ingesteld.")
+    with session_scope() as session:
+        code, expires = telegram.new_link_code(session, user.id, _now())
+    return TelegramLinkOut(url=f"https://t.me/{bot}?start={code}", expires_at=expires)
+
+
+@router.delete("/settings/telegram", status_code=204)
+def unlink_telegram(user: Viewer = Depends(current_user)) -> Response:
+    with session_scope() as session:
+        link = session.get(m.TelegramLink, user.id)
+        if link is not None:
+            link.chat_id = None
+            link.linked_at = None
+    return Response(status_code=204)

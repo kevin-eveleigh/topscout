@@ -1,8 +1,9 @@
-"""The shared data plane: one copy of the game for everyone (design: "Two data planes").
+"""The data model: the shared data plane (one copy of the game for everyone) and, from
+slice 5, the per-user plane (design: "Two data planes").
 
-Per-user tables (users, teams, selections, draft sessions) arrive with slice 5 as an
-additive migration. Rules never live here: the season `Ruleset` YAML in the engine is
-the source (D8); `ruleset_version` only records which versions solves used.
+Per-user entities carry `user_id` (premise 5); their child rows cascade with them.
+Rules never live here: the season `Ruleset` YAML in the engine is the source (D8);
+`ruleset_version` only records which versions solves used.
 
 Every normalized row says where it came from: `provenance`, the `raw_payload` it was
 parsed from (D4), the parser version, and for the one-time import its legacy id.
@@ -46,6 +47,12 @@ AVAILABILITY_REASONS = ("injury", "suspension", "illness", "other", "unknown")
 ALERT_SEVERITIES = ("info", "warning", "critical")
 LINEUP_SOURCES = ("scorito", "sportsgambler")
 LINEUP_KINDS = ("predicted", "confirmed")
+# Per-user plane (slice 5).
+ROSTER_SOURCES = ("draft_commit", "import", "transfer", "manual")
+SYNC_VIAS = ("bookmarklet", "post", "paste", "telegram", "manual", "laravel")
+SELECTION_STATUSES = ("recommended", "submitted", "locked", "scored")
+SLOT_ROLES = ("xi", "bench", "tribune")
+LOGIN_PURPOSES = ("login", "join")
 
 # Deterministic constraint names, so expand/contract migrations can name what they touch.
 NAMING = {
@@ -564,3 +571,342 @@ class LineupPlayer(Base):
         CheckConstraint(_in("side", ("home", "away")), name="side"),
         CheckConstraint(_in("role", ("starting", "bench")), name="role"),
     )
+
+
+# --- the per-user plane (slice 5) ---------------------------------------------------------
+#
+# Every per-user entity carries `user_id` (premise 5); child rows (roster players,
+# selection slots) belong to their parent and cascade with it. "user" is reserved in
+# Postgres, hence `app_user`.
+
+
+class AppUser(Base):
+    __tablename__ = "app_user"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)  # stored lowercased
+    display_name: Mapped[str | None] = mapped_column(String(64))
+    is_owner: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_login_at: Mapped[datetime | None]
+    disabled_at: Mapped[datetime | None]
+
+
+class LoginToken(Base):
+    """A magic link: single use, short-lived, only its hash stored. A `join` link carries
+    the league it was requested for and creates the user when it is used."""
+
+    __tablename__ = "login_token"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    purpose: Mapped[str] = mapped_column(String(8))
+    email: Mapped[str] = mapped_column(String(254))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    league_id: Mapped[int | None] = mapped_column(ForeignKey("league.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+    requested_from: Mapped[str | None] = mapped_column(String(64))
+    __table_args__ = (
+        CheckConstraint(_in("purpose", LOGIN_PURPOSES), name="purpose"),
+        Index("ix_login_token_email_created", "email", "created_at"),
+    )
+
+
+class UserSession(Base):
+    """A signed-in browser: the cookie holds the token, the table its hash."""
+
+    __tablename__ = "user_session"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+    user_agent: Mapped[str | None] = mapped_column(String(256))
+
+
+class League(Base):
+    """An invite group. v1 shares nothing between members (owner, 2026-09-24): joining
+    only needs the owner's invite code."""
+
+    __tablename__ = "league"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    invite_code: Mapped[str] = mapped_column(String(32), unique=True)
+    owner_user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    scorito_poule_id: Mapped[int | None]
+    max_members: Mapped[int] = mapped_column(SmallInteger, default=12, server_default="12")
+    invites_closed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class LeagueMember(Base):
+    __tablename__ = "league_member"
+    league_id: Mapped[int] = mapped_column(
+        ForeignKey("league.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Team(Base):
+    """A user's real Scorito entry: one per user per season in v1."""
+
+    __tablename__ = "team"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    season_id: Mapped[int] = mapped_column(ForeignKey("season.id", ondelete="CASCADE"))
+    name: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_synced_at: Mapped[datetime | None]
+    __table_args__ = (UniqueConstraint("user_id", "season_id"),)
+
+
+class TeamSync(Base):
+    """Every team upload as received (bookmarklet, direct POST, paste, the squad picker),
+    stored before it is applied, like `raw_payload` for the shared plane. The same
+    content again only moves `last_seen_at`."""
+
+    __tablename__ = "team_sync"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    via: Mapped[str] = mapped_column(String(16))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    body: Mapped[dict[str, Any]]
+    round_id: Mapped[int | None] = mapped_column(ForeignKey("round.id", ondelete="SET NULL"))
+    received_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    error: Mapped[str | None] = mapped_column(Text)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    __table_args__ = (
+        CheckConstraint(_in("via", SYNC_VIAS), name="via"),
+        UniqueConstraint("team_id", "content_hash"),
+    )
+
+
+class TeamRoster(Base):
+    """A committed 18, versioned. Only a real commitment creates one (a sync showing a
+    different 18, a draft commit, a transfer), never a what-if."""
+
+    __tablename__ = "team_roster"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    effective_round: Mapped[int] = mapped_column(SmallInteger)
+    source: Mapped[str] = mapped_column(String(16))
+    sync_id: Mapped[int | None] = mapped_column(ForeignKey("team_sync.id", ondelete="SET NULL"))
+    golden_subs_used: Mapped[int | None] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("source", ROSTER_SOURCES), name="source"),
+        Index("ix_team_roster_team_created", "team_id", "created_at"),
+    )
+
+
+class TeamRosterPlayer(Base):
+    __tablename__ = "team_roster_player"
+    roster_id: Mapped[int] = mapped_column(
+        ForeignKey("team_roster.id", ondelete="CASCADE"), primary_key=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("player.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class Recommendation(Base):
+    """What the engine advised a team for a round, from one projection run. Immutable: a
+    new row only when the answer changes; `checked_run_id` is the latest run that gave
+    the same answer. Deterministic (D9): the same run and roster give the same row."""
+
+    __tablename__ = "recommendation"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    round_id: Mapped[int] = mapped_column(ForeignKey("round.id", ondelete="CASCADE"))
+    roster_id: Mapped[int] = mapped_column(ForeignKey("team_roster.id", ondelete="CASCADE"))
+    projection_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projection_run.id", ondelete="SET NULL")
+    )
+    checked_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projection_run.id", ondelete="SET NULL")
+    )
+    ruleset_version: Mapped[int]
+    ruleset_hash: Mapped[str] = mapped_column(String(64))
+    engine_version: Mapped[str] = mapped_column(String(32))
+    answer_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    starters: Mapped[list[Any]] = mapped_column(default=list)
+    bench: Mapped[list[Any]] = mapped_column(default=list)
+    tribune: Mapped[list[Any]] = mapped_column(default=list)
+    captain_player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id"))
+    prediction: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    expected_points: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    detail: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    created_at: Mapped[datetime]
+    checked_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("status", ("ok", "no_lineup")), name="status"),
+        Index("ix_recommendation_team_round", "team_id", "round_id", "created_at"),
+    )
+
+
+class RoundSelection(Base):
+    """A team's round: recommended -> submitted (a sync before the deadline, provisional)
+    -> locked (a sync after it) -> scored. Without a post-deadline sync the round is
+    scored on the last provisional lineup and marked unconfirmed. Points are lineup
+    points from the shared per-player points; the prediction is scored separately."""
+
+    __tablename__ = "round_selection"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    round_id: Mapped[int] = mapped_column(ForeignKey("round.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(16))
+    roster_id: Mapped[int | None] = mapped_column(ForeignKey("team_roster.id", ondelete="SET NULL"))
+    captain_player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id"))
+    prediction: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    source: Mapped[str | None] = mapped_column(String(16))
+    sync_id: Mapped[int | None] = mapped_column(ForeignKey("team_sync.id", ondelete="SET NULL"))
+    submitted_at: Mapped[datetime | None]
+    locked_at: Mapped[datetime | None]
+    # The advice this round is judged against: the last recommendation before the deadline.
+    recommendation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recommendation.id", ondelete="SET NULL")
+    )
+    # The last recommendation the user was shown ("changed since you last looked").
+    seen_recommendation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recommendation.id", ondelete="SET NULL")
+    )
+    points_actual: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
+    prediction_points: Mapped[int | None]
+    recommended_points: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
+    recommended_prediction_points: Mapped[int | None]
+    unconfirmed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    scored_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("status", SELECTION_STATUSES), name="status"),
+        UniqueConstraint("team_id", "round_id"),
+    )
+
+
+class RoundSelectionSlot(Base):
+    __tablename__ = "round_selection_slot"
+    selection_id: Mapped[int] = mapped_column(
+        ForeignKey("round_selection.id", ondelete="CASCADE"), primary_key=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("player.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(String(8))
+    __table_args__ = (CheckConstraint(_in("role", SLOT_ROLES), name="role"),)
+
+
+class ImportToken(Base):
+    """A user's import-only token for the direct-POST bookmarklet (D7): hashed,
+    revocable, one active per user. It can upload that user's team and nothing else."""
+
+    __tablename__ = "import_token"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime]
+    last_used_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+
+
+class NotificationPref(Base):
+    __tablename__ = "notification_pref"
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    nudge: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    final_call: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    availability: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    deadline_moves: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+
+
+class TelegramLink(Base):
+    """A user's Telegram chat. Linking: the web app shows a one-time code (hashed here)
+    as a t.me deep link; the bot's /start <code> binds the chat."""
+
+    __tablename__ = "telegram_link"
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    username: Mapped[str | None] = mapped_column(String(64))
+    link_code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    code_expires_at: Mapped[datetime | None]
+    linked_at: Mapped[datetime | None]
+    blocked_at: Mapped[datetime | None]  # the user blocked the bot: stop sending
+
+
+class Notification(Base):
+    """The outbox. `key` is the idempotency key: one row per reminder per (round,
+    deadline), per availability change per user, per owner alert version. A row is
+    rendered and sent when due, on the alerts queue; a reminder whose deadline moved is
+    cancelled, never sent."""
+
+    __tablename__ = "notification"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    channel: Mapped[str] = mapped_column(String(16), default="telegram")
+    due_at: Mapped[datetime]
+    created_at: Mapped[datetime]
+    context: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    body: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None]
+    cancelled_at: Mapped[datetime | None]
+    cancel_reason: Mapped[str | None] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(SmallInteger, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (
+        Index(
+            "ix_notification_pending",
+            "due_at",
+            postgresql_where=text("sent_at IS NULL AND cancelled_at IS NULL"),
+        ),
+    )
+
+
+class AvailabilityState(Base):
+    """Shared: each player's effective availability (the most recent statement across
+    sources, as the model reads it). A status change writes an `availability_change`,
+    which fans out to the users who own the player: exactly one alert per change."""
+
+    __tablename__ = "availability_state"
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("player.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(16))
+    expected_return: Mapped[date | None] = mapped_column(Date)
+    signal_id: Mapped[int | None] = mapped_column(
+        ForeignKey("availability_signal.id", ondelete="SET NULL")
+    )
+    changed_at: Mapped[datetime]
+
+
+class AvailabilityChange(Base):
+    __tablename__ = "availability_change"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("player.id", ondelete="CASCADE"))
+    previous_status: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(16))
+    expected_return: Mapped[date | None] = mapped_column(Date)
+    detail: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str | None] = mapped_column(String(32))
+    signal_id: Mapped[int | None] = mapped_column(
+        ForeignKey("availability_signal.id", ondelete="SET NULL")
+    )
+    changed_at: Mapped[datetime]
+    fanned_out_at: Mapped[datetime | None]
+    __table_args__ = (Index("ix_availability_change_player", "player_id", "changed_at"),)

@@ -1,0 +1,223 @@
+"""The co-coach API (critical paths 1 and 2, server side): sync through the session and
+through an import token (CORS for scorito.com only), the week view with its
+recommendation, "use recommendation", the squad picker, and settings."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text, update
+
+from topscout.api import coach as coach_api
+from topscout.api import deps
+from topscout.api.app import app
+from topscout.coach import recommend, teams
+from topscout.core import auth
+from topscout.core import models as m
+from topscout.core.db import session_scope
+
+import coach_world as cw
+import projection_world as pw
+
+NOW = datetime.now(UTC).replace(microsecond=0)
+
+
+def shift_world_to_now(session, world, next_round=5):
+    """Move the synthetic season so that round `next_round`'s deadline is 2 days ahead of
+    the real clock (the API reads the wall clock)."""
+    delta = (NOW + timedelta(days=2)) - pw.deadline(next_round)
+    for r in world.rounds.values():
+        r.deadline_at = r.deadline_at + delta
+    for fixtures in world.fixtures.values():
+        for f in fixtures:
+            f.kickoff_at = f.kickoff_at + delta
+    session.execute(update(m.MarketListing).values(valid_from=m.MarketListing.valid_from + delta))
+    session.flush()
+    return delta
+
+
+@pytest.fixture
+def world(session):
+    w = cw.build(session)
+    shift_world_to_now(session, w)
+    session.commit()
+    return w
+
+
+@pytest.fixture
+def client(session):
+    deps.reset_limits()
+    session.commit()
+    with TestClient(app, base_url="https://testserver") as c:
+        yield c
+
+
+def sign_in(client, email="vriend@example.nl") -> int:
+    with session_scope() as s:
+        user = s.scalar(select(m.AppUser).where(m.AppUser.email == email)) or auth.create_user(
+            s, email
+        )
+        token = auth.start_session(s, user)
+        uid = user.id
+    client.cookies.set(deps.COOKIE, token)
+    return uid
+
+
+def recommend_now(user_id: int):
+    """What the solve worker does after a sync: the recommendation from the latest run."""
+    from topscout.projections import live
+
+    with session_scope() as s:
+        live._checked.clear()
+        run = live.refresh(s, datetime.now(UTC), force=True)
+        team = s.scalar(select(m.Team).where(m.Team.user_id == user_id))
+        rnd = teams.next_round(s, datetime.now(UTC))
+        return recommend.recommend(s, team, rnd, run, datetime.now(UTC)).id
+
+
+def test_the_friend_onboarding_path(client, world):
+    """Critical path 1: signed in -> sync (the web app posts the fragment payload) ->
+    a recommendation job is queued -> This week shows the advice."""
+    uid = sign_in(client)
+    week = client.get("/api/week").json()
+    assert week["round"] == 5 and not week["has_team"] and week["recommendation"] is None
+
+    res = client.post("/api/sync", json={"payload": cw.payload(world, 5), "via": "bookmarklet"})
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "submitted" and res.json()["roles_known"]
+    with session_scope() as s:  # the team exists and a solve job waits for it
+        team = s.scalar(select(m.Team.id).where(m.Team.user_id == uid))
+        queued = s.scalar(
+            text(
+                "SELECT count(*) FROM procrastinate_jobs WHERE task_name = 'recommend_team' "
+                "AND queue_name = 'solve' AND status = 'todo'"
+            )
+        )
+    assert team and queued == 1
+
+    rec_id = recommend_now(uid)
+    week = client.get("/api/week").json()
+    rec = week["recommendation"]
+    assert rec["id"] == rec_id and rec["changed_since_seen"]
+    assert sum(p["role"] == "xi" for p in rec["players"]) == 11
+    assert sum(p["captain"] for p in rec["players"]) == 1
+    assert week["selection"]["status"] == "submitted"
+
+    assert client.post("/api/week/seen", json={"recommendation_id": rec_id}).status_code == 204
+    assert not client.get("/api/week").json()["recommendation"]["changed_since_seen"]
+
+
+def test_use_recommendation_then_a_sync_overrides_it(client, world):
+    uid = sign_in(client)
+    ids = cw.squad_ids(world)
+    assert client.post("/api/team/squad", json={"player_ids": ids}).status_code == 200
+    rec_id = recommend_now(uid)
+    res = client.post("/api/week/use-recommendation", json={"recommendation_id": rec_id})
+    assert res.status_code == 200
+    assert res.json()["selection"]["source"] == "recommendation"
+    assert res.json()["selection"]["matches_recommendation"] is True
+    client.post("/api/sync", json={"payload": cw.payload(world, 5)})
+    assert client.get("/api/week").json()["selection"]["source"] == "sync"
+
+
+def test_someone_elses_recommendation_is_refused(client, world):
+    uid = sign_in(client, "a@example.nl")
+    client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})
+    rec_id = recommend_now(uid)
+    sign_in(client, "b@example.nl")
+    res = client.post("/api/week/use-recommendation", json={"recommendation_id": rec_id})
+    assert res.status_code == 409
+    assert client.post("/api/week/seen", json={"recommendation_id": rec_id}).status_code == 404
+
+
+def test_a_bad_sync_is_refused_with_a_reason_and_recorded(client, world):
+    sign_in(client)
+    body = cw.payload(world, 5)
+    body["team"]["selectedTeamPlayerEnrichedIds"][0] = 1
+    res = client.post("/api/sync", json={"payload": body})
+    assert res.status_code == 422 and "onbekend" in res.json()["detail"]
+    with session_scope() as s:
+        assert s.scalar(select(m.TeamSync)).error
+
+
+def test_the_import_token_route(client, world):
+    uid = sign_in(client)
+    token = client.post("/api/settings/import-token").json()["token"]
+    client.cookies.clear()
+    scorito = {"Origin": "https://www.scorito.com"}
+
+    pre = client.options(
+        "/api/import", headers={**scorito, "Access-Control-Request-Method": "POST"}
+    )
+    assert pre.headers["access-control-allow-origin"] == "https://www.scorito.com"
+    evil = client.options("/api/import", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in evil.headers
+
+    res = client.post("/api/import", json=cw.payload(world, 5),
+                      headers={**scorito, "Authorization": f"Bearer {token}"})  # fmt: skip
+    assert res.status_code == 200, res.text
+    assert res.headers["access-control-allow-origin"] == "https://www.scorito.com"
+    with session_scope() as s:
+        assert s.scalar(select(m.TeamSync.user_id)) == uid
+
+    assert client.post("/api/import", json={}, headers=scorito).status_code == 401
+    evil_post = {"Origin": "https://evil.example", "Authorization": f"Bearer {token}"}
+    bad = client.post("/api/import", json=cw.payload(world, 5), headers=evil_post)
+    assert bad.status_code == 403
+    # The import token opens nothing else.
+    client.cookies.set(deps.COOKIE, token)
+    assert client.get("/api/week").status_code == 401
+
+
+def test_a_revoked_import_token_stops_working(client, world):
+    sign_in(client)
+    token = client.post("/api/settings/import-token").json()["token"]
+    assert client.delete("/api/settings/import-token").status_code == 204
+    res = client.post("/api/import", json=cw.payload(world, 5),
+                      headers={"Authorization": f"Bearer {token}"})  # fmt: skip
+    assert res.status_code == 401
+
+
+def test_the_player_search_and_the_ruleset(client, world):
+    sign_in(client)
+    found = client.get("/api/players", params={"q": "p0-", "position": "GK"}).json()
+    assert found and all(p["position"] == "GK" and p["name"].startswith("P0-") for p in found)
+    rules = client.get("/api/ruleset").json()
+    assert rules["positions"] == {"GK": 2, "DEF": 5, "MID": 6, "FWD": 5}
+    assert rules["formation"]["DEF"] == [3, 5] and rules["super_captain_rounds"] == [11, 17, 26, 34]
+
+
+def test_settings_prefs_and_the_telegram_link(client, world, monkeypatch):
+    sign_in(client)
+    s = client.get("/api/settings").json()
+    assert s["prefs"]["nudge"] and not s["telegram_linked"] and not s["has_import_token"]
+    s = client.put("/api/settings/prefs", json={**s["prefs"], "nudge": False}).json()
+    assert s["prefs"]["nudge"] is False
+    assert client.post("/api/settings/telegram").status_code == 503  # no bot configured
+    from topscout.settings import settings
+
+    monkeypatch.setattr(settings(), "telegram_bot_username", "TopScoutBot")
+    link = client.post("/api/settings/telegram").json()
+    assert link["url"].startswith("https://t.me/TopScoutBot?start=")
+
+
+def test_me_shows_the_owners_invite_code(client, world):
+    uid = sign_in(client, "owner@example.nl")
+    with session_scope() as s:
+        s.get(m.AppUser, uid).is_owner = True
+        lg = m.League(name="Vrienden", invite_code="code123456", owner_user_id=uid)
+        s.add(lg)
+        s.flush()
+        s.add(m.LeagueMember(league_id=lg.id, user_id=uid))
+    me = client.get("/api/me").json()
+    assert me["is_owner"] and me["invite_code"] == "code123456" and me["league"] == "Vrienden"
+
+
+def test_coach_routes_need_a_session(client):
+    for method, path in [("get", "/api/week"), ("get", "/api/me"), ("get", "/api/settings"),
+                         ("post", "/api/sync"), ("get", "/api/players"),
+                         ("post", "/api/settings/import-token")]:  # fmt: skip
+        assert getattr(client, method)(path).status_code == 401, path
+    assert {"https://www.scorito.com", "https://scorito.com"} == coach_api.SCORITO_ORIGINS

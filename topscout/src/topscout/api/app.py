@@ -8,12 +8,14 @@ from typing import Any
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
-from topscout.api import admin, home, ingest
+from topscout.api import admin, auth, coach, home, ingest
 from topscout.core.db import engine
 from topscout.settings import settings
 
 app = FastAPI(title="TopScout", version="0.1.0", docs_url=None, redoc_url=None)
 app.include_router(ingest.router)
+app.include_router(auth.router)
+app.include_router(coach.router)
 app.include_router(admin.router)
 app.include_router(home.router)
 
