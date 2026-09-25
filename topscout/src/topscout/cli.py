@@ -183,8 +183,21 @@ def _legacy_run(session, legacy_id: int):
     return run
 
 
+def _params(pairs: list[str] | None) -> dict:
+    """--param name=value overrides of the model's parameters (numbers where they parse)."""
+    out = {}
+    for pair in pairs or []:
+        name, _, value = pair.partition("=")
+        try:
+            out[name] = int(value) if value.lstrip("-").isdigit() else float(value)
+        except ValueError:
+            out[name] = value
+    return out
+
+
 def _backtest(args: argparse.Namespace) -> None:
     from topscout.core.db import session_scope
+    from topscout.core.models import Season
     from topscout.projections import backtest, model
 
     with session_scope() as session:
@@ -205,10 +218,29 @@ def _backtest(args: argparse.Namespace) -> None:
             run = backtest.rescore_legacy(session, legacy)
             print(json.dumps({"backtest_run": run.id, **run.metrics}, indent=1, default=str))
             return
+        overrides = _params(args.param)
+        if args.action == "dev":
+            from topscout.projections import devmetrics
+
+            season = session.get(Season, legacy.season_id)
+            folds = backtest.folds_of(session, legacy)
+            for variant in args.variant or ["fixture"]:
+                v1 = devmetrics.score(session, season, folds, model.Params(variant=variant))
+                out = {"variant": variant, "v1": v1}
+                if overrides:
+                    params = model.Params(variant=variant, **overrides)
+                    out |= {
+                        "candidate": overrides,
+                        "result": devmetrics.score(session, season, folds, params),
+                    }
+                print(json.dumps(out, indent=1))
+            session.rollback()
+            return
         # Re-scored on today's data every time: a stored score may predate a data change.
         baseline = backtest.rescore_legacy(session, legacy)
         for variant in args.variant or ["fixture"]:
-            run = backtest.gate(session, legacy, model.Params(variant=variant), baseline=baseline)
+            params = model.Params(variant=variant, **overrides)
+            run = backtest.gate(session, legacy, params, baseline=baseline)
             baseline = session.get(type(run), run.params["baseline_backtest_run_id"])
             g = run.metrics["gate"]
             verdict = "PASSED" if run.passed else "MISSED"
@@ -643,9 +675,10 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=_alerts)
 
     p = sub.add_parser("backtest", help="identical-fold backtests against the Laravel runs (T5)")
-    p.add_argument("action", choices=["reproduce", "rescore", "gate"])
+    p.add_argument("action", choices=["reproduce", "rescore", "gate", "dev"])
     p.add_argument("--legacy-run", type=int, action="append", help="imported run (default 12)")
     p.add_argument("--variant", action="append", choices=["base", "fixture", "odds"])
+    p.add_argument("--param", action="append", help="a model parameter override, name=value")
     p.set_defaults(func=_backtest)
 
     p = sub.add_parser("projections", help="build a projection run now (if inputs changed)")

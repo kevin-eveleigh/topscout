@@ -62,6 +62,9 @@ class Params:
     # Usage (p_start, p_sub).
     usage_decay: float = 0.75  # weight of each older club match relative to the next
     usage_prior_matches: float = 2.0  # the price prior counts as this many matches
+    # v2 candidate (slice 6): the price prior fades with this season's matches at the club,
+    # counting usage_prior_matches / (1 + fade x matches). 0 is v1: it never fades.
+    usage_prior_fade: float = 0.0
     prior_season_weight: float = 0.5  # a prior-season match counts this much
     # Points per start / per sub appearance.
     rate_prior_apps: float = 8.0  # the price prior counts as this many appearances
@@ -411,10 +414,13 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
         a, b = start_prior[listing.position]
         return min(0.97, max(0.02, a + b * _price_m(listing.price))), sub_prior[listing.position]
 
+    def usage_k(pid: int) -> float:
+        return params.usage_prior_matches / (1 + params.usage_prior_fade * usage[pid].matches)
+
     def p_usage(pid: int) -> tuple[float, float]:
         u = usage[pid]
         prior_start, prior_sub = usage_prior(pid)
-        k = params.usage_prior_matches
+        k = usage_k(pid)
         ps = (u.started + k * prior_start) / (u.total + k)
         pb = (u.subbed + k * prior_sub) / (u.total + k)
         return ps, min(pb, 1.0 - ps)
@@ -638,7 +644,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                                     "recent": usage[pid].recent[:12],
                                     "prior_season": [round(x, 3) for x in usage[pid].prior],
                                     "usage_prior": [round(x, 3) for x in usage_prior(pid)],
-                                    "usage_k": params.usage_prior_matches,
+                                    "usage_k": round(usage_k(pid), 4),
                                     "decay": params.usage_decay,
                                     "totals": [
                                         round(usage[pid].started, 3),

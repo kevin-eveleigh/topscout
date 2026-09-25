@@ -1,0 +1,100 @@
+"""Low-noise development metrics for model changes (slice 6; owner, 2026-09-25).
+
+The gate (29 squads, noise band about ±5%) can't tell small model changes apart. A v2
+idea must first win on these, measured on the gate's own folds and fixed before any
+idea is tried:
+
+- **Start log loss** (deciding): for every market player whose club plays once in the
+  round, -log of the probability the model gave to what happened: he started (with
+  minutes) or he didn't. Lower is better. About 9,000 player-rounds over the 29 folds.
+- **Top-60 mean** (deciding): the mean official points of the 60 highest-xp players per
+  round, the metric slice 4 tuned v1 on. Higher is better.
+- **Role log loss** (reported): the same over three outcomes, started, came on, didn't
+  play, with p_start, p_sub and the rest.
+- **Calibration** (reported): predicted against actual start rate per p_start band.
+
+Nothing is stored: each fold's inputs are cut at its deadline by the as-of layer and
+projected in memory, so a comparison of variants costs a few minutes and no runs.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from topscout.core import models as m
+from topscout.projections import model as v3
+from topscout.projections.asof import build_inputs
+from topscout.projections.backtest import Fold, outcomes
+
+TOP_N = 60
+EPS = 1e-3
+BANDS = (0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.0001)
+
+
+@dataclass
+class Metrics:
+    start_ll: float = 0.0
+    role_ll: float = 0.0
+    n: int = 0
+    top: list[float] = field(default_factory=list)
+    bands: dict[int, list[float]] = field(default_factory=lambda: defaultdict(lambda: [0, 0.0, 0]))
+
+    def summary(self) -> dict:
+        return {
+            "start_log_loss": round(self.start_ll / self.n, 5) if self.n else None,
+            "role_log_loss": round(self.role_ll / self.n, 5) if self.n else None,
+            "player_rounds": self.n,
+            "top60_mean": round(sum(self.top) / len(self.top), 3) if self.top else None,
+            "calibration": [
+                {"band": f"{BANDS[i]:.1f}-{min(BANDS[i + 1], 1):.1f}", "n": b[0],
+                 "predicted": round(b[1] / b[0], 3), "actual": round(b[2] / b[0], 3)}
+                for i, b in sorted(self.bands.items()) if b[0]
+            ],
+        }  # fmt: skip
+
+
+def roles(session: Session, round_id: int) -> dict[int, str]:
+    """started | sub per player with minutes in the round's fixtures."""
+    A, F = m.Appearance, m.Fixture
+    out: dict[int, str] = {}
+    for pid, started in session.execute(
+        select(A.player_id, A.started)
+        .join(F, F.id == A.fixture_id)
+        .where(F.round_id == round_id, A.minutes > 0)
+    ):
+        out[pid] = "started" if started or out.get(pid) == "started" else "sub"
+    return out
+
+
+def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Params) -> dict:
+    metrics = Metrics()
+    for fold in folds:
+        inputs = build_inputs(session, season, fold.deadline_at, (fold.round_number,))
+        projections = v3.project(inputs, params)
+        actual = outcomes(session, fold.round_id)  # after the projections exist
+        role = roles(session, fold.round_id)
+        top = sorted(projections, key=lambda p: (-p.xp, p.player_id))[:TOP_N]
+        metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
+        for p in projections:
+            fixtures = p.components["fixtures"]
+            if len(fixtures) != 1:
+                continue  # blank or double round: no single start chance to score
+            ps, pb = fixtures[0]["p_start"], fixtures[0]["p_sub"]
+            what = role.get(p.player_id, "none")
+            started = what == "started"
+            q = min(1 - EPS, max(EPS, ps))
+            metrics.start_ll -= math.log(q if started else 1 - q)
+            p_role = {"started": ps, "sub": pb, "none": 1 - ps - pb}[what]
+            metrics.role_ll -= math.log(max(EPS, p_role))
+            metrics.n += 1
+            band = next(i for i in range(len(BANDS) - 1) if ps < BANDS[i + 1])
+            b = metrics.bands[band]
+            b[0] += 1
+            b[1] += ps
+            b[2] += started
+    return metrics.summary()

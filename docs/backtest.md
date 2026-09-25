@@ -18,6 +18,44 @@ level.
 The first reading (gate run 18, before the backfill) passed by 12 points (26,349 against
 26,337, +0.05%, bootstrap −1,379 to +1,397): a tie.
 
+## Model v2 (slice 6): how each idea is judged
+
+Owner, 2026-09-25. A v2 idea replaces v1 only when it wins on both **low-noise
+development metrics**, fixed before any idea was tried, and then scores **≥ v1 on the
+gate** (a tie passes, as v1's own rule). Each idea is measured on its own and recorded
+here, the losers too; the winners are gated once, together, and ship as one variant.
+
+- **Start log loss** (lower is better): every market player whose club plays once in the
+  fold's round, scored on whether he started. About 9,000 player-rounds.
+- **Top-60 mean** (higher is better): the mean official points of the 60 highest-xp
+  players per round, the metric v1 was tuned on.
+- Reported, never deciding: the role log loss (started, came on, didn't play) and the
+  calibration of p_start by band.
+
+`uv run topscout backtest dev [--param name=value ...]` computes both for v1 and a
+candidate on the 29 folds of run 12, in memory (nothing stored).
+
+### Idea 1: the price estimate fades for the start chance
+
+Pre-registered grid (2026-09-25, before any run): `usage_prior_fade` 0.1, 0.25, 0.5 and 1.0
+(the prior counts 2 / (1 + fade × matches this season at his club); v1 is 0).
+
+| fade | Start log loss | Top-60 mean | Role log loss | 10–30% band: predicted / actual | 70–90% band |
+|---|---|---|---|---|---|
+| 0 (v1) | 0.3886 | 54.24 | 0.6390 | 0.16 / 0.07 | 0.78 / 0.90 |
+| 0.1 | 0.3604 | 54.84 | **0.6164** | 0.18 / 0.14 | 0.82 / 0.88 |
+| **0.25** | **0.3575** | **55.04** | 0.6207 | 0.19 / 0.17 | 0.81 / 0.85 |
+| 0.5 | 0.3606 | 54.83 | 0.6318 | 0.19 / 0.18 | 0.81 / 0.83 |
+| 1.0 | 0.3676 | 54.85 | 0.6480 | 0.19 / 0.19 | 0.80 / 0.81 |
+
+14,421 player-rounds, dev database, 2026-09-25. Every fade beats v1 on both deciding
+metrics; **0.25 is best on both** (start log loss −8%, top-60 mean +0.8 points) and is
+the candidate for the combined v2 gate run. v1 squeezed start chances toward the middle
+(its 10–30% band started 7%, its 70–90% band 90%): the price prior never let a record
+speak. Too strong a fade over-trusts few matches again (1.0: its 0–10% band starts 4%).
+The role log loss favours a lighter fade (the sub chance shares the prior); it doesn't
+decide, and the sub chance is idea 3.
+
 ## What the gate measures (owner, 2026-09-23)
 
 - **Folds**: the 29 folds of imported Laravel backtest run 12 (2025-26 rounds 6–34), all
