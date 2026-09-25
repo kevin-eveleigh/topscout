@@ -6,9 +6,10 @@ Owner, 2026-09-25, after the first look at the live sources (slice 6):
 - **A source's latest statement stands until the source changes it.** A player a source
   stops listing gets a "no longer listed" row: that source then says nothing about him.
 - **A match played voids a statement.** A player who played in a match that kicked off
-  after the source made its statement has proved it wrong (fcupdate keeps players listed
-  weeks after their return). The statement is ignored until the source says something
-  new, which then counts again.
+  after the source made its statement, or on or after the statement's own expected
+  return, has proved it wrong (fcupdate keeps players listed weeks after their return).
+  The statement is ignored until the source says something new, which then counts
+  again.
 - **blessuresenschorsingen leads, fcupdate fills.** When both list a player, the source
   first in `SOURCE_PRIORITY` counts: blessuresenschorsingen grades a play probability,
   fcupdate only says out or "niet fit". Before this, the most recent statement won, which
@@ -18,7 +19,7 @@ Owner, 2026-09-25, after the first look at the live sources (slice 6):
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 SOURCE_PRIORITY = ("blessuresenschorsingen", "fcupdate")
@@ -35,12 +36,21 @@ class Statement(Protocol):
     @property
     def observed_at(self) -> datetime: ...
     @property
+    def expected_return(self) -> date | None: ...
+    @property
     def listed(self) -> bool: ...
 
 
 def _rank(source: str) -> tuple[int, str]:
     order = SOURCE_PRIORITY.index(source) if source in SOURCE_PRIORITY else len(SOURCE_PRIORITY)
     return order, source
+
+
+def _refuted(s: Statement, played: datetime | None) -> bool:
+    if played is None:
+        return False
+    returns = s.expected_return
+    return played > s.observed_at or (returns is not None and played.date() >= returns)
 
 
 def effective[S: Statement](
@@ -56,8 +66,7 @@ def effective[S: Statement](
     for (pid, _), s in sorted(latest.items()):
         if not s.listed:
             continue
-        played = last_played.get(pid)
-        if s.status != "available" and played is not None and played > s.observed_at:
+        if s.status != "available" and _refuted(s, last_played.get(pid)):
             continue
         cur = best.get(pid)
         if cur is None or _rank(s.source) < _rank(cur.source):

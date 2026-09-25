@@ -157,7 +157,7 @@ class _Listed:
     def __init__(self, row: m.AvailabilitySignal):
         self.row = row
         self.player_id, self.source, self.status = row.player_id, row.source, row.status
-        self.observed_at = row.observed_at
+        self.observed_at, self.expected_return = row.observed_at, row.expected_return
         self.listed = row.detail != availability.NO_LONGER_LISTED
 
 

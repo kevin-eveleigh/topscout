@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -85,7 +85,8 @@ def test_availability_rules(session, world):
     session.add_all([
         _signal(world, out_long, "out", at=now),  # no return date: out for every round
         _signal(world, back_soon, "out", at=now, returns=kick7 + timedelta(days=5)),
-        _signal(world, slipped, "out", at=now, returns=date(2026, 8, 1)),  # return passed
+        # Return passed, and he hasn't played since: it slipped.
+        _signal(world, slipped, "out", at=now, returns=CUTOFF.date() - timedelta(days=1)),
         _signal(world, doubtful, "doubtful", at=now, prob=0.25),
     ])  # fmt: skip
     session.flush()
