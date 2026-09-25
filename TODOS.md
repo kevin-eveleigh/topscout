@@ -32,8 +32,26 @@ to be measured on its own against v1:
   chance (0.4) were set by hand: there was no history to fit them on. The live
   round-by-round scoring of pre-deadline runs (from round 8) builds that history; refit
   them once a few months of it exist.
-- **Sources that disagree.** The most recent statement across injury sources wins; if two
-  sources keep contradicting each other, a player's status (and the alert) can flip. Weigh
-  sources by their track record instead.
+- **Sources that disagree.** Done in part (owner, 2026-09-25): blessuresenschorsingen
+  leads when both sources list a player, fcupdate fills, and a match played after a
+  statement (or on or after its own expected return) voids it (`core/availability.py`).
+  Before, the most recent statement won, which was really the order the sources were
+  fetched in. Still open: weigh the sources by their track record once
+  `topscout audit signals` has a few rounds of accuracy (from round 8).
 - **Double rounds and postponements in the explanation.** The player detail explains the
   first fixture of a round; a player with two matches shows only the first in full.
+
+## Ingest
+
+- **A reparse stamps each payload at its last sighting.** `Context.observed_at` is the
+  payload's `last_seen_at`, which is right live (a page flipping back to old content is
+  news now) but, on a replay, dates a page that stood unchanged for days at the end of
+  that stretch. Harmless for the injury sites today (a page lasts about one fetch;
+  no flip-backs, checked 2026-09-25), but a reparse of long-lived payloads would hide
+  statements that stood at a deadline from the audit and the as-of layer. Fix: replay at
+  `fetched_at`, and re-apply a payload that came back at the end of the one it replaced.
+- **Injury pages are stored on almost every fetch.** blessuresenschorsingen changes
+  between most 30-minute fetches, about 160 kB compressed each: some 3 GB a year (25 GB
+  free on 2026-09-25). Strip the volatile markup before hashing, or prune old payloads
+  once their parse is settled.
+
