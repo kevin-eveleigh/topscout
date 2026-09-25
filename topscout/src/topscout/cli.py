@@ -39,6 +39,20 @@ def _leakage_audit(args: argparse.Namespace) -> None:
         print(text)
 
 
+def _audit(args: argparse.Namespace) -> None:
+    from topscout.core.db import session_scope
+    from topscout.ingest import audit
+
+    since = _since(args.since) or datetime(2000, 1, 1, tzinfo=UTC)
+    with session_scope() as session:
+        text = audit.render(audit.run(session, since, datetime.now(UTC)))
+    if args.out:
+        Path(args.out).write_text(text)
+        print(f"wrote {args.out}")
+    else:
+        print(text, end="")
+
+
 def _token(args: argparse.Namespace) -> None:
     from sqlalchemy import select
 
@@ -600,6 +614,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--source", required=True, help="an adapter key, or a prefix like scorito")
     p.add_argument("--since", help="ISO date/time, or rN (since round N's window opened)")
     p.set_defaults(func=_reparse)
+
+    p = sub.add_parser("audit", help="audit the injury and lineup sources (slice 6)")
+    asub = p.add_subparsers(dest="what", required=True)
+    a = asub.add_parser("signals", help="coverage, accuracy, lineups and contradictions")
+    a.add_argument("--since", help="ISO date/time, or rN (since round N's window opened)")
+    a.add_argument("--out", help="write the Markdown report here")
+    p.set_defaults(func=_audit)
 
     p = sub.add_parser("parity", help="check the ruleset against Scorito's game data (D8)")
     p.add_argument("--season", help="season slug; default the latest")
