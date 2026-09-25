@@ -6,6 +6,13 @@ against the current model before it ships.
 
 ## Projection model v2 (slice 6, next)
 
+**Measured 2026-09-25 (`docs/backtest.md`):** the price estimate fading (fade 0.25) wins
+both development metrics (start log loss −8%, top-60 +0.8) but v2 missed the gate
+against v1 (−2.4%, inside the noise band, on about 1.4 swapped starters per fold); stale
+prices, the sub chance and the spread lost or were a wash. v1 stays live. Left open:
+the fade could be re-judged on live rounds (start log loss on who actually started, from
+round 8) without another look at the 29 folds.
+
 Model v1 passed the gate (+4.4% over Laravel run 12; a tie like for like). Ideas to work
 out in slice 6, alongside the audit of the signal sources (design doc, Next Steps), each
 to be measured on its own against v1:
