@@ -1,4 +1,4 @@
-"""Availability as structured signals (no LLM: that is slice 8, design premise 6).
+"""Availability as structured signals (no LLM: that is slice 7, design premise 6).
 
 Three sources, one change stream (`availability_signal`):
 - Scorito's own per-round flag (agent-fetched);

@@ -4,10 +4,11 @@ Open work that isn't in a slice yet. Anything that changes the numbers the solve
 goes through the identical-fold backtest gate (`topscout backtest gate`, `docs/backtest.md`)
 against the current model before it ships.
 
-## Projection model v2
+## Projection model v2 (slice 6, next)
 
 Model v1 passed the gate (+4.4% over Laravel run 12; a tie like for like). Ideas to work
-out, each to be measured on its own against v1:
+out in slice 6, alongside the audit of the signal sources (design doc, Next Steps), each
+to be measured on its own against v1:
 
 - **Let the price estimate fade for the start chance.** Own matches are discounted ×0.75
   per match back, so their total weight tops out near 4 while the price estimate always
