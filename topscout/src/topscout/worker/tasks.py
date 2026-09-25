@@ -223,6 +223,46 @@ def check_freshness(timestamp: int) -> None:
         freshness.check(session)
 
 
+# Consecutive failed checks of the public site (worker memory; a restart starts at 0).
+_site_failures = 0
+SITE_FAILURES_TO_ALERT = 2
+
+
+def check_site(now: datetime, client=None) -> bool:
+    """Is the public site answering through Caddy? The heartbeat never goes through
+    Caddy, so without this a dead proxy went unnoticed for 7 hours (2026-09-25). Two
+    failures in a row open a critical owner alert (Telegram, and healthchecks.io's
+    owner-alerts check); a success resolves it."""
+    global _site_failures
+    url = settings().public_url.rstrip("/") + "/healthz"
+    try:
+        res = (client or httpx).get(url, timeout=15)
+        ok = res.status_code < 500
+        problem = f"HTTP {res.status_code}"
+    except httpx.HTTPError as exc:
+        ok, problem = False, type(exc).__name__
+    with session_scope() as session:
+        if ok:
+            _site_failures = 0
+            alerts.resolve(session, "site_down", "public", now=now)
+            return True
+        _site_failures += 1
+        if _site_failures >= SITE_FAILURES_TO_ALERT:
+            alerts.raise_alert(
+                session, "site_down", "public",
+                f"{url} is not answering ({problem}); check Caddy on the box",
+                severity="critical", now=now,
+            )  # fmt: skip
+    return False
+
+
+@app.periodic(cron="*/5 * * * *", periodic_id="check_public_site")
+@app.task(queue="alerts", name="check_public_site")
+def check_public_site(timestamp: int) -> None:
+    if settings().fetch_sources:  # off in tests and local development
+        check_site(datetime.now(UTC))
+
+
 @app.periodic(cron="*/15 * * * *", periodic_id="notify_owner")
 @app.task(queue="alerts", name="notify_owner")
 def notify_owner(timestamp: int) -> None:

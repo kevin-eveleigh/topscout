@@ -49,7 +49,16 @@ to 90 s for the API's health check.
   running version with the new settings. The compose file's default tag is `:deployed`,
   which `deploy.sh` points at whatever it deployed. (Until 2026-09-24 the default was
   `:main`, a stale build on the box: a plain `up -d` rolled production back.)
-- **Manual deploy or rollback:** `ssh topscout /srv/topscout/deploy/deploy.sh <sha>`. The image must be on the box already, or a `docker login ghcr.io` must be in effect.
+- **Manual deploy or rollback:** `ssh topscout /srv/topscout/deploy/deploy.sh <sha>`.
+- **Caddy binds the public address only** (`TOPSCOUT_PUBLIC_IP=57.131.155.216` in `.env`):
+  `tailscale serve` holds port 443 on the Tailscale address, and a wildcard bind fails
+  whenever tailscaled starts first. That happened on the reboot after the automatic
+  updates of 2026-09-25: the site was down for 7 hours while everything else ran. A new
+  box or IP needs this line updated.
+- **The site is watched from the inside too:** the alerts worker fetches
+  `https://topscout.keyup.nl/healthz` every 5 minutes; two failures in a row open a
+  critical `site_down` owner alert (Telegram, and the healthchecks.io owner-alerts check),
+  which resolves itself when the site answers. The image must be on the box already, or a `docker login ghcr.io` must be in effect.
 
 ## Watching
 

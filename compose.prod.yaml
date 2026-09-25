@@ -68,9 +68,12 @@ services:
     image: caddy:2-alpine
     environment:
       TOPSCOUT_DOMAIN: ${TOPSCOUT_DOMAIN:?set TOPSCOUT_DOMAIN in .env}
+    # Bound to the public address only: `tailscale serve` (the admin page) holds port 443
+    # on the Tailscale address, and a wildcard bind fails when tailscaled starts first
+    # (after the reboot of 2026-09-25 Caddy stayed down). Set TOPSCOUT_PUBLIC_IP in .env.
     ports:
-      - "${TOPSCOUT_HTTP_PORT:-80}:80"
-      - "${TOPSCOUT_HTTPS_PORT:-443}:443"
+      - "${TOPSCOUT_PUBLIC_IP:-0.0.0.0}:${TOPSCOUT_HTTP_PORT:-80}:80"
+      - "${TOPSCOUT_PUBLIC_IP:-0.0.0.0}:${TOPSCOUT_HTTPS_PORT:-443}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
