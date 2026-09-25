@@ -25,6 +25,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
+from topscout.core.availability import NO_LONGER_LISTED
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report, season_for
 from topscout.ingest.parsers.scorito_game import _content
 from topscout.ingest.sources import scorito, web
@@ -124,7 +125,7 @@ def apply_statements(
             .where(m.AvailabilitySignal.id.in_(unchanged), m.AvailabilitySignal.last_seen_at < at)
             .values(last_seen_at=at)
         )
-    cleared = Statement(status="available", detail="no longer listed")
+    cleared = Statement(status="available", detail=NO_LONGER_LISTED)
     for subject, prev in latest.items():
         if subject in seen or prev.status == "available":
             continue

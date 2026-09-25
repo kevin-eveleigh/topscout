@@ -26,6 +26,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
+from topscout.core.availability import NO_LONGER_LISTED
 from topscout.ingest.parsers.availability import normalize
 from topscout.ingest.parsers.odds import TEAMS as ODDS_TEAMS
 
@@ -91,6 +92,7 @@ class Signal:
     play_probability: float | None
     expected_return: date | None
     observed_at: datetime
+    listed: bool = True  # False: the source stopped listing him (core.availability)
 
 
 @dataclass(frozen=True)
@@ -275,6 +277,7 @@ def build_inputs(
             _f(r.play_probability),
             r.expected_return,
             r.observed_at,
+            r.detail != NO_LONGER_LISTED,
         )
         for r in session.execute(
             select(S)

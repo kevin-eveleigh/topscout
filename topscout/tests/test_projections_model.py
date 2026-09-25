@@ -98,12 +98,22 @@ def test_availability_rules(session, world):
     healthy = {(p.player_id, p.round_number): p.xp for p in model.project(before)}
     assert xp[(doubtful.id, 7)] == pytest.approx(0.25 * healthy[(doubtful.id, 7)], rel=0.05)
     assert xp[(doubtful.id, 9)] > xp[(doubtful.id, 7)]  # doubtful fades beyond ten days
-    # A later statement from another source wins.
+    # blessuresenschorsingen leads: its 100% beats fcupdate's out (core.availability).
     session.add(_signal(world, out_long, "available", at=now + timedelta(hours=1),
                         source="blessuresenschorsingen"))  # fmt: skip
     session.flush()
     again = model.project(build_inputs(session, world.season, CUTOFF, (7,)))
     assert {p.player_id: p.xp for p in again}[out_long.id] > 0
+
+
+def test_a_statement_made_before_a_match_he_played_counts_no_more(session, world):
+    starter = world.players[(0, 9)]
+    last_match = max(f.kickoff_at for f in world.fixtures[6] if world.clubs[0].id in
+                     (f.home_club_id, f.away_club_id))  # fmt: skip
+    session.add(_signal(world, starter, "out", at=last_match - timedelta(days=1)))
+    session.flush()
+    got = by_player(model.project(build_inputs(session, world.season, CUTOFF, (7,))))
+    assert got[starter.id].xp > 0 and "availability" not in got[starter.id].components
 
 
 def _lineup(session, fixture, kind, entries, at):

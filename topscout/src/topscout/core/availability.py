@@ -1,0 +1,65 @@
+"""Each player's effective availability across sources: one rule, read by the projection
+model and by the availability alerts alike.
+
+Owner, 2026-09-25, after the first look at the live sources (slice 6):
+
+- **A source's latest statement stands until the source changes it.** A player a source
+  stops listing gets a "no longer listed" row: that source then says nothing about him.
+- **A match played voids a statement.** A player who played in a match that kicked off
+  after the source made its statement has proved it wrong (fcupdate keeps players listed
+  weeks after their return). The statement is ignored until the source says something
+  new, which then counts again.
+- **blessuresenschorsingen leads, fcupdate fills.** When both list a player, the source
+  first in `SOURCE_PRIORITY` counts: blessuresenschorsingen grades a play probability,
+  fcupdate only says out or "niet fit". Before this, the most recent statement won, which
+  in practice was the order the sources were fetched in.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from datetime import datetime
+from typing import Protocol
+
+SOURCE_PRIORITY = ("blessuresenschorsingen", "fcupdate")
+NO_LONGER_LISTED = "no longer listed"
+
+
+class Statement(Protocol):
+    @property
+    def player_id(self) -> int: ...
+    @property
+    def source(self) -> str: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def observed_at(self) -> datetime: ...
+    @property
+    def listed(self) -> bool: ...
+
+
+def _rank(source: str) -> tuple[int, str]:
+    order = SOURCE_PRIORITY.index(source) if source in SOURCE_PRIORITY else len(SOURCE_PRIORITY)
+    return order, source
+
+
+def effective[S: Statement](
+    statements: Iterable[S], last_played: Mapping[int, datetime]
+) -> dict[int, S]:
+    """The statement that counts per player. `statements` in the order they were observed;
+    `last_played` the kickoff of each player's latest match with minutes. A player missing
+    from the result has no standing statement: he counts as available."""
+    latest: dict[tuple[int, str], S] = {}
+    for s in statements:
+        latest[(s.player_id, s.source)] = s
+    best: dict[int, S] = {}
+    for (pid, _), s in sorted(latest.items()):
+        if not s.listed:
+            continue
+        played = last_played.get(pid)
+        if s.status != "available" and played is not None and played > s.observed_at:
+            continue
+        cur = best.get(pid)
+        if cur is None or _rank(s.source) < _rank(cur.source):
+            best[pid] = s
+    return best

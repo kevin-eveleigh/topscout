@@ -245,10 +245,36 @@ def test_one_alert_per_availability_change_and_none_at_first_run(session):
     signal(session, world, owned, "out", "fcupdate", t0 + timedelta(minutes=20), "injury")
     tasks.tick(t0 + timedelta(minutes=21))
     assert len([t for t in texts() if "valt af" in t]) == 1
+    # fcupdate clearing him is no news while blessuresenschorsingen, which leads, says out.
     signal(session, world, owned, "available", "fcupdate", t0 + timedelta(hours=3))
     tasks.tick(t0 + timedelta(hours=3, minutes=1))
+    assert [t for t in texts() if "weer fit" in t] == []
+    signal(session, world, owned, "available", "blessuresenschorsingen", t0 + timedelta(hours=4))
+    tasks.tick(t0 + timedelta(hours=4, minutes=1))
     assert len([t for t in texts() if "weer fit" in t]) == 1
     assert len(rows("avail")) == 2
+
+
+def test_a_match_he_played_makes_him_fit_again(session):
+    world = cw.build(session)
+    linked_user(session, world)
+    owned, bench = cw.squad_ids(world)[0], world.players[(5, 1)].id  # the bench never plays
+    t0 = world.rounds[5].deadline_at - timedelta(days=6)
+    signal(session, world, bench, "out", "fcupdate", t0 - timedelta(days=1))
+    tasks.tick(t0)  # the first run only seeds the state
+    signal(session, world, owned, "out", "fcupdate", t0 + timedelta(minutes=5), "injury")
+    tasks.tick(t0 + timedelta(minutes=10))
+    tasks.tick(t0 + timedelta(minutes=11))
+    assert len([t for t in texts() if "valt af" in t]) == 1
+    fixture = next(f for f in world.fixtures[5] if world.clubs[0].id in
+                   (f.home_club_id, f.away_club_id))  # fmt: skip
+    fixture.status, fixture.kickoff_at = "played", t0 + timedelta(days=1)
+    session.add(m.Appearance(fixture_id=fixture.id, player_id=owned, club_id=world.clubs[0].id,
+                             minutes=90, started=True, provenance="manual"))  # fmt: skip
+    session.commit()
+    tasks.tick(t0 + timedelta(days=1, hours=3))
+    tasks.tick(t0 + timedelta(days=1, hours=3, minutes=1))
+    assert len([t for t in texts() if "weer fit" in t]) == 1
 
 
 # --- the owner's ops alerts ------------------------------------------------------------------

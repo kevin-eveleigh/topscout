@@ -18,10 +18,11 @@ target round:
   the chance of a win. Club strengths come from a ridge-regularized Poisson fit on
   results before the cutoff; variant `odds` uses bookmaker odds fetched before the
   cutoff where they exist.
-- **Availability and lineups** (live only: the 2025-26 folds have neither): a player
-  reported out plays no part until his expected return; doubtful scales by the source's
-  play probability; a confirmed lineup settles who starts; a predicted one moves p_start
-  halfway toward it. These rules are pre-registered constants, unvalidated by the gate.
+- **Availability and lineups** (live only: the 2025-26 folds have neither): the statement
+  that counts comes from `core.availability`; a player reported out plays no part until
+  his expected return; doubtful scales by the source's play probability; a confirmed
+  lineup settles who starts; a predicted one moves p_start halfway toward it. These rules
+  are pre-registered constants, unvalidated by the gate.
 
 A round's xp is the sum over the club's fixtures in it, so blank and double rounds need
 no special case. Everything iterates in sorted order: the same inputs give the same
@@ -37,6 +38,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
+from topscout.core.availability import effective
 from topscout.projections.asof import (
     AppearanceRow,
     FixtureRow,
@@ -291,22 +293,14 @@ class _Usage:
     prior: list = field(default_factory=lambda: [0.0, 0.0, 0.0, 0])
 
 
-def _latest_availability(signals: tuple[Signal, ...]) -> dict[int, Signal]:
-    """Each source's latest statement per player; across sources the most recent wins
-    (on a tie, the more pessimistic)."""
-    severity = {"available": 0, "doubtful": 1, "out": 2}
-    per_source: dict[tuple[int, str], Signal] = {}
-    for s in signals:  # ordered by observed_at
-        per_source[(s.player_id, s.source)] = s
-    best: dict[int, Signal] = {}
-    for (pid, _), s in sorted(per_source.items()):
-        cur = best.get(pid)
-        if cur is None or (s.observed_at, severity[s.status]) > (
-            cur.observed_at,
-            severity[cur.status],
-        ):
-            best[pid] = s
-    return best
+def _latest_availability(inputs: FoldInputs) -> dict[int, Signal]:
+    """The statement that counts per player (`core.availability`: blessuresenschorsingen
+    leads, fcupdate fills, a match played since voids a statement)."""
+    last_played: dict[int, datetime] = {}
+    for a in inputs.appearances:
+        if a.minutes > 0:
+            last_played[a.player_id] = max(a.kickoff_at, last_played.get(a.player_id, a.kickoff_at))
+    return effective(inputs.signals, last_played)
 
 
 def _availability(s: Signal | None, kickoff: datetime, as_of: datetime, params: Params) -> float:
@@ -530,7 +524,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
         }
 
     # 5. Availability and lineups known at the cutoff.
-    availability = _latest_availability(inputs.signals)
+    availability = _latest_availability(inputs)
     lineups: dict[int, dict[str, list[LineupEntry]]] = defaultdict(lambda: defaultdict(list))
     for e in inputs.lineups:
         lineups[e.fixture_id][e.source].append(e)

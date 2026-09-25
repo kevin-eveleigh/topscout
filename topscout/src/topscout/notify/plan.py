@@ -10,10 +10,10 @@ deadline.
 - **Nudge:** 14:00 local on the deadline's day for an evening deadline (17:00 or later),
   else 19:00 local the evening before.
 - **Final call (T-30):** 30 minutes before the deadline.
-- **Availability:** each player's effective status is the most recent statement across
-  sources (as the model reads it). A change of status writes one `availability_change`,
-  which fans out once to every user whose current roster holds the player. The first
-  run only seeds the table, so a deploy doesn't flood anyone.
+- **Availability:** each player's effective status is the statement that counts across
+  sources (`core.availability`, the rule the model reads). A change of status writes one
+  `availability_change`, which fans out once to every user whose current roster holds
+  the player. The first run only seeds the table, so a deploy doesn't flood anyone.
 """
 
 from __future__ import annotations
@@ -22,11 +22,11 @@ import hashlib
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from topscout.coach import teams
-from topscout.core import alerts
+from topscout.core import alerts, availability
 from topscout.core import models as m
 from topscout.notify import outbox
 
@@ -132,15 +132,33 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
 
 # --- availability ------------------------------------------------------------------------
 
-EFFECTIVE = text(
-    """
-    SELECT DISTINCT ON (player_id) player_id, id, status, reason, expected_return, detail,
-           source, observed_at
-    FROM availability_signal
-    WHERE player_id IS NOT NULL
-    ORDER BY player_id, observed_at DESC, id DESC
-    """
-)
+
+def effective_statements(session: Session) -> dict[int, m.AvailabilitySignal]:
+    """Per player, the statement that counts (`core.availability`, the model's rule)."""
+    S = m.AvailabilitySignal
+    signals = session.scalars(
+        select(S).where(S.player_id.is_not(None)).order_by(S.observed_at, S.id)
+    ).all()
+    A, F = m.Appearance, m.Fixture
+    last_played = dict(
+        session.execute(
+            select(A.player_id, func.max(F.kickoff_at))
+            .join(F, F.id == A.fixture_id)
+            .where(A.minutes > 0, F.status == "played")
+            .group_by(A.player_id)
+        ).all()
+    )
+    return availability.effective((_Listed(s) for s in signals), last_played)
+
+
+class _Listed:
+    """An `availability_signal` row as a `core.availability.Statement`."""
+
+    def __init__(self, row: m.AvailabilitySignal):
+        self.row = row
+        self.player_id, self.source, self.status = row.player_id, row.source, row.status
+        self.observed_at = row.observed_at
+        self.listed = row.detail != availability.NO_LONGER_LISTED
 
 
 def detect_availability(session: Session, now: datetime) -> int:
@@ -149,35 +167,39 @@ def detect_availability(session: Session, now: datetime) -> int:
     - Same status as before: only the details (reason, expected return) are refreshed.
     - A player seen for the first time: news only if he isn't available (and never
       while seeding an empty table).
+    - No statement counts any more (every source stopped listing him, or a match he
+      played voided them): he is available.
     - A different status: news."""
     current = {s.player_id: s for s in session.scalars(select(m.AvailabilityState))}
     seeding = not current
+    standing = {pid: x.row for pid, x in effective_statements(session).items()}
     changes = 0
-    for row in session.execute(EFFECTIVE):
-        state = current.get(row.player_id)
+    for pid in sorted(set(standing) | set(current)):
+        row = standing.get(pid)
+        status = row.status if row is not None else "available"
+        state = current.get(pid)
         previous = state.status if state is not None else None
+        changed_at = row.observed_at if row is not None else now
         if state is None:
-            state = m.AvailabilityState(player_id=row.player_id, changed_at=row.observed_at)
+            state = m.AvailabilityState(player_id=pid, changed_at=changed_at)
             session.add(state)
-        elif previous != row.status:
-            state.changed_at = row.observed_at
-        state.status, state.reason, state.expected_return = (
-            row.status,
-            row.reason,
-            row.expected_return,
-        )
-        state.signal_id = row.id
+        elif previous != status:
+            state.changed_at = changed_at
+        state.status = status
+        state.reason = row.reason if row is not None else None
+        state.expected_return = row.expected_return if row is not None else None
+        state.signal_id = row.id if row is not None else None
         first_seen = previous is None
-        news = (previous != row.status) and not (
-            first_seen and (seeding or row.status == "available")
-        )
+        news = (previous != status) and not (first_seen and (seeding or status == "available"))
         if not news:
             continue
         session.add(
             m.AvailabilityChange(
-                player_id=row.player_id, previous_status=previous, status=row.status,
-                reason=row.reason, expected_return=row.expected_return, detail=row.detail,
-                source=row.source, signal_id=row.id, changed_at=now,
+                player_id=pid, previous_status=previous, status=status,
+                reason=state.reason, expected_return=state.expected_return,
+                detail=row.detail if row is not None else None,
+                source=row.source if row is not None else None,
+                signal_id=state.signal_id, changed_at=now,
             )
         )  # fmt: skip
         changes += 1
