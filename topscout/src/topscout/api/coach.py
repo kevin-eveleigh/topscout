@@ -149,6 +149,68 @@ class FixtureLine(BaseModel):
     result: float | None = None
 
 
+class BreakdownMatch(BaseModel):
+    kickoff_at: datetime
+    opponent: str
+    home: bool
+    role: str  # S (started), I (came on), - (didn't play)
+    weight: float
+
+
+class BreakdownPriorSeason(BaseModel):
+    matches: int
+    starts: float
+    subs: float
+    weight: float
+
+
+class BreakdownPrice(BaseModel):
+    start: float
+    sub: float
+    k: float
+
+
+class BreakdownWeighted(BaseModel):
+    starts: float
+    subs: float
+    total: float
+
+
+class BreakdownPart(BaseModel):
+    part: str  # attack | clean_sheet | conceded | result | base
+    own: float | None
+    prior: float
+    blended: float
+    factor: float
+    value: float
+
+
+class BreakdownPoints(BaseModel):
+    n: float
+    parts: list[BreakdownPart]
+
+
+class Breakdown(BaseModel):
+    """How the expected points were built (coach/explain.py)."""
+
+    start_chance: float
+    sub_chance: float
+    base_start: float
+    base_sub: float
+    pts_start: float
+    pts_sub: float
+    normal_start: float
+    range: list[float]  # [10th, 90th percentile]
+    decay: float
+    matches: list[BreakdownMatch]
+    prior_season: BreakdownPriorSeason | None
+    price_prior: BreakdownPrice
+    weighted: BreakdownWeighted
+    rate_k: float
+    per_start: BreakdownPoints
+    per_sub: BreakdownPoints
+
+
 class PlayerLine(BaseModel):
     player_id: int
     name: str
@@ -162,6 +224,7 @@ class PlayerLine(BaseModel):
     lineup: list[str] = Field(default_factory=list)
     on_market: bool = True
     fixtures: list[FixtureLine] = Field(default_factory=list)
+    breakdown: Breakdown | None = None
 
 
 class Prediction(BaseModel):

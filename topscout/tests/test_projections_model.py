@@ -180,3 +180,39 @@ def test_the_same_inputs_give_the_same_run(session, world):
 def test_unknown_variant_is_refused():
     with pytest.raises(ValueError):
         model.Params(variant="vibes")
+
+
+def test_the_explanation_rebuilds_every_number(session, world):
+    """The web app's 'how is this calculated' reads `components["why"]`: from it alone,
+    the start and sub chances and the points per start and per sub must come out exactly."""
+    inputs = build_inputs(session, world.season, pw.deadline(7) - timedelta(hours=2), (7, 8))
+    checked = 0
+    for p in model.project(inputs):
+        c = p.components
+        if "why" not in c:
+            continue
+        why, (matches, base_start, base_sub) = c["why"], c["usage"]
+        started, subbed, total = why["totals"]
+        k, (prior_start, prior_sub) = why["usage_k"], why["usage_prior"]
+        assert sum(r[2] for r in why["recent"]) + why["prior_season"][2] == pytest.approx(
+            total, abs=1e-3
+        )
+        assert len(why["recent"]) == matches
+        ps = (started + k * prior_start) / (total + k)
+        assert ps == pytest.approx(base_start, abs=2e-3)
+        pb = min((subbed + k * prior_sub) / (total + k), 1 - ps)
+        assert pb == pytest.approx(base_sub, abs=2e-3)
+        for kind, rates in (("start", c["per_start"]), ("sub", c["per_sub"])):
+            part = why[kind]
+            for i, name in enumerate(model.PARTS):
+                own = part["own"][name] or 0.0
+                rebuilt = (own * part["n"] + why["rate_k"] * part["prior"][name]) / (
+                    part["n"] + why["rate_k"]
+                )
+                assert rebuilt == pytest.approx(rates[i], abs=0.02), (p.player_id, kind, name)
+        for f in c["fixtures"]:
+            if f.get("lineup") is None:  # no lineup or availability adjustment here
+                pts = sum(r * mlt for r, mlt in zip(c["per_start"][:4], f["mult"], strict=True))
+                assert pts + c["per_start"][4] == pytest.approx(f["pts_start"], abs=0.2)
+        checked += 1
+    assert checked > 50

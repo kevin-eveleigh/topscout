@@ -65,6 +65,277 @@
     "title": "AvailabilityOut",
     "type": "object"
    },
+   "Breakdown": {
+    "description": "How the expected points were built (coach/explain.py).",
+    "properties": {
+     "base_start": {
+      "title": "Base Start",
+      "type": "number"
+     },
+     "base_sub": {
+      "title": "Base Sub",
+      "type": "number"
+     },
+     "decay": {
+      "title": "Decay",
+      "type": "number"
+     },
+     "matches": {
+      "items": {
+       "$ref": "#/components/schemas/BreakdownMatch"
+      },
+      "title": "Matches",
+      "type": "array"
+     },
+     "normal_start": {
+      "title": "Normal Start",
+      "type": "number"
+     },
+     "per_start": {
+      "$ref": "#/components/schemas/BreakdownPoints"
+     },
+     "per_sub": {
+      "$ref": "#/components/schemas/BreakdownPoints"
+     },
+     "price_prior": {
+      "$ref": "#/components/schemas/BreakdownPrice"
+     },
+     "prior_season": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BreakdownPriorSeason"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pts_start": {
+      "title": "Pts Start",
+      "type": "number"
+     },
+     "pts_sub": {
+      "title": "Pts Sub",
+      "type": "number"
+     },
+     "range": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Range",
+      "type": "array"
+     },
+     "rate_k": {
+      "title": "Rate K",
+      "type": "number"
+     },
+     "start_chance": {
+      "title": "Start Chance",
+      "type": "number"
+     },
+     "sub_chance": {
+      "title": "Sub Chance",
+      "type": "number"
+     },
+     "weighted": {
+      "$ref": "#/components/schemas/BreakdownWeighted"
+     }
+    },
+    "required": [
+     "start_chance",
+     "sub_chance",
+     "base_start",
+     "base_sub",
+     "pts_start",
+     "pts_sub",
+     "normal_start",
+     "range",
+     "decay",
+     "matches",
+     "prior_season",
+     "price_prior",
+     "weighted",
+     "rate_k",
+     "per_start",
+     "per_sub"
+    ],
+    "title": "Breakdown",
+    "type": "object"
+   },
+   "BreakdownMatch": {
+    "properties": {
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "kickoff_at": {
+      "format": "date-time",
+      "title": "Kickoff At",
+      "type": "string"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "kickoff_at",
+     "opponent",
+     "home",
+     "role",
+     "weight"
+    ],
+    "title": "BreakdownMatch",
+    "type": "object"
+   },
+   "BreakdownPart": {
+    "properties": {
+     "blended": {
+      "title": "Blended",
+      "type": "number"
+     },
+     "factor": {
+      "title": "Factor",
+      "type": "number"
+     },
+     "own": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Own"
+     },
+     "part": {
+      "title": "Part",
+      "type": "string"
+     },
+     "prior": {
+      "title": "Prior",
+      "type": "number"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "part",
+     "own",
+     "prior",
+     "blended",
+     "factor",
+     "value"
+    ],
+    "title": "BreakdownPart",
+    "type": "object"
+   },
+   "BreakdownPoints": {
+    "properties": {
+     "n": {
+      "title": "N",
+      "type": "number"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/BreakdownPart"
+      },
+      "title": "Parts",
+      "type": "array"
+     }
+    },
+    "required": [
+     "n",
+     "parts"
+    ],
+    "title": "BreakdownPoints",
+    "type": "object"
+   },
+   "BreakdownPrice": {
+    "properties": {
+     "k": {
+      "title": "K",
+      "type": "number"
+     },
+     "start": {
+      "title": "Start",
+      "type": "number"
+     },
+     "sub": {
+      "title": "Sub",
+      "type": "number"
+     }
+    },
+    "required": [
+     "start",
+     "sub",
+     "k"
+    ],
+    "title": "BreakdownPrice",
+    "type": "object"
+   },
+   "BreakdownPriorSeason": {
+    "properties": {
+     "matches": {
+      "title": "Matches",
+      "type": "integer"
+     },
+     "starts": {
+      "title": "Starts",
+      "type": "number"
+     },
+     "subs": {
+      "title": "Subs",
+      "type": "number"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "matches",
+     "starts",
+     "subs",
+     "weight"
+    ],
+    "title": "BreakdownPriorSeason",
+    "type": "object"
+   },
+   "BreakdownWeighted": {
+    "properties": {
+     "starts": {
+      "title": "Starts",
+      "type": "number"
+     },
+     "subs": {
+      "title": "Subs",
+      "type": "number"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "starts",
+     "subs",
+     "total"
+    ],
+    "title": "BreakdownWeighted",
+    "type": "object"
+   },
    "FixtureLine": {
     "properties": {
      "attack": {
@@ -342,6 +613,16 @@
        }
       ],
       "title": "Availability"
+     },
+     "breakdown": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Breakdown"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "captain": {
       "default": false,

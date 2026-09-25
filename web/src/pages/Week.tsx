@@ -5,7 +5,7 @@ import type { PlayerLine, Week } from "../api/client";
 import { api } from "../api/client";
 import { useWeek } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
-import { countdown, num, pct, stamp, when } from "../format";
+import { countdown, num, POSITION_LABEL, stamp, when } from "../format";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
  * captain and match of the week, last round, then the sync details. */
@@ -198,34 +198,166 @@ function Token({ p, selected, onSelect, small = false }: {
   );
 }
 
+const PART_LABEL: Record<string, string> = {
+  attack: "Goals en assists",
+  clean_sheet: "De nul",
+  conceded: "Tegengoals",
+  result: "Winst",
+  base: "Speeltijd, kaarten e.d.",
+};
+const ROLE_LABEL: Record<string, string> = { S: "basis", I: "invaller", "-": "niet gespeeld" };
+
+function Percent({ v }: { v: number }) {
+  return <>{Math.round(v * 100)}%</>;
+}
+
+/** Variant B (owner, 2026-09-25): the chances, what each outcome is worth, and how wide
+ * the result can go; "Hoe is dit berekend?" opens the tables behind every number. */
 function PlayerDetail({ p }: { p: PlayerLine }) {
+  const b = p.breakdown;
+  const f = (p.fixtures ?? [])[0];
+  const head = (
+    <div className="detail-head">
+      <b>{p.name}{p.captain && <span className="cap" aria-label="kapitein">C</span>}</b>
+      <span className="xp-big num">{num(p.xp)}</span>
+    </div>
+  );
+  const sub = (
+    <div className="muted" style={{ justifyContent: "flex-start", gap: 6 }}>
+      {p.club} · {POSITION_LABEL[p.position] ?? p.position}
+      {tags(p).map((t) => <span key={t.text} className={`tag ${t.tone}`}>{t.text}</span>)}
+    </div>
+  );
+  if (!b) {
+    return <div className="detail pitch-detail" aria-live="polite">{head}{sub}</div>;
+  }
+  const none = Math.max(0, 1 - b.start_chance - b.sub_chance);
+  const vsNormal = b.normal_start ? b.pts_start / b.normal_start - 1 : 0;
+  const tone = vsNormal <= -0.1 ? "down" : vsNormal >= 0.1 ? "up" : "flat";
+  const seg = (v: number) => ({ width: `${Math.max(v * 100, v > 0 ? 6 : 0)}%` });
   return (
     <div className="detail pitch-detail" aria-live="polite">
-      <div className="detail-head">
-        <b>{p.name}{p.captain && <span className="cap" aria-label="kapitein">C</span>}</b>
-        <span className="muted">{p.club} · {p.position}</span>
+      {head}
+      {sub}
+      <div className="probbar" role="img"
+           aria-label={`Start ${Math.round(b.start_chance * 100)}%, invaller ${Math.round(b.sub_chance * 100)}%, speelt niet ${Math.round(none * 100)}%`}>
+        {b.start_chance > 0 && <span className="p-start" style={seg(b.start_chance)}>start <Percent v={b.start_chance} /></span>}
+        {b.sub_chance > 0.02 && <span className="p-sub" style={seg(b.sub_chance)}><Percent v={b.sub_chance} /></span>}
+        {none > 0.02 && <span className="p-none" style={seg(none)}><Percent v={none} /></span>}
       </div>
-      {tags(p).length > 0 && (
-        <div style={{ justifyContent: "flex-start" }}>
-          {tags(p).map((t) => <span key={t.text} className={`tag ${t.tone}`} style={{ marginLeft: 0, marginRight: 6 }}>{t.text}</span>)}
+      <div className="scen">
+        <div>als hij start<b className="num">{num(b.pts_start)}</b></div>
+        <div>als hij invalt<b className="num">{num(b.pts_sub)}</b></div>
+        <div>speelt niet<b className="num">0</b></div>
+      </div>
+      <div className="spread">
+        <span>Meestal tussen <b className="num">{num(b.range[0], 0)}</b> en <b className="num">{num(b.range[1], 0)}</b> punten</span>
+        <span className="faint">8 van de 10 keer</span>
+      </div>
+      {f && (
+        <div className="matchline">
+          <span>{f.home ? "Thuis" : "Uit"} tegen {f.opponent}{f.kickoff_at && <small>{when(f.kickoff_at)}</small>}</span>
+          <b className={tone}>{vsNormal >= 0 ? "+" : "−"}{Math.abs(Math.round(vsNormal * 100))}% t.o.v. normaal</b>
         </div>
       )}
-      {(p.fixtures ?? []).map((f, i) => (
-        <div key={i}>
-          <span>Wedstrijd</span>
-          <b>{f.home ? "thuis" : "uit"} tegen {f.opponent}{f.kickoff_at ? `, ${when(f.kickoff_at)}` : ""}</b>
-        </div>
-      ))}
-      <div><span>Kans op basis</span><b>{pct(p.p_start)}</b></div>
-      <div><span>Opstelling</span><b>{lineupNote(p.lineup ?? [])}</b></div>
-      {(p.fixtures ?? []).map((f, i) => (
-        <div key={`m${i}`}>
-          <span>Wedstrijdfactor aanval · nul · winst</span>
-          <b className="num">×{num(f.attack, 2)} · ×{num(f.clean_sheet, 2)} · ×{num(f.result, 2)}</b>
-        </div>
-      ))}
-      <div><span>Verwachte punten</span><b>{num(p.xp)}</b></div>
+      {p.captain && (
+        <div className="matchline"><span>Als kapitein telt hij dubbel</span><b className="up num">{num((p.xp ?? 0) * 2)}</b></div>
+      )}
+      <details className="howto">
+        <summary>Hoe is dit berekend?</summary>
+        <Calculation b={b} p={p} />
+      </details>
     </div>
+  );
+}
+
+function Calculation({ b, p }: { b: NonNullable<PlayerLine["breakdown"]>; p: PlayerLine }) {
+  const k = b.price_prior.k;
+  const adjusted = Math.abs(b.start_chance - b.base_start) > 0.005;
+  return (
+    <div className="calc">
+      <h4>Kans op een basisplaats: <Percent v={b.start_chance} /></h4>
+      <p className="faint">
+        Zijn wedstrijden bij {p.club} dit seizoen, de laatste eerst. Elke eerdere wedstrijd telt
+        ×{num(b.decay, 2)} van de volgende.
+      </p>
+      <table>
+        <thead><tr><th>Wedstrijd</th><th>Rol</th><th className="r">Telt</th></tr></thead>
+        <tbody>
+          {b.matches.map((m, i) => (
+            <tr key={i} className={m.role === "S" ? "" : "dim"}>
+              <td>{new Date(m.kickoff_at).toLocaleDateString("nl-NL", { day: "numeric", month: "short" })} {m.home ? "thuis" : "uit"} {m.opponent}</td>
+              <td>{ROLE_LABEL[m.role] ?? m.role}</td>
+              <td className="r num">×{num(m.weight, 2)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td>Vorig seizoen (telt half)</td>
+            <td colSpan={2} className="r">
+              {b.prior_season
+                ? `${b.prior_season.matches} wedstrijden, gewicht ${num(b.prior_season.weight, 2)}`
+                : "geen Eredivisie"}
+            </td>
+          </tr>
+          <tr>
+            <td>Schatting op prijs en positie</td>
+            <td><Percent v={b.price_prior.start} /> basis</td>
+            <td className="r num">×{num(k, 0)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="formula num">
+        ({num(b.weighted.starts, 2)} basis + {num(k, 0)} × {num(b.price_prior.start, 2)}) ÷
+        ({num(b.weighted.total, 2)} + {num(k, 0)}) = <b><Percent v={b.base_start} /></b>
+        {adjusted && <> → <b><Percent v={b.start_chance} /></b> ({p.availability ? `${STATUS[p.availability as keyof typeof STATUS] ?? p.availability}, ` : ""}{lineupNote(p.lineup ?? [])})</>}
+      </p>
+      <p className="faint">Invallen gaat op dezelfde manier: <Percent v={b.sub_chance} />.</p>
+
+      <PointsTable title="Punten per basisplaats" total={b.pts_start} block={b.per_start} k={b.rate_k} kind="basisplaatsen" />
+      <PointsTable title="Punten per invalbeurt" total={b.pts_sub} block={b.per_sub} k={b.rate_k} kind="invalbeurten" short />
+
+      <h4>Samen: {num(p.xp)} verwacht</h4>
+      <p className="formula num">
+        <Percent v={b.start_chance} /> × {num(b.pts_start)} + <Percent v={b.sub_chance} /> × {num(b.pts_sub)} ={" "}
+        <b>{num(b.start_chance * b.pts_start + b.sub_chance * b.pts_sub)}</b>
+      </p>
+    </div>
+  );
+}
+
+function PointsTable({ title, total, block, k, kind, short = false }: {
+  title: string; total: number; k: number; kind: string; short?: boolean;
+  block: NonNullable<PlayerLine["breakdown"]>["per_start"];
+}) {
+  return (
+    <>
+      <h4>{title}: {num(total)}</h4>
+      {short ? (
+        <p className="faint">Op dezelfde manier, over {num(block.n, block.n % 1 ? 1 : 0)} {kind}.</p>
+      ) : (
+        <p className="faint">
+          Zijn eigen gemiddelde over {num(block.n, block.n % 1 ? 1 : 0)} {kind} (vorig seizoen telt
+          half), gemengd met een schatting op prijs en positie die telt als {num(k, 0)} {kind}. Dan
+          × de wedstrijdfactor: deze wedstrijd tegenover zijn gemiddelde wedstrijd.
+        </p>
+      )}
+      <table>
+        <thead><tr><th>Soort</th><th className="r">Eigen</th><th className="r">Schatting</th><th className="r">Samen</th><th className="r">×</th><th className="r">Nu</th></tr></thead>
+        <tbody>
+          {block.parts.map((r) => (
+            <tr key={r.part}>
+              <td>{PART_LABEL[r.part] ?? r.part}</td>
+              <td className="r num">{r.own === null ? "–" : num(r.own)}</td>
+              <td className="r num">{num(r.prior)}</td>
+              <td className="r num">{num(r.blended)}</td>
+              <td className="r num">{r.part === "base" ? "" : num(r.factor, 2)}</td>
+              <td className="r num"><b>{num(r.value)}</b></td>
+            </tr>
+          ))}
+          <tr className="total"><td colSpan={5}>Totaal</td><td className="r num"><b>{num(total)}</b></td></tr>
+        </tbody>
+      </table>
+    </>
   );
 }
 

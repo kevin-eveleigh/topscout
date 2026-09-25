@@ -284,6 +284,11 @@ class _Usage:
     subbed: float = 0.0
     total: float = 0.0
     matches: int = 0
+    # For the explanation only (never read by the model): this season's club matches,
+    # newest first, as [fixture id, role S/I/-, weight], and the prior season's weighted
+    # starts, subs and total.
+    recent: list = field(default_factory=list)
+    prior: list = field(default_factory=lambda: [0.0, 0.0, 0.0, 0])
 
 
 def _latest_availability(signals: tuple[Signal, ...]) -> dict[int, Signal]:
@@ -364,6 +369,8 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             u.subbed += weight * bool(a and not a.started and a.minutes > 0)
             u.total += weight
             u.matches += 1
+            role = "-" if not (a and a.minutes > 0) else ("S" if a.started else "I")
+            u.recent.append([f.id, role, round(weight, 4)])
             weight *= params.usage_decay
         # The prior season, as older matches: the club he played most for.
         prior_apps = [a for a in apps.values() if a.season_id != current]
@@ -381,6 +388,10 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 u.started += w * bool(a and a.started and a.minutes > 0)
                 u.subbed += w * bool(a and not a.started and a.minutes > 0)
                 u.total += w
+                u.prior[0] += w * bool(a and a.started and a.minutes > 0)
+                u.prior[1] += w * bool(a and not a.started and a.minutes > 0)
+                u.prior[2] += w
+                u.prior[3] += 1
                 w *= params.usage_decay
         usage[pid] = u
 
@@ -401,11 +412,14 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
         start_prior[pos] = fit
         sub_prior[pos] = sum(s * w for s, w in subs) / sum(w for _, w in subs) if subs else 0.15
 
-    def p_usage(pid: int) -> tuple[float, float]:
-        listing, u = pool[pid], usage[pid]
+    def usage_prior(pid: int) -> tuple[float, float]:
+        listing = pool[pid]
         a, b = start_prior[listing.position]
-        prior_start = min(0.97, max(0.02, a + b * _price_m(listing.price)))
-        prior_sub = sub_prior[listing.position]
+        return min(0.97, max(0.02, a + b * _price_m(listing.price))), sub_prior[listing.position]
+
+    def p_usage(pid: int) -> tuple[float, float]:
+        u = usage[pid]
+        prior_start, prior_sub = usage_prior(pid)
         k = params.usage_prior_matches
         ps = (u.started + k * prior_start) / (u.total + k)
         pb = (u.subbed + k * prior_sub) / (u.total + k)
@@ -448,6 +462,18 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 # Only per-start points get a price slope; sub appearances are too few.
                 fit = _wls(xs, ys, ws) if started else None
                 rate_prior[(pos, started, part)] = fit or (mean, 0.0)
+
+    def rate_parts(pid: int, started: bool) -> dict:
+        """Explanation only: appearances, own average and price prior per component."""
+        listing, key = pool[pid], (pid, started)
+        n = counts.get(key, 0.0)
+        own, prior = {}, {}
+        for part in PARTS:
+            a, b = rate_prior[(listing.position, started, part)]
+            pr = a + b * _price_m(listing.price)
+            prior[part] = round(max(0.0, pr) if part != "conceded" else pr, 2)
+            own[part] = round(sums[key][part] / n, 2) if key in sums and n else None
+        return {"n": round(n, 2), "own": own, "prior": prior}
 
     def rates(pid: int, started: bool) -> tuple[dict[str, float], float]:
         listing = pool[pid]
@@ -610,6 +636,25 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                                     round(base_sub, 3),
                                 ],
                                 "per_start": [round(start_rates[p], 2) for p in PARTS],
+                                "per_sub": [round(sub_rates[p], 2) for p in PARTS],
+                                # How the numbers above were built (docs/web.md): the
+                                # recency-weighted matches, the price priors, and each
+                                # point type's own average against its prior.
+                                "why": {
+                                    "recent": usage[pid].recent[:12],
+                                    "prior_season": [round(x, 3) for x in usage[pid].prior],
+                                    "usage_prior": [round(x, 3) for x in usage_prior(pid)],
+                                    "usage_k": params.usage_prior_matches,
+                                    "decay": params.usage_decay,
+                                    "totals": [
+                                        round(usage[pid].started, 3),
+                                        round(usage[pid].subbed, 3),
+                                        round(usage[pid].total, 3),
+                                    ],
+                                    "rate_k": params.rate_prior_apps,
+                                    "start": rate_parts(pid, True),
+                                    "sub": rate_parts(pid, False),
+                                },
                             }
                             if rnd == first
                             else {}

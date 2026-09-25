@@ -40,9 +40,16 @@ Top to bottom (owner's order):
    colours with his surname and xp, a C badge for the captain and a red or amber dot
    when something matters (out, doubtful, bench expected, not on the market). The
    formation (e.g. 3-4-3) sits above the pitch. Bench (telt 50%) and tribune follow as
-   smaller shirts on a dark strip. **Tap a player** for the detail under the pitch: the
-   fixture(s), start chance, lineup note, the fixture factors (aanval, nul, winst) and
-   his tags.
+   smaller shirts on a dark strip. **Tap a player** for the detail under the pitch
+   (variant B, owner 2026-09-25): a bar of start / invaller / speelt niet, the points in
+   each case, "meestal tussen X en Y" (the model's own 10th-90th percentile, floored at
+   0), the match against his normal match, and the captain's double. **"Hoe is dit
+   berekend?"** opens the tables behind every number, read back from the run's stored
+   explanation (`components.why`, coach/explain.py): his recent club matches with their
+   weights, last season, the price estimate and the formula for the start chance; per
+   point type his own average, the estimate, the blend, the match factor and the result,
+   for a start and for a sub appearance; and the final sum. Only point types that count
+   for his position appear.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
    the week with the pick (no points blurb).
 5. **Vorige ronde**: what the advice scored, and the prediction's points.

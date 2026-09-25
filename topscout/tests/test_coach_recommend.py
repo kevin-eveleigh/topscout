@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import func, select
 
 from engine.ruleset import load_ruleset
@@ -114,3 +115,22 @@ def test_a_player_who_left_the_market_still_gets_a_role(session):
     assert rec.status == "ok"
     assert gone in rec.tribune or gone in rec.bench
     assert rec.detail["players"][str(gone)]["on_market"] is False
+
+
+def test_the_breakdown_adds_up_to_the_expected_points(session):
+    from topscout.coach.week import week_view
+
+    world, _, team, run, now = setup(session)
+    recommend.recommend(session, team, world.rounds[5], run, now)
+    players = week_view(session, team.user_id, now)["recommendation"]["players"]
+    checked = 0
+    for p in players:
+        b = p["breakdown"]
+        if b is None or len(p["fixtures"]) != 1:
+            continue
+        rebuilt = b["start_chance"] * b["pts_start"] + b["sub_chance"] * b["pts_sub"]
+        assert rebuilt == pytest.approx(p["xp"], abs=0.3), p["name"]
+        assert 0 <= b["range"][0] <= b["range"][1]
+        assert len(b["matches"]) >= 1 and b["matches"][0]["role"] in ("S", "I", "-")
+        checked += 1
+    assert checked >= 10

@@ -213,3 +213,34 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .detail-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4px !important; }
 .detail-head b { font-size: 15px; }
 .club-label { color: var(--faint); font-size: 13px; margin-left: 5px; }
+
+/* Player detail, variant B, and its "Hoe is dit berekend?" (owner, 2026-09-25). */
+.pitch-detail { padding: 12px 14px 14px; }
+.pitch-detail > div { display: flex; }
+.xp-big { font-size: 22px; font-weight: 750; }
+.probbar { display: flex; height: 30px; border-radius: 8px; overflow: hidden; margin-top: 12px; font-size: 12px; font-weight: 650; background: var(--line); }
+.probbar span { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+.p-start { background: var(--accent); color: var(--accent-fg); }
+.p-sub { background: #8cc7a0; color: #11301b; }
+.p-none { background: var(--line); color: var(--muted); }
+.scen { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; font-size: 12px; text-align: center; color: var(--muted); }
+.scen b { display: block; font-size: 16px; color: var(--fg); }
+.spread, .matchline { justify-content: space-between; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); color: var(--fg); }
+.spread b, .matchline b { color: var(--fg); }
+.matchline b.down { color: var(--red); } .matchline b.up { color: var(--accent); } .matchline b.flat { color: var(--muted); }
+.howto { margin-top: 12px; }
+.howto summary { color: var(--accent); font-weight: 600; cursor: pointer; min-height: 32px; list-style-position: inside; }
+.calc h4 { margin: 14px 0 2px; font-size: 14px; color: var(--fg); }
+.calc p { margin: 2px 0 6px; }
+.calc table { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--fg); }
+.calc th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 4px 3px; }
+.calc td { padding: 4px 3px; border-bottom: 1px solid var(--line); }
+.calc .r { text-align: right; white-space: nowrap; }
+.calc tr.dim td { color: var(--muted); }
+.calc tr.total td { border-bottom: 0; border-top: 1.5px solid var(--fg); }
+.calc .formula { font-size: 13px; color: var(--fg); background: var(--bg); padding: 6px 8px; border-radius: 8px; }
+.scen > div { display: block; }
+.xp-big { color: var(--fg); }
+.matchline span small { display: block; color: var(--muted); font-size: 12px; }
+.matchline b { white-space: nowrap; }
+.detail .calc { display: block; }

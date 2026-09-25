@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import teams
+from topscout.coach import explain, teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
 
@@ -124,6 +124,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
                 "p_start": d.get("p_start"), "availability": d.get("availability"),
                 "lineup": d.get("lineup") or [], "on_market": d.get("on_market", True),
                 "fixtures": [_fixture_line(fixtures, f, meta.get("club")) for f in fx],
+                "breakdown": explain.breakdown(session, d, meta.get("club")),
             })  # fmt: skip
         out["recommendation"] = {
             "id": rec.id,

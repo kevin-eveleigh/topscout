@@ -359,6 +359,106 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * Breakdown
+         * @description How the expected points were built (coach/explain.py).
+         */
+        Breakdown: {
+            /** Base Start */
+            base_start: number;
+            /** Base Sub */
+            base_sub: number;
+            /** Decay */
+            decay: number;
+            /** Matches */
+            matches: components["schemas"]["BreakdownMatch"][];
+            /** Normal Start */
+            normal_start: number;
+            per_start: components["schemas"]["BreakdownPoints"];
+            per_sub: components["schemas"]["BreakdownPoints"];
+            price_prior: components["schemas"]["BreakdownPrice"];
+            prior_season: components["schemas"]["BreakdownPriorSeason"] | null;
+            /** Pts Start */
+            pts_start: number;
+            /** Pts Sub */
+            pts_sub: number;
+            /** Range */
+            range: number[];
+            /** Rate K */
+            rate_k: number;
+            /** Start Chance */
+            start_chance: number;
+            /** Sub Chance */
+            sub_chance: number;
+            weighted: components["schemas"]["BreakdownWeighted"];
+        };
+        /** BreakdownMatch */
+        BreakdownMatch: {
+            /** Home */
+            home: boolean;
+            /**
+             * Kickoff At
+             * Format: date-time
+             */
+            kickoff_at: string;
+            /** Opponent */
+            opponent: string;
+            /** Role */
+            role: string;
+            /** Weight */
+            weight: number;
+        };
+        /** BreakdownPart */
+        BreakdownPart: {
+            /** Blended */
+            blended: number;
+            /** Factor */
+            factor: number;
+            /** Own */
+            own: number | null;
+            /** Part */
+            part: string;
+            /** Prior */
+            prior: number;
+            /** Value */
+            value: number;
+        };
+        /** BreakdownPoints */
+        BreakdownPoints: {
+            /** N */
+            n: number;
+            /** Parts */
+            parts: components["schemas"]["BreakdownPart"][];
+        };
+        /** BreakdownPrice */
+        BreakdownPrice: {
+            /** K */
+            k: number;
+            /** Start */
+            start: number;
+            /** Sub */
+            sub: number;
+        };
+        /** BreakdownPriorSeason */
+        BreakdownPriorSeason: {
+            /** Matches */
+            matches: number;
+            /** Starts */
+            starts: number;
+            /** Subs */
+            subs: number;
+            /** Weight */
+            weight: number;
+        };
+        /** BreakdownWeighted */
+        BreakdownWeighted: {
+            /** Starts */
+            starts: number;
+            /** Subs */
+            subs: number;
+            /** Total */
+            total: number;
+        };
         /** FixtureLine */
         FixtureLine: {
             /** Attack */
@@ -438,6 +538,7 @@ export interface components {
         PlayerLine: {
             /** Availability */
             availability?: string | null;
+            breakdown?: components["schemas"]["Breakdown"] | null;
             /**
              * Captain
              * @default false
