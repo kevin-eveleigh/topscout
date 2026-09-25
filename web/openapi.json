@@ -8,6 +8,17 @@
       "title": "Changed At",
       "type": "string"
      },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
      "expected_return": {
       "anyOf": [
        {

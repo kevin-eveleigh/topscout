@@ -212,3 +212,4 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .pitch-detail { margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
 .detail-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4px !important; }
 .detail-head b { font-size: 15px; }
+.club-label { color: var(--faint); font-size: 13px; margin-left: 5px; }

@@ -132,7 +132,8 @@ function News({ week }: { week: Week }) {
             <li key={a.player_id}>
               <span className={`dot ${a.status}`} aria-hidden="true" />
               <span>
-                <b>{a.name}</b> {STATUS[a.status as keyof typeof STATUS] ?? a.status}
+                <b>{a.name}</b>{a.club && <span className="club-label">{a.club}</span>}{" "}
+                {STATUS[a.status as keyof typeof STATUS] ?? a.status}
                 <small>{bits.join(" · ")}</small>
               </span>
             </li>
@@ -318,8 +319,9 @@ function GoldenSubs({ week }: { week: Week }) {
             {t.swaps.map((s, i) => (
               <div key={i} className="split" style={{ padding: "4px 0" }}>
                 <span>
-                  <b>{s.out.name}</b> <span className="muted">→</span> <b>{s.in.name}</b>
-                  <span className="faint" style={{ marginLeft: 6 }}>{s.in.club}</span>
+                  <b>{s.out.name}</b>{s.out.club && <span className="club-label">{s.out.club}</span>}{" "}
+                  <span className="muted">→</span> <b>{s.in.name}</b>
+                  {s.in.club && <span className="club-label">{s.in.club}</span>}
                 </span>
                 <span className="faint">ronde {s.round}</span>
               </div>

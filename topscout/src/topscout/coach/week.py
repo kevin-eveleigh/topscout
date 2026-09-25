@@ -254,6 +254,7 @@ def _availability(session, squad, info, now) -> list[dict]:
             continue
         out.append({
             "player_id": s.player_id, "name": info.get(s.player_id, {}).get("name", "?"),
+            "club": info.get(s.player_id, {}).get("club"),
             "status": s.status, "reason": s.reason,
             "expected_return": s.expected_return.isoformat() if s.expected_return else None,
             "changed_at": s.changed_at,

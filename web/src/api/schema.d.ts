@@ -346,6 +346,8 @@ export interface components {
              * Format: date-time
              */
             changed_at: string;
+            /** Club */
+            club?: string | null;
             /** Expected Return */
             expected_return: string | null;
             /** Name */

@@ -225,6 +225,7 @@ class SelectionOut(BaseModel):
 class AvailabilityOut(BaseModel):
     player_id: int
     name: str
+    club: str | None = None
     status: str
     reason: str | None
     expected_return: str | None
