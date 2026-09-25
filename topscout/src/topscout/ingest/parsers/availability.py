@@ -413,10 +413,12 @@ class Blessures(WebAvailability):
 
 class FcUpdate(WebAvailability):
     """fcupdate.nl's Eredivisie list, read from its JSON-LD ItemList. Everyone listed is
-    unavailable; "niet fit" reads as doubtful."""
+    unavailable; "niet fit" reads as doubtful. A return date before the injury's own start
+    ("Sinds") is a typo on the page (Schouten, 2026-09-25: since 04-04-2026, back
+    03-01-2026) and reads as no date. Version 2: that check."""
 
     adapter = web.FCUPDATE
-    version = 1
+    version = 2
     source = provenance = "fcupdate"
     CLUBS: ClassVar[dict[str, str]] = {
         "ado": "ADO", "ajax": "AJA", "az": "AZ", "cambuur": "CAM", "excelsior": "EXC",
@@ -447,6 +449,11 @@ class FcUpdate(WebAvailability):
             team = (person.get("affiliation") or {}).get("@id", "")
             slug = team.rstrip("/").split("/")[-1].split("#")[0]
             back = re.search(r"Verwacht terug (\d{2}-\d{2}-\d{4})", description)
+            since = re.search(r"Sinds (\d{2}-\d{2}-\d{4})", description)
+            returns = day(back.group(1), fmt="%d-%m-%Y") if back else None
+            started = day(since.group(1), fmt="%d-%m-%Y") if since else None
+            if returns and started and returns < started:
+                returns = None
             doubtful = any(k in what.lower() for k in self.DOUBTFUL)
             out.append(
                 Entry(
@@ -455,7 +462,7 @@ class FcUpdate(WebAvailability):
                     status="doubtful" if doubtful else "out",
                     reason=reason_of(what),
                     play_probability=None,
-                    expected_return=day(back.group(1), fmt="%d-%m-%Y") if back else None,
+                    expected_return=returns,
                     detail=what.lower() or None,
                     source_key=(person.get("@id") or "").rsplit("/", 1)[-1].split("#")[0] or None,
                 )

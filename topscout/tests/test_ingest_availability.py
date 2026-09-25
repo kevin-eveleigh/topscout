@@ -47,6 +47,8 @@ def test_fcupdate_page_reads_its_json_ld_list():
     assert (peupion.name, peupion.status, peupion.reason) == ("Cameron Peupion", "out", "injury")
     assert peupion.expected_return.isoformat() == "2026-11-07"
     assert {e.status for e in entries} == {"out", "doubtful"}
+    # "Sinds 04-04-2026, Verwacht terug 03-01-2026": a typo on the page, so no date.
+    assert next(e for e in entries if e.name == "Jerdy Schouten").expected_return is None
 
 
 def test_web_sources_match_market_players(session):
