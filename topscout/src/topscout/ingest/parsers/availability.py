@@ -201,6 +201,8 @@ class Players:
         candidates = [r for r in self.rows if club_id is None or r[2] == club_id]
         rules = [
             lambda t: t == tokens,
+            # "Ivan Márquez" for "Iván Márquez Álvarez": a two-part surname cut short
+            lambda t: len(tokens) >= 2 and t[: len(tokens)] == tokens,
             # "M. Sin" / "Sin": an initial or no first name, the same surname
             lambda t: (
                 len(tokens) >= 2
@@ -362,10 +364,11 @@ class WebAvailability(AvailabilityParser):
 
 class Blessures(WebAvailability):
     """blessuresenschorsingen.nl: one card per player, with the club code, "Status OUT"
-    or a play probability ("25%"), the reason and an expected return."""
+    or a play probability ("25%"), the reason and an expected return. Version 2: a name
+    that starts a longer market name matches (`Players.match`)."""
 
     adapter = web.BLESSURES
-    version = 1
+    version = 2
     source = provenance = "blessuresenschorsingen"
     # Their club codes, where they differ from Scorito's.
     CLUB_ALIASES: ClassVar[dict[str, str]] = {"AZA": "AZ"}
@@ -415,10 +418,11 @@ class FcUpdate(WebAvailability):
     """fcupdate.nl's Eredivisie list, read from its JSON-LD ItemList. Everyone listed is
     unavailable; "niet fit" reads as doubtful. A return date before the injury's own start
     ("Sinds") is a typo on the page (Schouten, 2026-09-25: since 04-04-2026, back
-    03-01-2026) and reads as no date. Version 2: that check."""
+    03-01-2026) and reads as no date. Version 2: that check. Version 3: a name that starts
+    a longer market name matches (`Players.match`)."""
 
     adapter = web.FCUPDATE
-    version = 2
+    version = 3
     source = provenance = "fcupdate"
     CLUBS: ClassVar[dict[str, str]] = {
         "ado": "ADO", "ajax": "AJA", "az": "AZ", "cambuur": "CAM", "excelsior": "EXC",

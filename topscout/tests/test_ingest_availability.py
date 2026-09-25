@@ -72,6 +72,10 @@ def test_name_matching_is_conservative(session):
     assert players.match("Steven Berghuis", ajax) is not None
     assert players.match("S. Berghuis", ajax) == players.match("Steven Berghuis", ajax)
     assert players.match("Nobody Atall", ajax) is None
+    # The market's "Iván Márquez Álvarez"; both sites drop the second surname (2026-09-25).
+    fortuna = players.club("FOR")
+    marquez = players.match("Iván Márquez Álvarez", fortuna)
+    assert marquez is not None and players.match("Ivan Márquez", fortuna) == marquez
     assert normalize("Álex Pozo") == "alex pozo" and normalize("M. Šín") == "m sin"
 
 
