@@ -1,6 +1,6 @@
 # TODOs
 
-Open work that isn't in a slice yet. Anything that changes the numbers the solver reads
+Open work and ideas, with the slice they belong to. Anything that changes the numbers the solver reads
 goes through the identical-fold backtest gate (`topscout backtest gate`, `docs/backtest.md`)
 against the current model before it ships.
 
