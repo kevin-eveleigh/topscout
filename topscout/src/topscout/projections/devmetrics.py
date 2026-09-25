@@ -12,6 +12,9 @@ idea is tried:
 - **Role log loss** (reported): the same over three outcomes, started, came on, didn't
   play, with p_start, p_sub and the rest.
 - **Calibration** (reported): predicted against actual start rate per p_start band.
+- **Range coverage** (reported): how often a player's points fell below, inside and above
+  the "meestal tussen X en Y" range the web app shows (`coach.explain.outcome_range`);
+  a true 10–90% range holds 80% with 10% on either side.
 
 Nothing is stored: each fold's inputs are cut at its deadline by the as-of layer and
 projected in memory, so a comparison of variants costs a few minutes and no runs.
@@ -26,6 +29,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from topscout.coach.explain import outcome_range
 from topscout.core import models as m
 from topscout.projections import model as v3
 from topscout.projections.asof import build_inputs
@@ -43,6 +47,9 @@ class Metrics:
     n: int = 0
     top: list[float] = field(default_factory=list)
     bands: dict[int, list[float]] = field(default_factory=lambda: defaultdict(lambda: [0, 0.0, 0]))
+    # below, inside, above; for everyone and for likely starters (p_start >= 0.5)
+    range_hits: list[int] = field(default_factory=lambda: [0, 0, 0])
+    range_regulars: list[int] = field(default_factory=lambda: [0, 0, 0])
 
     def summary(self) -> dict:
         return {
@@ -50,12 +57,23 @@ class Metrics:
             "role_log_loss": round(self.role_ll / self.n, 5) if self.n else None,
             "player_rounds": self.n,
             "top60_mean": round(sum(self.top) / len(self.top), 3) if self.top else None,
+            "range_coverage": _coverage(self.range_hits),
+            "range_coverage_regulars": _coverage(self.range_regulars),
             "calibration": [
                 {"band": f"{BANDS[i]:.1f}-{min(BANDS[i + 1], 1):.1f}", "n": b[0],
                  "predicted": round(b[1] / b[0], 3), "actual": round(b[2] / b[0], 3)}
                 for i, b in sorted(self.bands.items()) if b[0]
             ],
         }  # fmt: skip
+
+
+def _coverage(hits: list[int]) -> dict | None:
+    n = sum(hits)
+    return (
+        {k: round(h / n, 3) for k, h in zip(("below", "inside", "above"), hits, strict=True)}
+        if n
+        else None
+    )
 
 
 def roles(session: Session, round_id: int) -> dict[int, str]:
@@ -97,4 +115,13 @@ def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Para
             b[0] += 1
             b[1] += ps
             b[2] += started
+            per_sub, mult = p.components.get("per_sub"), fixtures[0]["mult"]
+            if per_sub is not None:
+                pts_sub = sum(r * x for r, x in zip(per_sub[:4], mult, strict=True)) + per_sub[4]
+                lo, hi = outcome_range(ps, pb, fixtures[0]["pts_start"], pts_sub)
+                pts = actual.get(p.player_id, (0.0, 0))[0]
+                where = 0 if pts < lo else (2 if pts > hi else 1)
+                metrics.range_hits[where] += 1
+                if ps >= 0.5:
+                    metrics.range_regulars[where] += 1
     return metrics.summary()

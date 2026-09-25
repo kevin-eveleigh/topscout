@@ -65,6 +65,13 @@ class Params:
     # v2 candidate (slice 6): the price prior fades with this season's matches at the club,
     # counting usage_prior_matches / (1 + fade x matches). 0 is v1: it never fades.
     usage_prior_fade: float = 0.0
+    # v2 candidate (idea 2, stale prices): the fade counts only the matches since his
+    # current price was set, so it restarts at the winter repricing.
+    fade_since_price: bool = False
+    # v2 candidates (idea 3, the sub chance): "position" is v1 (one average per position);
+    # "price" fits it on price per position, like the start prior; "bench" makes it
+    # (1 - p_start) x his own rate of coming on when he didn't start.
+    sub_model: str = "position"
     prior_season_weight: float = 0.5  # a prior-season match counts this much
     # Points per start / per sub appearance.
     rate_prior_apps: float = 8.0  # the price prior counts as this many appearances
@@ -79,6 +86,8 @@ class Params:
     confirmed_bench_sub: float = 0.4
 
     def __post_init__(self) -> None:
+        if self.sub_model not in ("position", "price", "bench"):
+            raise ValueError(f"unknown sub_model {self.sub_model!r}")
         if self.variant not in VARIANTS:
             raise ValueError(f"unknown variant {self.variant!r}; known: {VARIANTS}")
 
@@ -289,6 +298,7 @@ class _Usage:
     subbed: float = 0.0
     total: float = 0.0
     matches: int = 0
+    matches_priced: int = 0  # this season's club matches since his current price was set
     # For the explanation only (never read by the model): this season's club matches,
     # newest first, as [fixture id, role S/I/-, weight], and the prior season's weighted
     # starts, subs and total.
@@ -366,6 +376,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             u.subbed += weight * bool(a and not a.started and a.minutes > 0)
             u.total += weight
             u.matches += 1
+            u.matches_priced += listing.price_since is None or f.kickoff_at >= listing.price_since
             role = "-" if not (a and a.minutes > 0) else ("S" if a.started else "I")
             u.recent.append([f.id, role, round(weight, 4)])
             weight *= params.usage_decay
@@ -395,8 +406,10 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
     # 2. Price-implied usage priors per position (fitted on this cutoff's data only).
     start_prior: dict[str, tuple[float, float]] = {}
     sub_prior: dict[str, float] = {}
+    sub_fit: dict[str, tuple[float, float]] = {}
+    bench_prior: dict[str, float] = {}
     for pos in POSITIONS:
-        xs, ys, ws, subs = [], [], [], []
+        xs, ys, ws, subs, idle = [], [], [], [], []
         for pid, listing in sorted(pool.items()):
             u = usage[pid]
             if listing.position != pos or u.matches < 3:
@@ -405,23 +418,36 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             ys.append(u.started / u.total)
             ws.append(u.total)
             subs.append((u.subbed / u.total, u.total))
+            idle.append((u.subbed, u.total - u.started))
         fit = _wls(xs, ys, ws) or (float(np.average(ys, weights=ws)) if ys else 0.5, 0.0)
         start_prior[pos] = fit
         sub_prior[pos] = sum(s * w for s, w in subs) / sum(w for _, w in subs) if subs else 0.15
+        sub_fit[pos] = _wls(xs, [s for s, _ in subs], ws) or (sub_prior[pos], 0.0)
+        benched = sum(n for _, n in idle)
+        bench_prior[pos] = sum(s for s, _ in idle) / benched if benched > 0 else 0.3
 
     def usage_prior(pid: int) -> tuple[float, float]:
         listing = pool[pid]
         a, b = start_prior[listing.position]
-        return min(0.97, max(0.02, a + b * _price_m(listing.price))), sub_prior[listing.position]
+        prior_sub = sub_prior[listing.position]
+        if params.sub_model == "price":
+            c, d = sub_fit[listing.position]
+            prior_sub = min(0.9, max(0.0, c + d * _price_m(listing.price)))
+        return min(0.97, max(0.02, a + b * _price_m(listing.price))), prior_sub
 
     def usage_k(pid: int) -> float:
-        return params.usage_prior_matches / (1 + params.usage_prior_fade * usage[pid].matches)
+        u = usage[pid]
+        n = u.matches_priced if params.fade_since_price else u.matches
+        return params.usage_prior_matches / (1 + params.usage_prior_fade * n)
 
     def p_usage(pid: int) -> tuple[float, float]:
         u = usage[pid]
         prior_start, prior_sub = usage_prior(pid)
         k = usage_k(pid)
         ps = (u.started + k * prior_start) / (u.total + k)
+        if params.sub_model == "bench":
+            q = (u.subbed + k * bench_prior[pool[pid].position]) / (u.total - u.started + k)
+            return ps, (1.0 - ps) * min(1.0, q)
         pb = (u.subbed + k * prior_sub) / (u.total + k)
         return ps, min(pb, 1.0 - ps)
 

@@ -227,3 +227,19 @@ def test_the_explanation_rebuilds_every_number(session, world):
                 assert pts + c["per_start"][4] == pytest.approx(f["pts_start"], abs=0.2)
         checked += 1
     assert checked > 50
+
+
+def test_the_v2_candidates_stay_proper_probabilities(session, world):
+    """Slice 6 candidates (docs/backtest.md): off by default, and bounded when on."""
+    with pytest.raises(ValueError):
+        model.Params(sub_model="nope")
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    base = by_player(model.project(inputs))
+    for params in (
+        model.Params(usage_prior_fade=0.25, fade_since_price=True),
+        model.Params(sub_model="price"),
+        model.Params(sub_model="bench"),
+    ):
+        got = by_player(model.project(inputs, params))
+        assert got.keys() == base.keys()
+        assert all(0 <= p.p_start <= p.p_play <= 1 for p in got.values())

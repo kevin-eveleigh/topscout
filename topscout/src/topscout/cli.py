@@ -188,6 +188,9 @@ def _params(pairs: list[str] | None) -> dict:
     out = {}
     for pair in pairs or []:
         name, _, value = pair.partition("=")
+        if value.lower() in ("true", "false"):
+            out[name] = value.lower() == "true"
+            continue
         try:
             out[name] = int(value) if value.lstrip("-").isdigit() else float(value)
         except ValueError:

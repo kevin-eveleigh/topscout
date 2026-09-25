@@ -47,7 +47,7 @@ def _parts(block: dict, k: float, mult: list[float] | None) -> list[dict[str, An
     return rows
 
 
-def _range(ps: float, pb: float, pts_start: float, pts_sub: float) -> tuple[float, float]:
+def outcome_range(ps: float, pb: float, pts_start: float, pts_sub: float) -> tuple[float, float]:
     """The 10th and 90th percentile of the model's own spread for this round."""
     comps = [(1.0 - ps - pb, 0.0, 0.0), (ps, pts_start, abs(pts_start) * APPEARANCE_CV),
              (pb, pts_sub, abs(pts_sub) * APPEARANCE_CV)]  # fmt: skip
@@ -113,7 +113,7 @@ def breakdown(session: Session, d: dict, club: str | None) -> dict[str, Any] | N
             "opponent": clubs.get(f.away_club_id if home else f.home_club_id, "?"),
         })  # fmt: skip
     p_start_w, p_sub_w, p_total_w, p_matches = why["prior_season"]
-    lo, hi = _range(ps, pb, pts_start, pts_sub)
+    lo, hi = outcome_range(ps, pb, pts_start, pts_sub)
     return {
         "start_chance": round(ps, 3),
         "sub_chance": round(pb, 3),

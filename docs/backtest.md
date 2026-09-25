@@ -56,6 +56,85 @@ speak. Too strong a fade over-trusts few matches again (1.0: its 0–10% band st
 The role log loss favours a lighter fade (the sub chance shares the prior); it doesn't
 decide, and the sub chance is idea 3.
 
+### Idea 2: stale prices
+
+Scorito sets prices at the start of each half and doesn't move them with form. Idea 1
+already lets a player's own record outweigh his price as matches pile up, so what is
+left is narrower: should the fade count only the matches since his current price was
+set, restarting at the winter repricing (2025-26: 297 listings repriced on 2025-12-20)?
+
+Pre-registered (2026-09-25, before any run): `fade_since_price=true` at fade 0.25 and
+0.5, each against idea 1 at the same fade (`fade_since_price=false`) and against v1.
+
+| | Start log loss | Top-60 mean | Role log loss |
+|---|---|---|---|
+| idea 1, fade 0.25 | 0.35748 | **55.04** | 0.6207 |
+| idea 2, fade 0.25 | **0.35709** | 54.82 | 0.6165 |
+| idea 1, fade 0.5 | 0.36064 | **54.83** | 0.6318 |
+| idea 2, fade 0.5 | **0.35748** | 54.57 | 0.6237 |
+
+**Lost.** Against idea 1 it trades a hair of start log loss for a lower top-60 mean at
+both fades, so it doesn't win on both. (Idea 1 at 0.25 reproduced exactly after the
+as-of layer learned `price_since`.)
+
+### Idea 3: a sub chance that depends on something
+
+v1 gives every player his own sub rate shrunk to one average per position (28% for
+forwards), estimated apart from his start chance and then capped at 1 − p_start.
+
+Pre-registered (2026-09-25, before any run), each on its own against v1:
+`sub_model=price` (the sub prior fitted on price per position, like the start prior) and
+`sub_model=bench` (p_sub = (1 − p_start) × his rate of coming on when he didn't start,
+shrunk to the position's rate).
+
+A sub-chance change cannot move the start log loss, and it moves the top-60 mean only
+through the small share of xp a sub appearance carries. The metric that sees it is the
+role log loss, which was fixed as "reported". Put to the owner with the results.
+
+| | Start log loss | Top-60 mean | Role log loss |
+|---|---|---|---|
+| v1 (`position`) | 0.38862 | 54.24 | 0.6390 |
+| `price` | 0.38862 | 54.26 | 0.6381 |
+| `bench` | 0.38862 | 54.27 | 0.6377 |
+
+**Lost (a wash).** Start log loss unchanged, as expected; the role log loss improves by
+0.1–0.2% and the top-60 mean by 0.02–0.03 points. Too small to matter whichever metric
+decides, so the metric question never had to be settled.
+
+### Idea 4: the spread of outcomes
+
+Display only: the engine and the captain pick read xp, never the spread. Measured how
+often a player's points fell below, inside and above the "meestal tussen X en Y" range
+(`range_coverage` in `backtest dev`; a true 10–90% range holds 80%, 10% either side):
+
+| | Below | Inside | Above |
+|---|---|---|---|
+| everyone | 3.9% | 88.2% | 7.9% |
+| likely starters (p_start ≥ 0.5) | 6.6% | 82.1% | 11.3% |
+
+**Not pursued.** For the players a lineup is made of, the normal-with-CV-1 range is
+already close to honest, with a slightly heavy upper tail (hauls). A skewed fit per
+position would move both ends by a few points and change nothing the solver reads.
+
+### The combined v2 gate run (2026-09-25)
+
+Only idea 1 (fade 0.25) won, so v2 = v1 + `usage_prior_fade=0.25`. Gate run 22 against
+v1 re-scored the same day (run 24; unchanged at 27,574):
+
+| | Gate total | vs Laravel 12 | D46 MAE ratio | D46 Spearman |
+|---|---|---|---|---|
+| v1 (run 24) | **27,574** | +1,157 | 0.235 | 0.634 |
+| v2 (run 22) | 26,906 | +489 | **0.191** | **0.700** |
+
+**v2 misses: −668 (−2.4%) against v1**, 12 folds won, 16 lost, 2 level; paired bootstrap
+90% −1,671 to +368 (v2 ahead in 13% of resamples). v1 stays the live variant.
+
+Where it goes: the two models' squads differ by about 1.4 starters per fold (41 slots
+over the 29 folds). v2's own picks averaged 61.5 points, v1's 74.6: a 13-point gap
+against a standard error of about 14 on 41 appearances. The captain was the same in most
+of the large losses. So every player-level measure prefers v2 and the squads it builds
+did slightly worse on a handful of swaps; weak evidence, but it is the gate's call.
+
 ## What the gate measures (owner, 2026-09-23)
 
 - **Folds**: the 29 folds of imported Laravel backtest run 12 (2025-26 rounds 6–34), all

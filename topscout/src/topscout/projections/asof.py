@@ -51,6 +51,9 @@ class Listing:
     # When his current spell at this club began: the first of his consecutive listings
     # there (a winter transfer starts a new spell).
     club_since: datetime
+    # When his current price was set: the first of his consecutive listings at this club
+    # and price (Scorito reprices in the winter break).
+    price_since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -198,12 +201,18 @@ def build_inputs(
         if not current:
             continue  # off the market at the cutoff
         now = current[-1]
-        since = now.valid_from
+        since = priced = now.valid_from
+        repriced = False
         for r in reversed(rows):
             if r.club_id != now.club_id:
                 break
             since = min(since, r.valid_from)
-        open_listings.append(Listing(player_id, now.club_id, now.position, now.price, since))
+            repriced = repriced or r.price != now.price
+            if not repriced:
+                priced = min(priced, r.valid_from)
+        open_listings.append(
+            Listing(player_id, now.club_id, now.position, now.price, since, priced)
+        )
     listings = tuple(open_listings)
 
     F, R = m.Fixture, m.Round
