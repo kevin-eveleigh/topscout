@@ -1,11 +1,15 @@
-# Projection gate: v3 model v1 against Laravel (slice 4)
+# Projection gate: v3 against Laravel, and model v2 (slices 4 and 6)
 
-Run on 2026-09-23 against the dev database (a copy of production's imported history).
-Reproduce everything with the commands at the end.
+Run against the dev database (a copy of production's imported history), 2026-09-23 to
+2026-09-26. Reproduce everything with the commands at the end.
 
 ## Verdict
 
-**Current (gate run 20, after the Scorito backfill of 2024-25 and 2025-26): model v1
+**Live since 2026-09-26: v1 plus fitted situation factors (idea 7 below), a tie with v1
+on the gate (27,434 against 27,574) and far better start chances (start log loss −18%).
+The owner took the tie as a pass; v1 runs beside it as a live shadow.**
+
+**v1 (gate run 20, after the Scorito backfill of 2024-25 and 2025-26): model v1
 (`topscout-v1`, variant `fixture`) passes by 1,157 points, 27,574 against Laravel run
 12's 26,417 (+4.38%), winning 20 of 29 folds; bootstrap 90% interval −362 to +2,718.**
 
@@ -26,7 +30,7 @@ gate** (a tie passes, as v1's own rule). Each idea is measured on its own and re
 here, the losers too; the winners are gated once, together, and ship as one variant.
 
 - **Start log loss** (lower is better): every market player whose club plays once in the
-  fold's round, scored on whether he started. About 9,000 player-rounds.
+  fold's round, scored on whether he started. 14,421 player-rounds.
 - **Top-60 mean** (higher is better): the mean official points of the 60 highest-xp
   players per round, the metric v1 was tuned on.
 - Reported, never deciding: the role log loss (started, came on, didn't play) and the
@@ -34,6 +38,9 @@ here, the losers too; the winners are gated once, together, and ship as one vari
 
 `uv run topscout backtest dev [--param name=value ...]` computes both for v1 and a
 candidate on the 29 folds of run 12, in memory (nothing stored).
+
+The code of the ideas that lost (1, 2, 3, 5 and 6) was removed after they were recorded;
+check out commit `2a450b6` to rerun them with the parameter names given below.
 
 ### Idea 1: the price estimate fades for the start chance
 
@@ -262,13 +269,13 @@ chances friends see are far better and the squads are level. Live runs apply the
 replacing the fade's), scored with `topscout backtest live` from round 8. Switching back
 is one setting.
 
-### Live shadow of the fade (owner, 2026-09-26)
+### The live shadow (owner, 2026-09-26)
 
-Idea 1 won every player-level metric and missed the gate against v1 on a handful of swaps,
-so it is judged again on fresh data: in each deadline's final hour the worker builds the
-fade (`projection_shadow`, default `{"usage_prior_fade": 0.25}`) beside the live run, for
-the round about to close, stored as a `backtest` run with `kind: shadow` so no advice,
-alert or page reads it. `uv run topscout backtest live` scores the last live and shadow
+In each deadline's final hour the worker builds a second run beside the live one, for the
+round about to close, stored as a `backtest` run with `kind: shadow` so no advice, alert
+or page reads it (`projection_shadow`: JSON overrides on the live parameters). It first
+shadowed idea 1's fade; since idea 7 went live the same day, the shadow is v1
+(`{"calibration": ""}`). `uv run topscout backtest live` scores the last live and shadow
 run before each played round's deadline on start log loss and the top-60 mean.
 
 ## What the gate measures (owner, 2026-09-23)

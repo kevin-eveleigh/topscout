@@ -4,47 +4,27 @@ Open work and ideas, with the slice they belong to. Anything that changes the nu
 goes through the identical-fold backtest gate (`topscout backtest gate`, `docs/backtest.md`)
 against the current model before it ships.
 
-## Projection model v2 (slice 6, next)
+## Projections (slice 6 and after)
 
-**Measured 2026-09-25 (`docs/backtest.md`):** the price estimate fading (fade 0.25) wins
-both development metrics (start log loss −8%, top-60 +0.8) but v2 missed the gate
-against v1 (−2.4%, inside the noise band, on about 1.4 swapped starters per fold); stale
-prices, the sub chance and the spread lost or were a wash. v1 stays live. Left open:
-the fade could be re-judged on live rounds (start log loss on who actually started, from
-round 8) without another look at the 29 folds.
+Model v2 was worked through on 2026-09-25/26 (`docs/backtest.md`: seven ideas, the
+losers too). Live since 2026-09-26: v1 plus fitted situation factors (idea 7), with v1
+as a live shadow. Left:
 
-Model v1 passed the gate (+4.4% over Laravel run 12; a tie like for like). Ideas to work
-out in slice 6, alongside the audit of the signal sources (design doc, Next Steps), each
-to be measured on its own against v1:
-
-- **Let the price estimate fade for the start chance.** Own matches are discounted ×0.75
-  per match back, so their total weight tops out near 4 while the price estimate always
-  weighs 2: it keeps at least a third of the say, even after 30 starts in a row. Try a
-  decay closer to 1, or a price weight that shrinks with the number of matches played
-  (the points estimate already fades this way: it counts as 8 appearances, undiscounted).
-- **Prices go stale within a half-season.** Scorito sets them at the start of the half and
-  they don't follow form or injuries, so a player who lost his place keeps a starter's
-  price. Options: weigh the price estimate less as the half goes on, or use how often
-  players at a price actually started *recently* instead of the raw price.
-- **A sub chance that depends on something.** It is one average per position now (28% for
-  forwards). Candidates: price, minutes in recent sub appearances, the club's substitution
-  habits.
-- **The spread of outcomes.** The "meestal tussen X en Y" range assumes each appearance's
-  points vary as a normal distribution with a spread equal to their mean (CV 1.0), which
-  reaches below zero; the web app floors it at 0. Fit the real distribution per position
-  from the appearance history (skewed: many small scores, a few hauls), which also matters
-  for captaincy under uncertainty.
+- **Score the shadow from round 8** (`topscout backtest live`) and switch back if the
+  factors do worse on live rounds (`TOPSCOUT_PROJECTION_CALIBRATION=`).
+- **Refit the situation factors on more seasons** (2024-25 and 2025-26), judged on
+  2026-27's live rounds, never on the folds it was fitted on.
 - **Availability and lineup rules, validated.** The doubtful default (0.5), the 10-day
   horizon, the predicted-lineup nudge (halfway to 0.9 / 0.1) and the confirmed-bench sub
-  chance (0.4) were set by hand: there was no history to fit them on. The live
-  round-by-round scoring of pre-deadline runs (from round 8) builds that history; refit
-  them once a few months of it exist.
-- **Sources that disagree.** Done in part (owner, 2026-09-25): blessuresenschorsingen
-  leads when both sources list a player, fcupdate fills, and a match played after a
-  statement (or on or after its own expected return) voids it (`core/availability.py`).
-  Before, the most recent statement won, which was really the order the sources were
-  fetched in. Still open: weigh the sources by their track record once
-  `topscout audit signals` has a few rounds of accuracy (from round 8).
+  chance (0.4) were set by hand: no injury or lineup history exists anywhere
+  (sportsgambler keeps no archive). Refit them on the rounds captured live, from round 8,
+  with `topscout audit signals`; say so plainly while there are too few.
+- **Weigh the injury sources by their track record** once the audit has a few rounds of
+  accuracy. For now blessuresenschorsingen leads and fcupdate fills
+  (`core/availability.py`).
+- **A narrower take on returning players.** Skipping squad absences lost (ideas 5 and 6);
+  skipping only absences while an injury site listed him out needs the live signal
+  history, so from round 8 on.
 - **Double rounds and postponements in the explanation.** The player detail explains the
   first fixture of a round; a player with two matches shows only the first in full.
 

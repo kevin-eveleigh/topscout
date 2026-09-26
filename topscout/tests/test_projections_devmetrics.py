@@ -15,8 +15,4 @@ def test_start_log_loss_rewards_knowing_who_starts(session):
     assert v1["player_rounds"] == 2 * len(world.players)
     assert 0 < v1["start_log_loss"] <= v1["role_log_loss"]  # nobody comes on here
     assert v1["top60_mean"] > 0
-    # A fading price estimate can't do worse here: the synthetic starters always start
-    # and the bench never does (too clean to show the gain; docs/backtest.md has it).
-    faded = devmetrics.score(session, world.season, folds, model.Params(usage_prior_fade=1.0))
-    assert faded["start_log_loss"] <= v1["start_log_loss"]
     assert sum(b["n"] for b in v1["calibration"]) == v1["player_rounds"]
