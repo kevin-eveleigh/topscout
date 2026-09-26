@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # --- projections (slice 4) ---
     # The model variant live runs use: base | fixture | odds (the gate decides).
     projection_variant: str = "fixture"
+    # A candidate built beside the live run in each deadline's final hour, never shown or
+    # read by the advice, scored with `topscout backtest live` (owner, 2026-09-26: the v2
+    # fade). JSON model-parameter overrides; empty turns it off.
+    projection_shadow: str = '{"usage_prior_fade": 0.25}'
 
     # --- the co-coach (slice 5) ---
     # Where users reach the app; links in emails and Telegram point here.

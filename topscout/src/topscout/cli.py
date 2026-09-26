@@ -199,6 +199,8 @@ def _params(pairs: list[str] | None) -> dict:
 
 
 def _backtest(args: argparse.Namespace) -> None:
+    from sqlalchemy import select
+
     from topscout.core.db import session_scope
     from topscout.core.models import Season
     from topscout.projections import backtest, model
@@ -222,6 +224,18 @@ def _backtest(args: argparse.Namespace) -> None:
             print(json.dumps({"backtest_run": run.id, **run.metrics}, indent=1, default=str))
             return
         overrides = _params(args.param)
+        if args.action == "live":
+            from topscout.projections import devmetrics
+
+            season = session.scalars(select(Season).order_by(Season.year_start.desc())).first()
+            keys = ("start_log_loss", "top60_mean", "role_log_loss", "player_rounds")
+            for r in devmetrics.score_live(session, season.id):
+                live_m, shadow_m = r["live"], r["shadow"]
+                print(json.dumps({"round": r["round"], "runs": [r["live_run"], r["shadow_run"]],
+                                  "live": {k: live_m[k] for k in keys},
+                                  "shadow": {k: shadow_m[k] for k in keys}}))  # fmt: skip
+            session.rollback()
+            return
         if args.action == "dev":
             from topscout.projections import devmetrics
 
@@ -678,7 +692,7 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=_alerts)
 
     p = sub.add_parser("backtest", help="identical-fold backtests against the Laravel runs (T5)")
-    p.add_argument("action", choices=["reproduce", "rescore", "gate", "dev"])
+    p.add_argument("action", choices=["reproduce", "rescore", "gate", "dev", "live"])
     p.add_argument("--legacy-run", type=int, action="append", help="imported run (default 12)")
     p.add_argument("--variant", action="append", choices=["base", "fixture", "odds"])
     p.add_argument("--param", action="append", help="a model parameter override, name=value")

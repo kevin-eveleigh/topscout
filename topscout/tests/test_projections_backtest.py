@@ -120,6 +120,28 @@ def test_live_runs_follow_new_data_and_every_deadline(session):
     assert live.latest(session).as_of == final
 
 
+def test_the_final_hour_builds_a_shadow_nobody_reads(session):
+    """Owner, 2026-09-26: the v2 fade runs beside the live model in each deadline's final
+    hour, stored as a backtest run so no advice or alert reads it, and scored per round."""
+    from topscout.projections import devmetrics
+
+    world = pw.build(session, played_rounds=6)  # round 6 is played after its deadline
+    live._checked.clear()
+    assert live.refresh(session, pw.deadline(6) - timedelta(days=2)) is not None
+    assert session.scalar(select(func.count()).select_from(m.ProjectionRun).where(
+        m.ProjectionRun.purpose == "backtest")) == 0  # only in the final hour  # fmt: skip
+    run = live.refresh(session, pw.deadline(6) - timedelta(minutes=40))
+    shadow = session.scalars(select(m.ProjectionRun).where(
+        m.ProjectionRun.purpose == "backtest")).one()  # fmt: skip
+    assert shadow.params["kind"] == "shadow" and shadow.params["shadow_of"] == run.id
+    assert shadow.params["target_rounds"] == [6]
+    assert shadow.params["params"]["usage_prior_fade"] == 0.25
+    assert live.latest(session).id == run.id  # the advice still reads the live run
+    [scored] = devmetrics.score_live(session, world.season.id)
+    assert (scored["round"], scored["live_run"], scored["shadow_run"]) == (6, run.id, shadow.id)
+    assert scored["live"]["player_rounds"] == scored["shadow"]["player_rounds"] > 0
+
+
 def test_the_worker_task_builds_a_run(session, monkeypatch):
     pw.build(session, played_rounds=4)
     session.commit()

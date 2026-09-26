@@ -145,7 +145,72 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         extra={"fingerprint": digest, "fixture_rates": model.fixture_rates(inputs, params)},
     )
     _checked[season.id] = change_token(session, now, rounds, params.variant, run.id)
+    if in_final_hour:
+        shadow(session, season, now, rounds[0], params, run)
     return run
+
+
+def shadow_params(params: model.Params) -> model.Params | None:
+    overrides = json.loads(settings().projection_shadow or "{}")
+    return model.Params(**{**params.as_dict(), **overrides}) if overrides else None
+
+
+def shadow(
+    session: Session,
+    season: m.Season,
+    now: datetime,
+    round_number: int,
+    params: model.Params,
+    live_run: m.ProjectionRun,
+) -> m.ProjectionRun | None:
+    """The shadow candidate for the round about to close, from the same moment's data:
+    purpose `backtest`, so no advice, alert or page ever reads it."""
+    candidate = shadow_params(params)
+    if candidate is None:
+        return None
+    inputs = build_inputs(session, season, now, (round_number,))
+    return runs.store(
+        session,
+        inputs,
+        model.project(inputs, candidate),
+        candidate,
+        purpose="backtest",
+        extra={"kind": "shadow", "shadow_of": live_run.id},
+    )
+
+
+def _last_before(session: Session, season_id: int, rnd: m.Round, purpose: str, *where):
+    P = m.ProjectionRun
+    return session.scalar(
+        select(P.id)
+        .where(
+            P.season_id == season_id,
+            P.purpose == purpose,
+            P.as_of < rnd.deadline_at,
+            P.completed_at.is_not(None),
+            P.params["target_rounds"][0].as_integer() == rnd.number,
+            *where,
+        )
+        .order_by(P.as_of.desc(), P.id.desc())
+        .limit(1)
+    )
+
+
+def shadows(session: Session, season_id: int) -> list[tuple[m.Round, int, int]]:
+    """Per closed round with a shadow: the last live run and the last shadow before its
+    deadline, which is what `topscout backtest live` scores."""
+    P, R = m.ProjectionRun, m.Round
+    out = []
+    for rnd in session.scalars(
+        select(R).where(R.season_id == season_id, R.deadline_at.is_not(None)).order_by(R.number)
+    ):
+        found = _last_before(
+            session, season_id, rnd, "backtest", P.params["kind"].astext == "shadow"
+        )
+        live_run = _last_before(session, season_id, rnd, "draft") if found else None
+        if live_run is not None:
+            out.append((rnd, live_run, found))
+    return out
 
 
 KEEP_DAYS = 14

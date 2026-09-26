@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from topscout.coach.explain import outcome_range
 from topscout.core import models as m
+from topscout.projections import live
 from topscout.projections import model as v3
 from topscout.projections.asof import build_inputs
 from topscout.projections.backtest import Fold, outcomes
@@ -144,44 +145,68 @@ def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Para
     for fold in folds:
         inputs = build_inputs(session, season, fold.deadline_at, (fold.round_number,))
         projections = v3.project(inputs, params)
-        actual = outcomes(session, fold.round_id)  # after the projections exist
-        role = roles(session, fold.round_id)
-        absent = squad_absences(inputs)
-        back = in_squad(session, fold.round_id)
-        top = sorted(projections, key=lambda p: (-p.xp, p.player_id))[:TOP_N]
-        metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
-        for p in projections:
-            fixtures = p.components["fixtures"]
-            if len(fixtures) != 1:
-                continue  # blank or double round: no single start chance to score
-            ps, pb = fixtures[0]["p_start"], fixtures[0]["p_sub"]
-            what = role.get(p.player_id, "none")
-            started = what == "started"
-            q = min(1 - EPS, max(EPS, ps))
-            metrics.start_ll -= math.log(q if started else 1 - q)
-            p_role = {"started": ps, "sub": pb, "none": 1 - ps - pb}[what]
-            metrics.role_ll -= math.log(max(EPS, p_role))
-            metrics.n += 1
-            if absent.get(p.player_id, 0) >= 2:
-                loss = -math.log(q if started else 1 - q)
-                for key in ("all", "back") if p.player_id in back else ("all",):
-                    r = metrics.returning[key]
-                    r[0] += 1
-                    r[1] += loss
-                    r[2] += ps
-                    r[3] += started
-            band = next(i for i in range(len(BANDS) - 1) if ps < BANDS[i + 1])
-            b = metrics.bands[band]
-            b[0] += 1
-            b[1] += ps
-            b[2] += started
-            per_sub, mult = p.components.get("per_sub"), fixtures[0]["mult"]
-            if per_sub is not None:
-                pts_sub = sum(r * x for r, x in zip(per_sub[:4], mult, strict=True)) + per_sub[4]
-                lo, hi = outcome_range(ps, pb, fixtures[0]["pts_start"], pts_sub)
-                pts = actual.get(p.player_id, (0.0, 0))[0]
-                where = 0 if pts < lo else (2 if pts > hi else 1)
-                metrics.range_hits[where] += 1
-                if ps >= 0.5:
-                    metrics.range_regulars[where] += 1
+        _add(metrics, session, fold.round_id, projections, squad_absences(inputs))
     return metrics.summary()
+
+
+def score_live(session: Session, season_id: int) -> list[dict]:
+    """Each closed round with a shadow: the live run and the shadow candidate that stood at
+    its deadline, scored alike (`live.shadows`)."""
+    P = m.PlayerRoundProjection
+    out = []
+    for rnd, live_id, shadow_id in live.shadows(session, season_id):
+        if not roles(session, rnd.id):
+            continue  # not played yet, or its appearances aren't in
+        row = {"round": rnd.number, "live_run": live_id, "shadow_run": shadow_id}
+        for key, run_id in (("live", live_id), ("shadow", shadow_id)):
+            rows = session.scalars(
+                select(P).where(P.projection_run_id == run_id, P.round_id == rnd.id)
+            ).all()
+            metrics = Metrics()
+            _add(metrics, session, rnd.id, rows, {})
+            row[key] = metrics.summary()
+        out.append(row)
+    return out
+
+
+def _add(metrics: Metrics, session: Session, round_id: int, projections, absent: dict) -> None:
+    """Score one round's projections (model output or stored rows) on what happened."""
+    actual = outcomes(session, round_id)  # after the projections exist
+    role = roles(session, round_id)
+    back = in_squad(session, round_id)
+    top = sorted(projections, key=lambda p: (-float(p.xp), p.player_id))[:TOP_N]
+    metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
+    for p in projections:
+        fixtures = p.components["fixtures"]
+        if len(fixtures) != 1:
+            continue  # blank or double round: no single start chance to score
+        ps, pb = fixtures[0]["p_start"], fixtures[0]["p_sub"]
+        what = role.get(p.player_id, "none")
+        started = what == "started"
+        q = min(1 - EPS, max(EPS, ps))
+        metrics.start_ll -= math.log(q if started else 1 - q)
+        p_role = {"started": ps, "sub": pb, "none": 1 - ps - pb}[what]
+        metrics.role_ll -= math.log(max(EPS, p_role))
+        metrics.n += 1
+        if absent.get(p.player_id, 0) >= 2:
+            loss = -math.log(q if started else 1 - q)
+            for key in ("all", "back") if p.player_id in back else ("all",):
+                r = metrics.returning[key]
+                r[0] += 1
+                r[1] += loss
+                r[2] += ps
+                r[3] += started
+        band = next(i for i in range(len(BANDS) - 1) if ps < BANDS[i + 1])
+        b = metrics.bands[band]
+        b[0] += 1
+        b[1] += ps
+        b[2] += started
+        per_sub, mult = p.components.get("per_sub"), fixtures[0]["mult"]
+        if per_sub is not None:
+            pts_sub = sum(r * x for r, x in zip(per_sub[:4], mult, strict=True)) + per_sub[4]
+            lo, hi = outcome_range(ps, pb, fixtures[0]["pts_start"], pts_sub)
+            pts = actual.get(p.player_id, (0.0, 0))[0]
+            where = 0 if pts < lo else (2 if pts > hi else 1)
+            metrics.range_hits[where] += 1
+            if ps >= 0.5:
+                metrics.range_regulars[where] += 1

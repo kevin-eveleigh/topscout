@@ -76,6 +76,9 @@ class Params:
     # squad for (no appearance at all; an unused sub has one with 0 minutes) is skipped:
     # it neither counts as a match not started nor ages his older matches.
     skip_squad_absences: bool = False
+    # v2 candidate (idea 6): the same, but only for absences before his latest time back
+    # in the squad; while he is still out, missed matches count as in v1.
+    skip_absences_before_return: bool = False
     prior_season_weight: float = 0.5  # a prior-season match counts this much
     # Points per start / per sub appearance.
     rate_prior_apps: float = 8.0  # the price prior counts as this many appearances
@@ -372,11 +375,15 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             spell_start = max(spell_start, max(elsewhere) + timedelta(seconds=1))
         u = _Usage()
         weight = 1.0
+        back = False  # seen in a matchday squad since (walking newest to oldest)
         for f in club_matches.get(listing.club_id, []):
             if f.season_id != current or f.kickoff_at < spell_start:
                 continue
             a = apps.get(f.id)
-            if a is None and params.skip_squad_absences:
+            back = back or a is not None
+            if a is None and (
+                params.skip_squad_absences or (params.skip_absences_before_return and back)
+            ):
                 continue
             u.started += weight * bool(a and a.started and a.minutes > 0)
             u.subbed += weight * bool(a and not a.started and a.minutes > 0)
@@ -399,7 +406,10 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 if f.season_id == current or f.kickoff_at < first:
                     continue
                 a = apps.get(f.id)
-                if a is None and params.skip_squad_absences:
+                back = back or a is not None
+                if a is None and (
+                    params.skip_squad_absences or (params.skip_absences_before_return and back)
+                ):
                     continue
                 u.started += w * bool(a and a.started and a.minutes > 0)
                 u.subbed += w * bool(a and not a.started and a.minutes > 0)

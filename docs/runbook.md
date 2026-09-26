@@ -110,6 +110,7 @@ to 90 s for the API's health check.
 - `topscout agent status` / `plan`: what the agent knows and what is due next. `topscout agent run` fetches now.
 - On a Cloudflare challenge the agent backs off 6 hours by itself. If the server is down, payloads wait in the agent's spool and go up first on the next run.
 - Admin page: sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
+- **The v2 shadow** (slice 6): each deadline's final hour also builds the fade candidate as a `backtest` run (`TOPSCOUT_PROJECTION_SHADOW`, JSON overrides; empty turns it off). Score it after a round: `docker compose -f compose.prod.yaml exec -T worker-default topscout backtest live`.
 - **A parser fix is a version bump plus a reparse**, never SQL: `topscout reparse --source scorito.prices --since r8` (or an ISO date). It marks later v3 projection runs stale.
 - **Owner alerts:** `topscout alerts list` shows open ones; `topscout alerts ack <#>` accepts one for now (it stays listed but stops failing the owner-alerts check, and alerts again if its text changes). Acknowledge the known lock-date conflict once; resolve the rest.
 - `topscout parity` compares the ruleset with Scorito's game phases and rounds. It reports, it never edits the ruleset. Known and expected: the second-half lock (ruleset 13-02-2027, Scorito's `gamePhase` 2027-02-05, which is no round's deadline).

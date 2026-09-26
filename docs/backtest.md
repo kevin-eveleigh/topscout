@@ -156,6 +156,37 @@ started his first match back only a third of the time (an eighth after four or m
 v1's dip is about right, if anything generous. What separates "still out" from "back" is
 the live signal: an injury source listing him (availability to 0) or a lineup naming him.
 
+### Idea 6: a player back in the squad (owner, 2026-09-26)
+
+Idea 5's diagnostic, taken further: regular starters back in the squad after two or more
+absences started their 1st match back 25% of the time (v1 0.36; 54% came on), their 2nd
+54% (v1 0.35) and their 3rd 65% (v1 0.40), playing a little shorter when they started
+(75–80 minutes against a normal 82). So v1 is about right, slightly high, for the first
+match back and recovers too slowly after it.
+
+Pre-registered (2026-09-26, before any run): `skip_absences_before_return=true`. Squad
+absences older than his latest appearance in a matchday squad (an unused sub counts) are
+skipped; absences since then, while he is still out, count as in v1. Judged like the
+others, with the match-back table reported alongside.
+
+| | Start log loss | Top-60 mean |
+|---|---|---|
+| v1 | 0.38862 | **54.24** |
+| `skip_absences_before_return` | **0.38734** | 53.93 |
+
+| Match back (regular starters) | n | Started | v1 | Idea 6 |
+|---|---|---|---|---|
+| 1st (back in the squad) | 110 | 0.25 | 0.36 | 0.39 |
+| 2nd | 106 | 0.47 | 0.35 | 0.63 |
+| 3rd | 88 | 0.60 | 0.40 | 0.61 |
+
+(2nd and 3rd: from what was known at the deadline, whether or not he made the squad.)
+
+**Lost** (start log loss a hair better, top-60 lower). It fixes the slow recovery after
+the first match back, but overshoots the second, and skipping every absence older than
+his latest squad appearance also lifts players with a one-off absence (a suspension,
+left out once) who were never injured. Not tuned further on these folds.
+
 ### The combined v2 gate run (2026-09-25)
 
 Only idea 1 (fade 0.25) won, so v2 = v1 + `usage_prior_fade=0.25`. Gate run 22 against
@@ -174,6 +205,15 @@ over the 29 folds). v2's own picks averaged 61.5 points, v1's 74.6: a 13-point g
 against a standard error of about 14 on 41 appearances. The captain was the same in most
 of the large losses. So every player-level measure prefers v2 and the squads it builds
 did slightly worse on a handful of swaps; weak evidence, but it is the gate's call.
+
+### Live shadow of the fade (owner, 2026-09-26)
+
+Idea 1 won every player-level metric and missed the gate against v1 on a handful of swaps,
+so it is judged again on fresh data: in each deadline's final hour the worker builds the
+fade (`projection_shadow`, default `{"usage_prior_fade": 0.25}`) beside the live run, for
+the round about to close, stored as a `backtest` run with `kind: shadow` so no advice,
+alert or page reads it. `uv run topscout backtest live` scores the last live and shadow
+run before each played round's deadline on start log loss and the top-60 mean.
 
 ## What the gate measures (owner, 2026-09-23)
 
