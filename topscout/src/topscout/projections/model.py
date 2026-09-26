@@ -773,6 +773,18 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                                         round(usage[pid].total, 3),
                                     ],
                                     "rate_k": params.rate_prior_apps,
+                                    # Idea 7: the fitted factors applied to the chances
+                                    # the lines above build (coach/explain.py).
+                                    **(
+                                        {
+                                            "situation": {
+                                                "terms": terms,
+                                                "calibration": params.calibration,
+                                            }
+                                        }
+                                        if params.calibration
+                                        else {}
+                                    ),
                                     "start": rate_parts(pid, True),
                                     "sub": rate_parts(pid, False),
                                 },

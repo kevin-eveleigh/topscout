@@ -256,6 +256,12 @@ who are back.
 paired bootstrap 90% −1,213 to +917, ahead in 42% of resamples. A tie by any statistical
 reading, but under the rule (≥ v1) a narrow miss: the owner's call.
 
+**Shipped (owner, 2026-09-26):** the owner took the tie as a pass, since the start and sub
+chances friends see are far better and the squads are level. Live runs apply the factors
+(`projection_calibration`); v1 without them runs as the shadow (`projection_shadow`,
+replacing the fade's), scored with `topscout backtest live` from round 8. Switching back
+is one setting.
+
 ### Live shadow of the fade (owner, 2026-09-26)
 
 Idea 1 won every player-level metric and missed the gate against v1 on a handful of swaps,

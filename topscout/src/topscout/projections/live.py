@@ -112,7 +112,9 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
     if found is None:
         return None
     season, rounds = found
-    params = model.Params(variant=settings().projection_variant)
+    params = model.Params(
+        variant=settings().projection_variant, calibration=settings().projection_calibration
+    )
     previous = latest(session, season.id)
     deadline = session.scalar(
         select(m.Round.deadline_at).where(

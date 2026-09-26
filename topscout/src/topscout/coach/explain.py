@@ -5,7 +5,9 @@ a test rebuilds the model's numbers from the same data.
 
 - Start and sub chance: his club's matches this season, newest first, each older one
   counting less; last season at half weight; and a price estimate that counts as a
-  couple of matches.
+  couple of matches. Then, when the run used them (idea 7, 2026-09-26), the factors
+  fitted on history for his situation: whether he started, came on or was missing
+  lately, the match back after an absence, his position and price.
 - Points per start and per sub appearance, per point type: his own average blended
   with a price estimate that counts as a number of appearances, times this match's
   factor against his club's average match.
@@ -22,8 +24,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
+from topscout.projections import model as v3
 
 PARTS = ("attack", "clean_sheet", "conceded", "result", "base")
+# Idea 7's situation terms as the page says them (position and price go unnamed).
+SITUATION = {
+    "last_S": "vorige wedstrijd in de basis",
+    "last_I": "vorige wedstrijd ingevallen",
+    "last_U": "vorige wedstrijd op de bank, niet ingevallen",
+    "out_1": "vorige wedstrijd niet bij de selectie",
+    "out_2-3": "2 à 3 wedstrijden niet bij de selectie",
+    "out_4+": "4 of meer wedstrijden niet bij de selectie",
+    "back_2": "2e wedstrijd terug na een afwezigheid",
+    "back_3": "3e wedstrijd terug na een afwezigheid",
+    "few_matches": "nog weinig wedstrijden dit seizoen",
+}
 APPEARANCE_CV = 1.0  # as in the model: one appearance's points vary about as much as their mean
 
 
@@ -87,6 +102,11 @@ def breakdown(session: Session, d: dict, club: str | None) -> dict[str, Any] | N
     prior_start, prior_sub = why["usage_prior"]
     base_start = (started + k * prior_start) / (total + k)
     base_sub = min((subbed + k * prior_sub) / (total + k), 1.0 - base_start)
+    raw_start, raw_sub = base_start, base_sub
+    situation = why.get("situation")
+    if situation:
+        fit = v3.load_calibration(situation["calibration"])
+        base_start, base_sub = v3.calibrate(fit, raw_start, raw_sub, situation["terms"])
     ps = first.get("p_start") if first.get("p_start") is not None else base_start
     pb = first.get("p_sub") if first.get("p_sub") is not None else base_sub
     per_start = _parts(why["start"], why["rate_k"], mult)
@@ -140,4 +160,13 @@ def breakdown(session: Session, d: dict, club: str | None) -> dict[str, Any] | N
         "rate_k": why["rate_k"],
         "per_start": {"n": why["start"]["n"], "parts": per_start},
         "per_sub": {"n": why["sub"]["n"], "parts": per_sub},
+        "situation": (
+            {
+                "raw_start": round(raw_start, 3),
+                "raw_sub": round(raw_sub, 3),
+                "labels": [SITUATION[t] for t in situation["terms"] if t in SITUATION],
+            }
+            if situation
+            else None
+        ),
     }

@@ -308,9 +308,16 @@ function Calculation({ b, p }: { b: NonNullable<PlayerLine["breakdown"]>; p: Pla
       </table>
       <p className="formula num">
         ({num(b.weighted.starts, 2)} basis + {num(k, 0)} × {num(b.price_prior.start, 2)}) ÷
-        ({num(b.weighted.total, 2)} + {num(k, 0)}) = <b><Percent v={b.base_start} /></b>
+        ({num(b.weighted.total, 2)} + {num(k, 0)}) = <b><Percent v={b.situation?.raw_start ?? b.base_start} /></b>
+        {b.situation && <> → <b><Percent v={b.base_start} /></b> (situatie)</>}
         {adjusted && <> → <b><Percent v={b.start_chance} /></b> ({p.availability ? `${STATUS[p.availability as keyof typeof STATUS] ?? p.availability}, ` : ""}{lineupNote(p.lineup ?? [])})</>}
       </p>
+      {b.situation && (
+        <p className="faint">
+          Situatie: {[...b.situation.labels, "positie en prijs"].join(", ")}. Hoe zwaar die tellen
+          is berekend op het seizoen 2024-25: zo vaak begonnen spelers in dezelfde situatie echt.
+        </p>
+      )}
       <p className="faint">Invallen gaat op dezelfde manier: <Percent v={b.sub_chance} />.</p>
 
       <PointsTable title="Punten per basisplaats" total={b.pts_start} block={b.per_start} k={b.rate_k} kind="basisplaatsen" />

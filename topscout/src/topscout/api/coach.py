@@ -190,6 +190,12 @@ class BreakdownPoints(BaseModel):
     parts: list[BreakdownPart]
 
 
+class BreakdownSituation(BaseModel):
+    raw_start: float  # before the fitted situation factors
+    raw_sub: float
+    labels: list[str]
+
+
 class Breakdown(BaseModel):
     """How the expected points were built (coach/explain.py)."""
 
@@ -209,6 +215,7 @@ class Breakdown(BaseModel):
     rate_k: float
     per_start: BreakdownPoints
     per_sub: BreakdownPoints
+    situation: BreakdownSituation | None = None
 
 
 class PlayerLine(BaseModel):

@@ -46,7 +46,10 @@ Top to bottom (owner's order):
    0), the match against his normal match, and the captain's double. **"Hoe is dit
    berekend?"** opens the tables behind every number, read back from the run's stored
    explanation (`components.why`, coach/explain.py): his recent club matches with their
-   weights, last season, the price estimate and the formula for the start chance; per
+   weights, last season, the price estimate and the formula for the start chance, then
+   (since 2026-09-26) the fitted situation factors ("situatie": last match started, came
+   on, missing lately, the match back, position and price) that turn v1's chance into
+   the one the xp uses; per
    point type his own average, the estimate, the blend, the match factor and the result,
    for a start and for a sub appearance; and the final sum. Only point types that count
    for his position appear.

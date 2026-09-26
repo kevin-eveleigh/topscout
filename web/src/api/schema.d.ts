@@ -386,6 +386,7 @@ export interface components {
             range: number[];
             /** Rate K */
             rate_k: number;
+            situation?: components["schemas"]["BreakdownSituation"] | null;
             /** Start Chance */
             start_chance: number;
             /** Sub Chance */
@@ -449,6 +450,15 @@ export interface components {
             subs: number;
             /** Weight */
             weight: number;
+        };
+        /** BreakdownSituation */
+        BreakdownSituation: {
+            /** Labels */
+            labels: string[];
+            /** Raw Start */
+            raw_start: number;
+            /** Raw Sub */
+            raw_sub: number;
         };
         /** BreakdownWeighted */
         BreakdownWeighted: {

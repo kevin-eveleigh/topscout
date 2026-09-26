@@ -193,6 +193,25 @@ def test_unknown_variant_is_refused():
         model.Params(variant="vibes")
 
 
+def test_the_explanation_rebuilds_the_situation_factors(session, world):
+    """Idea 7: from `why` alone, v1's chances by the usual formula, then the fitted
+    factors for the stored situation, give the chances the xp used."""
+    params = model.Params(calibration="situations-2024-25.json")
+    inputs = build_inputs(session, world.season, pw.deadline(7) - timedelta(hours=2), (7,))
+    checked = 0
+    for p in model.project(inputs, params):
+        why, (_, base_start, base_sub) = p.components["why"], p.components["usage"]
+        started, subbed, total = why["totals"]
+        k, (prior_start, prior_sub) = why["usage_k"], why["usage_prior"]
+        raw_start = (started + k * prior_start) / (total + k)
+        raw_sub = min((subbed + k * prior_sub) / (total + k), 1 - raw_start)
+        fit = model.load_calibration(why["situation"]["calibration"])
+        ps, pb = model.calibrate(fit, raw_start, raw_sub, why["situation"]["terms"])
+        assert (ps, pb) == pytest.approx((base_start, base_sub), abs=2e-3)
+        checked += 1
+    assert checked > 50
+
+
 def test_the_explanation_rebuilds_every_number(session, world):
     """The web app's 'how is this calculated' reads `components["why"]`: from it alone,
     the start and sub chances and the points per start and per sub must come out exactly."""

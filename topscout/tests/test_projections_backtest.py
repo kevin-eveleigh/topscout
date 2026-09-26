@@ -121,7 +121,7 @@ def test_live_runs_follow_new_data_and_every_deadline(session):
 
 
 def test_the_final_hour_builds_a_shadow_nobody_reads(session):
-    """Owner, 2026-09-26: the v2 fade runs beside the live model in each deadline's final
+    """Owner, 2026-09-26: a candidate runs beside the live model in each deadline's final
     hour, stored as a backtest run so no advice or alert reads it, and scored per round."""
     from topscout.projections import devmetrics
 
@@ -135,7 +135,9 @@ def test_the_final_hour_builds_a_shadow_nobody_reads(session):
         m.ProjectionRun.purpose == "backtest")).one()  # fmt: skip
     assert shadow.params["kind"] == "shadow" and shadow.params["shadow_of"] == run.id
     assert shadow.params["target_rounds"] == [6]
-    assert shadow.params["params"]["usage_prior_fade"] == 0.25
+    # Idea 7 went live (owner, 2026-09-26); v1, without the fitted factors, shadows it.
+    assert run.params["params"]["calibration"] == "situations-2024-25.json"
+    assert shadow.params["params"]["calibration"] == ""
     assert live.latest(session).id == run.id  # the advice still reads the live run
     [scored] = devmetrics.score_live(session, world.season.id)
     assert (scored["round"], scored["live_run"], scored["shadow_run"]) == (6, run.id, shadow.id)

@@ -132,5 +132,9 @@ def test_the_breakdown_adds_up_to_the_expected_points(session):
         assert rebuilt == pytest.approx(p["xp"], abs=0.3), p["name"]
         assert 0 <= b["range"][0] <= b["range"][1]
         assert len(b["matches"]) >= 1 and b["matches"][0]["role"] in ("S", "I", "-")
+        # Live runs apply the fitted situation factors (idea 7): the page shows v1's own
+        # chance and what the factors made of it, and that is the chance the xp used.
+        assert b["situation"] is not None
+        assert b["base_start"] == pytest.approx(b["start_chance"], abs=2e-3)
         checked += 1
     assert checked >= 10

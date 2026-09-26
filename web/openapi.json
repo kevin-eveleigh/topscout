@@ -129,6 +129,16 @@
       "title": "Rate K",
       "type": "number"
      },
+     "situation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BreakdownSituation"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "start_chance": {
       "title": "Start Chance",
       "type": "number"
@@ -311,6 +321,32 @@
      "weight"
     ],
     "title": "BreakdownPriorSeason",
+    "type": "object"
+   },
+   "BreakdownSituation": {
+    "properties": {
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Labels",
+      "type": "array"
+     },
+     "raw_start": {
+      "title": "Raw Start",
+      "type": "number"
+     },
+     "raw_sub": {
+      "title": "Raw Sub",
+      "type": "number"
+     }
+    },
+    "required": [
+     "raw_start",
+     "raw_sub",
+     "labels"
+    ],
+    "title": "BreakdownSituation",
     "type": "object"
    },
    "BreakdownWeighted": {

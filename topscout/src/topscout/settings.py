@@ -46,9 +46,12 @@ class Settings(BaseSettings):
     # The model variant live runs use: base | fixture | odds (the gate decides).
     projection_variant: str = "fixture"
     # A candidate built beside the live run in each deadline's final hour, never shown or
-    # read by the advice, scored with `topscout backtest live` (owner, 2026-09-26: the v2
-    # fade). JSON model-parameter overrides; empty turns it off.
-    projection_shadow: str = '{"usage_prior_fade": 0.25}'
+    # read by the advice, scored with `topscout backtest live`. JSON model-parameter
+    # overrides on the live parameters; empty turns it off. Since idea 7 went live: v1.
+    projection_shadow: str = '{"calibration": ""}'
+    # Fitted situation factors live runs apply (idea 7; owner, 2026-09-26: shipped on a
+    # gate tie, v1 without them as the shadow). A file in projections/calibration/; "" off.
+    projection_calibration: str = "situations-2024-25.json"
 
     # --- the co-coach (slice 5) ---
     # Where users reach the app; links in emails and Telegram point here.
