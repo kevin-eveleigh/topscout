@@ -12,6 +12,10 @@ idea is tried:
 - **Role log loss** (reported): the same over three outcomes, started, came on, didn't
   play, with p_start, p_sub and the rest.
 - **Calibration** (reported): predicted against actual start rate per p_start band.
+- **Returning players** (reported, idea 5): players whose last two or more club matches
+  before the deadline were squad absences (no appearance, not even as an unused sub),
+  after being in the squad earlier that season. Their start log loss and predicted
+  against actual start rate, for all of them and for those back in the squad that round.
 - **Range coverage** (reported): how often a player's points fell below, inside and above
   the "meestal tussen X en Y" range the web app shows (`coach.explain.outcome_range`);
   a true 10–90% range holds 80% with 10% on either side.
@@ -50,6 +54,10 @@ class Metrics:
     # below, inside, above; for everyone and for likely starters (p_start >= 0.5)
     range_hits: list[int] = field(default_factory=lambda: [0, 0, 0])
     range_regulars: list[int] = field(default_factory=lambda: [0, 0, 0])
+    # n, log loss, sum p_start, starts: flagged returners, and those back in the squad
+    returning: dict[str, list[float]] = field(
+        default_factory=lambda: {"all": [0, 0.0, 0.0, 0], "back": [0, 0.0, 0.0, 0]}
+    )
 
     def summary(self) -> dict:
         return {
@@ -57,6 +65,11 @@ class Metrics:
             "role_log_loss": round(self.role_ll / self.n, 5) if self.n else None,
             "player_rounds": self.n,
             "top60_mean": round(sum(self.top) / len(self.top), 3) if self.top else None,
+            "returning": {
+                k: {"n": v[0], "start_log_loss": round(v[1] / v[0], 4),
+                    "predicted": round(v[2] / v[0], 3), "actual": round(v[3] / v[0], 3)}
+                for k, v in self.returning.items() if v[0]
+            },
             "range_coverage": _coverage(self.range_hits),
             "range_coverage_regulars": _coverage(self.range_regulars),
             "calibration": [
@@ -73,6 +86,43 @@ def _coverage(hits: list[int]) -> dict | None:
         {k: round(h / n, 3) for k, h in zip(("below", "inside", "above"), hits, strict=True)}
         if n
         else None
+    )
+
+
+def squad_absences(inputs) -> dict[int, int]:
+    """Per player: how many of his club's most recent played matches this season in a
+    row he wasn't in the matchday squad for, when he was in it earlier this season."""
+    in_squad: dict[int, set[int]] = defaultdict(set)
+    for a in inputs.appearances:
+        if a.season_id == inputs.season_id:
+            in_squad[a.player_id].add(a.fixture_id)
+    by_club: dict[int, list] = defaultdict(list)
+    for f in sorted(inputs.fixtures, key=lambda f: (f.kickoff_at, f.id), reverse=True):
+        if f.played and f.season_id == inputs.season_id:
+            by_club[f.home_club_id].append(f.id)
+            by_club[f.away_club_id].append(f.id)
+    out = {}
+    for listing in inputs.listings:
+        mine = in_squad.get(listing.player_id)
+        if not mine:
+            continue
+        streak = 0
+        for fid in by_club.get(listing.club_id, []):
+            if fid in mine:
+                break
+            streak += 1
+        if streak and any(fid in mine for fid in by_club.get(listing.club_id, [])):
+            out[listing.player_id] = streak
+    return out
+
+
+def in_squad(session: Session, round_id: int) -> set[int]:
+    """Players with any appearance in the round, an unused sub included."""
+    A, F = m.Appearance, m.Fixture
+    return set(
+        session.scalars(
+            select(A.player_id).join(F, F.id == A.fixture_id).where(F.round_id == round_id)
+        )
     )
 
 
@@ -96,6 +146,8 @@ def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Para
         projections = v3.project(inputs, params)
         actual = outcomes(session, fold.round_id)  # after the projections exist
         role = roles(session, fold.round_id)
+        absent = squad_absences(inputs)
+        back = in_squad(session, fold.round_id)
         top = sorted(projections, key=lambda p: (-p.xp, p.player_id))[:TOP_N]
         metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
         for p in projections:
@@ -110,6 +162,14 @@ def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Para
             p_role = {"started": ps, "sub": pb, "none": 1 - ps - pb}[what]
             metrics.role_ll -= math.log(max(EPS, p_role))
             metrics.n += 1
+            if absent.get(p.player_id, 0) >= 2:
+                loss = -math.log(q if started else 1 - q)
+                for key in ("all", "back") if p.player_id in back else ("all",):
+                    r = metrics.returning[key]
+                    r[0] += 1
+                    r[1] += loss
+                    r[2] += ps
+                    r[3] += started
             band = next(i for i in range(len(BANDS) - 1) if ps < BANDS[i + 1])
             b = metrics.bands[band]
             b[0] += 1

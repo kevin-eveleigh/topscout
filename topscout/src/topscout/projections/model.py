@@ -72,6 +72,10 @@ class Params:
     # "price" fits it on price per position, like the start prior; "bench" makes it
     # (1 - p_start) x his own rate of coming on when he didn't start.
     sub_model: str = "position"
+    # v2 candidate (idea 5, returns from injury): a club match he wasn't in the matchday
+    # squad for (no appearance at all; an unused sub has one with 0 minutes) is skipped:
+    # it neither counts as a match not started nor ages his older matches.
+    skip_squad_absences: bool = False
     prior_season_weight: float = 0.5  # a prior-season match counts this much
     # Points per start / per sub appearance.
     rate_prior_apps: float = 8.0  # the price prior counts as this many appearances
@@ -372,6 +376,8 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             if f.season_id != current or f.kickoff_at < spell_start:
                 continue
             a = apps.get(f.id)
+            if a is None and params.skip_squad_absences:
+                continue
             u.started += weight * bool(a and a.started and a.minutes > 0)
             u.subbed += weight * bool(a and not a.started and a.minutes > 0)
             u.total += weight
@@ -393,6 +399,8 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 if f.season_id == current or f.kickoff_at < first:
                     continue
                 a = apps.get(f.id)
+                if a is None and params.skip_squad_absences:
+                    continue
                 u.started += w * bool(a and a.started and a.minutes > 0)
                 u.subbed += w * bool(a and not a.started and a.minutes > 0)
                 u.total += w

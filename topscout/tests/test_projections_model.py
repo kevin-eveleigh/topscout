@@ -239,6 +239,7 @@ def test_the_v2_candidates_stay_proper_probabilities(session, world):
         model.Params(usage_prior_fade=0.25, fade_since_price=True),
         model.Params(sub_model="price"),
         model.Params(sub_model="bench"),
+        model.Params(skip_squad_absences=True),
     ):
         got = by_player(model.project(inputs, params))
         assert got.keys() == base.keys()

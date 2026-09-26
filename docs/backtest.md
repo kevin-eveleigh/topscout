@@ -116,6 +116,46 @@ often a player's points fell below, inside and above the "meestal tussen X en Y"
 already close to honest, with a slightly heavy upper tail (hauls). A skewed fit per
 position would move both ends by a few points and change nothing the solver reads.
 
+### Idea 5: a player back from injury (owner, 2026-09-26)
+
+v1 counts every club match he missed as a match not started, whatever the reason, so a
+regular back from four matches out drops to a start chance of about 0.48 and needs three
+or four starts to recover. Scorito records unused subs (an appearance with 0 minutes,
+about 4,100 a season), so a match with no appearance at all means he wasn't in the
+matchday squad: mostly injury or suspension, sometimes frozen out.
+
+Pre-registered (2026-09-26, before any run): `skip_squad_absences=true`. A club match he
+wasn't in the squad for is skipped: it neither counts as not starting nor ages his older
+matches (this season and the prior one). Judged like the others, on its own against v1:
+start log loss and top-60 mean decide, then the gate against v1. Reported alongside: the
+same metrics for players whose last two or more club matches were squad absences at the
+deadline, all of them and those back in the squad that round.
+
+| | Start log loss | Top-60 mean | Role log loss |
+|---|---|---|---|
+| v1 | **0.3886** | **54.24** | **0.6390** |
+| `skip_squad_absences` | 0.4899 | 48.24 | 0.8485 |
+
+**Lost, badly.** The premise was wrong: after missing the squad, players start far less
+than even v1 expects. Everyone with two or more squad absences at the deadline (1,860
+player-rounds): v1 predicts 0.19, 0.02 started; idea 5 predicts 0.42. Those of them back
+in the squad that round (325): v1 0.23, idea 5 0.46, actual 0.13.
+
+A diagnostic on the case the idea was for, regular starters (at least 60% of his squad
+matches started before the absence):
+
+| Missed | Back in the squad | n | v1 | Idea 5 | Started |
+|---|---|---|---|---|---|
+| 2–3 matches | no | 147 | 0.42 | 0.76 | 0.00 |
+| 2–3 matches | yes | 70 | 0.42 | 0.77 | 0.33 |
+| 4+ matches | no | 229 | 0.23 | 0.77 | 0.00 |
+| 4+ matches | yes | 40 | 0.26 | 0.77 | 0.12 |
+
+Most of them were still out at the next deadline, and a regular back in the squad
+started his first match back only a third of the time (an eighth after four or more).
+v1's dip is about right, if anything generous. What separates "still out" from "back" is
+the live signal: an injury source listing him (availability to 0) or a lineup naming him.
+
 ### The combined v2 gate run (2026-09-25)
 
 Only idea 1 (fade 0.25) won, so v2 = v1 + `usage_prior_fade=0.25`. Gate run 22 against
