@@ -244,3 +244,26 @@ def test_the_v2_candidates_stay_proper_probabilities(session, world):
         got = by_player(model.project(inputs, params))
         assert got.keys() == base.keys()
         assert all(0 <= p.p_start <= p.p_play <= 1 for p in got.values())
+
+
+def test_situation_terms_read_the_matchday_squads():
+    """Idea 7's inputs: newest first, S started, I came on, U unused sub, A not in squad."""
+    terms = model.situation
+    assert terms(["S", "S", "S"], "MID", 2_500_000) == ["pos_MID", "price_2-3", "last_S"]
+    assert "out_2-3" in terms(["A", "A", "S", "S"], "FWD", 900_000)
+    assert "out_4+" in terms(["A"] * 5 + ["S"], "DEF", 1_000_000)
+    assert "back_2" in terms(["I", "A", "A", "S"], "GK", 1_000_000)
+    assert "back_3" in terms(["S", "I", "A", "A", "A"], "GK", 1_000_000)
+    assert "few_matches" in terms(["S"], "GK", 3_500_000)
+
+
+def test_fitted_factors_move_the_chances_their_way(session, world):
+    fit = model.load_calibration("situations-2024-25.json")
+    ps, pb = model.calibrate(fit, 0.5, 0.3, ["pos_MID", "last_S"])
+    assert ps > 0.5 and 0 <= pb <= 1 - ps
+    ps_out, _ = model.calibrate(fit, 0.5, 0.3, ["pos_MID", "out_4+"])
+    assert ps_out < 0.2
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    got = by_player(model.project(inputs, model.Params(calibration="situations-2024-25.json")))
+    assert all(0 <= p.p_start <= p.p_play <= 1 for p in got.values())
+    assert all("uncalibrated" in p.components for p in got.values())

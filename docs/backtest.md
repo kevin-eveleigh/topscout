@@ -206,6 +206,56 @@ against a standard error of about 14 on 41 appearances. The captain was the same
 of the large losses. So every player-level measure prefers v2 and the squads it builds
 did slightly worse on a handful of swaps; weak evidence, but it is the gate's call.
 
+### Idea 7: situation factors, fitted (owner, 2026-09-26)
+
+Instead of another hand-made rule, let the data set the adjustments: a calibration layer
+on v1's start and sub chances, one fitted factor per situation.
+
+Pre-registered (2026-09-26, before any fit):
+
+- **Fit** on 2024-25 rounds 6–34 only, each as of its deadline; **judged** on 2025-26
+  (the gate's 29 folds) by the usual rule: both development metrics, then the gate.
+- **Start chance:** logistic regression of "started" on v1's start chance (as log-odds,
+  with its own slope) plus these situation terms, ridge 1.0 on the terms:
+  current squad-absence streak (1, 2–3, 4+ matches); 2nd or 3rd match back after two or
+  more absences; last match's role (started, came on, unused sub); position; price band
+  (under 1M, 1–2M, 2–3M, 3M+); fewer than three matches this season.
+- **Sub chance:** the same terms on "came on, given he didn't start", against v1's
+  p_sub / (1 − p_start); the calibrated p_sub is (1 − calibrated p_start) × that.
+- Applied before the live lineup and availability adjustments, which stay as they are.
+- Caveat known in advance: 2024-25 has no prior season in the data, so v1 is a little
+  weaker there than in 2025-26.
+
+Fitted with `uv run topscout backtest calibrate` (16,448 player-rounds, 2024-25 rounds
+6–34) into `topscout/projections/calibration/situations-2024-25.json`. Read as factors on
+the odds of starting: started his last match ×7.8, came on ×3.1, unused sub ×0.9; out one
+match ×1.3, two or three ×0.48, four or more ×0.08; 2nd match back ×1.18, 3rd ×1.48;
+fewer than three matches ×1.35; position and price between ×0.87 and ×1.26; and v1's own
+log-odds at slope 0.90.
+
+| 2025-26, 29 folds | Start log loss | Top-60 mean | Role log loss |
+|---|---|---|---|
+| v1 | 0.3886 | 54.24 | 0.6390 |
+| idea 7 | **0.3199** | **55.85** | **0.5615** |
+
+| Band | v1 predicted / started | idea 7 predicted / started |
+|---|---|---|
+| 0–10% | 0.08 / 0.01 | 0.04 / 0.02 |
+| 10–30% | 0.16 / 0.07 | 0.18 / 0.17 |
+| 30–50% | 0.39 / 0.37 | 0.39 / 0.36 |
+| 50–70% | 0.61 / 0.69 | 0.61 / 0.58 |
+| 70–90% | 0.78 / 0.90 | 0.84 / 0.85 |
+| 90–100% | 0.95 / 0.77 | 0.92 / 0.91 |
+
+Returning regular starters: 2nd match back 0.40 (started 0.47, v1 0.35), 3rd 0.57
+(started 0.60, v1 0.40). The 1st match back gets 0.07: right for everyone still in an
+absence streak (0.02 of them start); the live lineup and injury signals lift the ones
+who are back.
+
+**Gate (run 26): 27,434, against v1's 27,574: −140 (−0.5%).** 15 folds won, 14 lost;
+paired bootstrap 90% −1,213 to +917, ahead in 42% of resamples. A tie by any statistical
+reading, but under the rule (≥ v1) a narrow miss: the owner's call.
+
 ### Live shadow of the fade (owner, 2026-09-26)
 
 Idea 1 won every player-level metric and missed the gate against v1 on a handful of swaps,

@@ -224,6 +224,21 @@ def _backtest(args: argparse.Namespace) -> None:
             print(json.dumps({"backtest_run": run.id, **run.metrics}, indent=1, default=str))
             return
         overrides = _params(args.param)
+        if args.action == "calibrate":
+            from importlib import resources
+
+            from topscout.projections import situations
+
+            season = session.scalars(select(Season).where(Season.slug == args.season)).one()
+            fit = situations.fit(session, season, range(args.rounds[0], args.rounds[1] + 1))
+            name = f"situations-{args.season}.json"
+            path = Path(str(resources.files("topscout.projections") / "calibration" / name))
+            path.write_text(json.dumps(fit, indent=1, sort_keys=True) + "\n")
+            print(f"wrote {path}")
+            print(json.dumps({"start": {k: fit["start"][k] for k in ("intercept", "logit", "n")},
+                              "odds_factors": situations.odds_factors(fit)}, indent=1))  # fmt: skip
+            session.rollback()
+            return
         if args.action == "live":
             from topscout.projections import devmetrics
 
@@ -692,10 +707,12 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=_alerts)
 
     p = sub.add_parser("backtest", help="identical-fold backtests against the Laravel runs (T5)")
-    p.add_argument("action", choices=["reproduce", "rescore", "gate", "dev", "live"])
+    p.add_argument("action", choices=["reproduce", "rescore", "gate", "dev", "live", "calibrate"])
     p.add_argument("--legacy-run", type=int, action="append", help="imported run (default 12)")
     p.add_argument("--variant", action="append", choices=["base", "fixture", "odds"])
     p.add_argument("--param", action="append", help="a model parameter override, name=value")
+    p.add_argument("--season", default="2024-25", help="calibrate: the season to fit on")
+    p.add_argument("--rounds", type=int, nargs=2, default=[6, 34], help="calibrate: first last")
     p.set_defaults(func=_backtest)
 
     p = sub.add_parser("projections", help="build a projection run now (if inputs changed)")

@@ -31,10 +31,12 @@ output, bit for bit.
 
 from __future__ import annotations
 
+import json
 import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
+from importlib import resources
 
 import numpy as np
 
@@ -79,6 +81,9 @@ class Params:
     # v2 candidate (idea 6): the same, but only for absences before his latest time back
     # in the squad; while he is still out, missed matches count as in v1.
     skip_absences_before_return: bool = False
+    # v2 candidate (idea 7): fitted situation factors on the start and sub chances, from
+    # a file in topscout/projections/calibration/ (`topscout backtest calibrate`). "" = off.
+    calibration: str = ""
     prior_season_weight: float = 0.5  # a prior-season match counts this much
     # Points per start / per sub appearance.
     rate_prior_apps: float = 8.0  # the price prior counts as this many appearances
@@ -311,6 +316,61 @@ class _Usage:
     # starts, subs and total.
     recent: list = field(default_factory=list)
     prior: list = field(default_factory=lambda: [0.0, 0.0, 0.0, 0])
+    # This season's club matches in his spell, newest first: S started, I came on, U an
+    # unused sub, A not in the matchday squad. Read by `situation`.
+    states: list = field(default_factory=list)
+
+
+def situation(states: list[str], position: str, price: int) -> list[str]:
+    """The situation terms idea 7's factors are fitted on (docs/backtest.md), from his
+    club matches this season, newest first (see `_Usage.states`)."""
+    terms = [f"pos_{position}"]
+    m = price / 1_000_000
+    terms.append(
+        "price_<1" if m < 1 else "price_1-2" if m < 2 else "price_2-3" if m < 3 else "price_3+"
+    )
+    if len(states) < 3:
+        terms.append("few_matches")
+    in_squad = next((i for i, x in enumerate(states) if x == "A"), len(states))
+    absent = 0
+    while in_squad + absent < len(states) and states[in_squad + absent] == "A":
+        absent += 1
+    if in_squad == 0 and absent:
+        terms.append("out_1" if absent == 1 else "out_2-3" if absent <= 3 else "out_4+")
+    elif in_squad in (1, 2) and absent >= 2:
+        terms.append(f"back_{in_squad + 1}")
+    if states and states[0] != "A":
+        terms.append(f"last_{states[0]}")
+    return terms
+
+
+_CALIBRATIONS: dict[str, dict] = {}
+
+
+def load_calibration(name: str) -> dict:
+    if name not in _CALIBRATIONS:
+        path = resources.files("topscout.projections") / "calibration" / name
+        _CALIBRATIONS[name] = json.loads(path.read_text())
+    return _CALIBRATIONS[name]
+
+
+def _logit(p: float) -> float:
+    p = min(1 - 1e-4, max(1e-4, p))
+    return math.log(p / (1 - p))
+
+
+def _sigmoid(z: float) -> float:
+    return 1 / (1 + math.exp(-z))
+
+
+def calibrate(fit: dict, ps: float, pb: float, terms: list[str]) -> tuple[float, float]:
+    """v1's start and sub chances through the fitted situation factors (idea 7)."""
+    st, sb = fit["start"], fit["sub"]
+    z = st["intercept"] + st["logit"] * _logit(ps) + sum(st["terms"].get(t, 0.0) for t in terms)
+    ps2 = _sigmoid(z)
+    q = pb / (1 - ps) if ps < 1 else 0.0
+    z2 = sb["intercept"] + sb["logit"] * _logit(q) + sum(sb["terms"].get(t, 0.0) for t in terms)
+    return ps2, (1 - ps2) * _sigmoid(z2)
 
 
 def _latest_availability(inputs: FoldInputs) -> dict[int, Signal]:
@@ -380,6 +440,9 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             if f.season_id != current or f.kickoff_at < spell_start:
                 continue
             a = apps.get(f.id)
+            u.states.append(
+                "A" if a is None else ("U" if a.minutes <= 0 else ("S" if a.started else "I"))
+            )
             back = back or a is not None
             if a is None and (
                 params.skip_squad_absences or (params.skip_absences_before_return and back)
@@ -608,6 +671,12 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
     first = min(targets) if targets else None
     for pid, listing in sorted(pool.items()):
         base_start, base_sub = p_usage(pid)
+        terms = situation(usage[pid].states, listing.position, listing.price)
+        raw = (base_start, base_sub)
+        if params.calibration:
+            base_start, base_sub = calibrate(
+                load_calibration(params.calibration), base_start, base_sub, terms
+            )
         start_rates, start_mins = rates(pid, True)
         sub_rates, sub_mins = rates(pid, False)
         for rnd in sorted(targets):
@@ -679,6 +748,14 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                                     round(base_start, 3),
                                     round(base_sub, 3),
                                 ],
+                                # Idea 7's inputs (the fitter reads them), and v1's own
+                                # chances when fitted factors changed them.
+                                "situation": terms,
+                                **(
+                                    {"uncalibrated": [round(raw[0], 4), round(raw[1], 4)]}
+                                    if params.calibration
+                                    else {}
+                                ),
                                 "per_start": [round(start_rates[p], 2) for p in PARTS],
                                 "per_sub": [round(sub_rates[p], 2) for p in PARTS],
                                 # How the numbers above were built (docs/web.md): the
