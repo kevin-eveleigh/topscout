@@ -42,6 +42,9 @@ image, runs `migrate` to completion, starts the API and the three workers, and w
 to 90 s for the API's health check.
 
 - **If it isn't healthy**, it redeploys the previous tag (`.deployed-tag`) and fails the job.
+- **After a good deploy it removes old images**, keeping the newest three tags (always this
+  one and the previous) plus `:deployed`. Until 2026-10-06 nothing did: 42 images and a
+  build cache had taken 8 GB, and the one-time cleanup took the disk from 39% to 22%.
 - **Migrations only ever expand** (D16). CI blocks any revision that drops, renames or
   retypes unless it is marked `Contract:`. So the previous image always runs against the
   newer schema; its `migrate` step sees the database is ahead and does nothing.

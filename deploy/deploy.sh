@@ -19,6 +19,18 @@ up() {
   docker tag "$image:$1" "$image:deployed"
 }
 
+# Each deploy pulls a ~400 MB image and nothing removed the old ones (42 of them, about
+# 8 GB, by 2026-10-06). After a good deploy keep the newest three: this tag, the one a
+# rollback needs, and one more.
+prune_images() {
+  docker image ls "$image" --format '{{.CreatedAt}}\t{{.Tag}}' \
+    | awk -F'\t' '$2 != "deployed" && $2 != "<none>"' | sort -r | tail -n +4 | cut -f2 \
+    | while read -r old; do
+        [ "$old" = "$tag" ] || [ "$old" = "$previous" ] || docker image rm "$image:$old" >/dev/null || true
+      done
+  docker image prune -f >/dev/null || true
+}
+
 healthy() {
   for _ in $(seq 1 45); do
     status="$(docker inspect --format '{{.State.Health.Status}}' "$("${compose[@]}" ps -q api)" 2>/dev/null || true)"
@@ -44,6 +56,7 @@ if up "$tag" && healthy; then
   "${compose[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
     || echo "warning: caddy reload failed; the previous Caddy config stays active" >&2
   echo "$tag" > .deployed-tag
+  prune_images
   echo "deployed $tag"
   exit 0
 fi
