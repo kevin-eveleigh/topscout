@@ -163,13 +163,23 @@ def transfer(
 
 
 def transfer_options(
-    pool: Pool, ruleset: Ruleset, roster: Iterable[int], rounds: Iterable[int], *, n: int, **kw
+    pool: Pool,
+    ruleset: Ruleset,
+    roster: Iterable[int],
+    rounds: Iterable[int],
+    *,
+    n: int,
+    next_time_limit: float | None = None,
+    **kw,
 ) -> list[TransferPlan]:
     """Up to `n` plans, best first. The first is `transfer`'s answer (no swaps means
     keep the roster); the others follow only while they beat keeping it, the bonuses
-    included. Takes `transfer`'s keyword arguments."""
+    included. Takes `transfer`'s keyword arguments; `next_time_limit` replaces its
+    `time_limit` after the first solve (each cut makes the next solve harder)."""
     roster, rounds = list(roster), list(rounds)
     found = [transfer(pool, ruleset, roster, rounds, **kw)]
+    if next_time_limit is not None:
+        kw["time_limit"] = next_time_limit
     while found[0].swaps and len(found) < n:
         plan = transfer(pool, ruleset, roster, rounds, exclude=[p.swaps for p in found], **kw)
         if not plan.swaps or plan.gain_units <= 0:

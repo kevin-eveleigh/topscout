@@ -20,7 +20,9 @@ from topscout.coach import teams
 from topscout.core import models as m
 from topscout.projections.backtest import market_at
 
-TIME_LIMIT_S = 20.0  # per solve
+TIME_LIMIT_S = 20.0  # the best plan
+# The next-best ones: on 2026-10-06 the third took 25 s to prove (the best 5 s).
+OPTION_TIME_LIMIT_S = 45.0
 OPTIONS = 3
 
 
@@ -73,7 +75,7 @@ def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -
     plans = transfer_options(
         pool, rules, squad, horizon, n=OPTIONS,
         t_max=left, unused_bonus=half.golden_subs.unused_bonus, budget=half.budget,
-        unbuyable=gone, time_limit=TIME_LIMIT_S,
+        unbuyable=gone, time_limit=TIME_LIMIT_S, next_time_limit=OPTION_TIME_LIMIT_S,
     )  # fmt: skip
     options = [
         {
