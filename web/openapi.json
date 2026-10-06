@@ -1349,8 +1349,56 @@
     "title": "Swap",
     "type": "object"
    },
+   "SwapAvailability": {
+    "properties": {
+     "expected_return": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Return"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "reason",
+     "expected_return"
+    ],
+    "title": "SwapAvailability",
+    "type": "object"
+   },
    "SwapPlayer": {
     "properties": {
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SwapAvailability"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "club": {
       "anyOf": [
        {
@@ -1467,12 +1515,8 @@
     "title": "TelegramLinkOut",
     "type": "object"
    },
-   "TransferOut": {
+   "TransferOption": {
     "properties": {
-     "bonus": {
-      "title": "Bonus",
-      "type": "integer"
-     },
      "exact": {
       "title": "Exact",
       "type": "boolean"
@@ -1480,14 +1524,6 @@
      "gain_points": {
       "title": "Gain Points",
       "type": "number"
-     },
-     "subs_left": {
-      "title": "Subs Left",
-      "type": "integer"
-     },
-     "subs_used_known": {
-      "title": "Subs Used Known",
-      "type": "boolean"
      },
      "swaps": {
       "items": {
@@ -1498,12 +1534,45 @@
      }
     },
     "required": [
-     "subs_left",
-     "subs_used_known",
      "gain_points",
-     "bonus",
      "exact",
      "swaps"
+    ],
+    "title": "TransferOption",
+    "type": "object"
+   },
+   "TransferOut": {
+    "properties": {
+     "bonus": {
+      "title": "Bonus",
+      "type": "integer"
+     },
+     "exact": {
+      "title": "Exact",
+      "type": "boolean"
+     },
+     "options": {
+      "items": {
+       "$ref": "#/components/schemas/TransferOption"
+      },
+      "title": "Options",
+      "type": "array"
+     },
+     "subs_left": {
+      "title": "Subs Left",
+      "type": "integer"
+     },
+     "subs_used_known": {
+      "title": "Subs Used Known",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "subs_left",
+     "subs_used_known",
+     "bonus",
+     "exact",
+     "options"
     ],
     "title": "TransferOut",
     "type": "object"

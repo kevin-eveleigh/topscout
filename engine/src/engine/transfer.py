@@ -6,6 +6,9 @@ worth `unused_bonus` (250), so each swap costs exactly that in the objective. Th
 answer is the best plan, and its gain over keeping the roster unchanged.
 
 in/out are continuous: x is binary, so in - out = x[r] - x[r-1] makes them integral.
+
+`transfer_options` ranks the next-best plans too: each new solve excludes the plans
+already found, so no option makes all of an earlier option's moves.
 """
 
 from __future__ import annotations
@@ -60,10 +63,13 @@ def transfer(
     unused_bonus: int,
     budget: int,
     unbuyable: Iterable[int] = (),
+    exclude: Iterable[Iterable[Swap]] = (),
     time_limit: float | None = None,
 ) -> TransferPlan:
     """Best swaps over `rounds` for `roster`. Every roster player must be in the pool;
-    players who left the market belong in `unbuyable` (they can go, never come back)."""
+    players who left the market belong in `unbuyable` (they can go, never come back).
+    Each plan in `exclude` is ruled out: no answer makes all of its moves (its players
+    out and in, whatever the rounds)."""
     horizon = sorted(set(rounds))
     sub = pool.restrict(horizon)
     squad = sorted(set(roster))
@@ -107,6 +113,20 @@ def transfer(
             if len(rows) > limit:
                 mip.add_row(x[rows, j], np.ones(len(rows)), -np.inf, limit)
 
+    # A no-good cut per excluded plan, on its own players only: an answer may share all
+    # but one of its moves. (Counting every other swap -1 as well would also allow
+    # supersets of a smaller plan, but that dense row made the solve 6x slower.)
+    for plan in exclude:
+        ins = [sub.index(s.inn) for s in plan]
+        outs = [sub.index(s.out) for s in plan]
+        if not ins:
+            continue
+        mip.add_row(
+            np.concatenate([inn[ins].ravel(), out[outs].ravel()]),
+            np.ones((len(ins) + len(outs)) * n_r),
+            -np.inf, len(ins) + len(outs) - 1,
+        )  # fmt: skip
+
     add_lineup_block(mip, sub, ruleset, x)
     mip.build()
     blocked = [sub.index(p) for p in set(unbuyable) if p in sub]
@@ -140,3 +160,19 @@ def transfer(
         prev = now
     plan_units -= penalty * len(swaps)
     return TransferPlan(tuple(swaps), plan_units, keep_units, ruleset.scale, info)
+
+
+def transfer_options(
+    pool: Pool, ruleset: Ruleset, roster: Iterable[int], rounds: Iterable[int], *, n: int, **kw
+) -> list[TransferPlan]:
+    """Up to `n` plans, best first. The first is `transfer`'s answer (no swaps means
+    keep the roster); the others follow only while they beat keeping it, the bonuses
+    included. Takes `transfer`'s keyword arguments."""
+    roster, rounds = list(roster), list(rounds)
+    found = [transfer(pool, ruleset, roster, rounds, **kw)]
+    while found[0].swaps and len(found) < n:
+        plan = transfer(pool, ruleset, roster, rounds, exclude=[p.swaps for p in found], **kw)
+        if not plan.swaps or plan.gain_units <= 0:
+            break
+        found.append(plan)
+    return found

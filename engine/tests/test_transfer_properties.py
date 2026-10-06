@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from engine.draft import round_draft
 from engine.scoring import squad_value
-from engine.transfer import transfer
+from engine.transfer import transfer, transfer_options
 
 from strategies import budget_for, pools
 
@@ -26,9 +26,16 @@ def scenarios(draw, rules):
 
 
 def brute_force_one_swap(pool, rules, roster, budget, bonus, unbuyable=frozenset()):
+    keep, by_pair = single_swaps(pool, rules, roster, budget, bonus, unbuyable)
+    return max([keep, *by_pair.values()])
+
+
+def single_swaps(pool, rules, roster, budget, bonus, unbuyable=frozenset()):
+    """Keeping the roster, and each legal (out, in) pair at its best round, in units."""
     penalty = bonus * 100 * rules.scale
     per_round = {r: squad_value(pool, rules, roster, [r])[0] for r in ROUNDS}
-    best = sum(per_round.values())  # keep the roster
+    keep = sum(per_round.values())
+    by_pair: dict[tuple[int, int], int] = {}
     members = set(roster)
     cost = sum(pool.player(p).price for p in roster)
     for i in range(len(ROUNDS)):
@@ -43,8 +50,9 @@ def brute_force_one_swap(pool, rules, roster, budget, bonus, unbuyable=frozenset
                 if max(Counter(pool.player(q).club for q in trial).values()) > rules.max_per_club:
                     continue
                 after, _ = squad_value(pool, rules, trial, ROUNDS[i:])
-                best = max(best, before + after - penalty)
-    return best
+                value = before + after - penalty
+                by_pair[out, p.id] = max(by_pair.get((out, p.id), value), value)
+    return keep, by_pair
 
 
 @settings(max_examples=40)
@@ -59,6 +67,26 @@ def test_single_swap_plan_is_exact(rules, data):
     assert len(plan.swaps) <= 1
     assert plan.plan_units == brute_force_one_swap(pool, rules, roster.squad, budget, bonus)
     assert plan.gain_units >= 0  # keeping the roster is always allowed
+
+
+@settings(max_examples=30)
+@given(st.data())
+def test_options_are_the_best_distinct_single_swaps(rules, data):
+    pool, budget, roster = data.draw(scenarios(rules))
+    if roster is None:
+        return
+    bonus = data.draw(st.sampled_from([0, 5, 20]))
+    options = transfer_options(
+        pool, rules, roster.squad, ROUNDS, n=3, t_max=1, unused_bonus=bonus, budget=budget
+    )
+    keep, by_pair = single_swaps(pool, rules, roster.squad, budget, bonus)
+    better = sorted((v - keep for v in by_pair.values() if v > keep), reverse=True)
+    if not better:
+        assert len(options) == 1 and options[0].swaps == ()  # keep
+        return
+    assert [o.gain_units for o in options] == better[:3]
+    moves = [(s.out, s.inn) for o in options for s in o.swaps]
+    assert len(moves) == len(set(moves)) == len(options)
 
 
 @settings(max_examples=30)

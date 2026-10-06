@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from topscout.coach import recommend, selection, teams, transfers
+from topscout.coach import recommend, selection, teams, transfers, week
 from topscout.core import models as m
 
 import coach_world as cw
@@ -37,6 +37,61 @@ def test_a_player_who_left_the_market_is_swapped_out(session):
     assert not advice["subs_used_known"]
     assert any(s["out"] == gone for s in advice["swaps"])
     assert advice["gain_points"] > 0  # net of the forfeited 250
+    # The best plan leads the options; the next-best ones each beat keeping too.
+    options = advice["options"]
+    assert options[0]["swaps"] == advice["swaps"] and 1 <= len(options) <= transfers.OPTIONS
+    gains = [o["gain_points"] for o in options]
+    assert gains == sorted(gains, reverse=True) and gains[-1] > 0
+    moves = [{(s["out"], s["in"]) for s in o["swaps"]} for o in options]
+    assert all(not a <= b for i, a in enumerate(moves) for b in moves[i + 1 :])
+
+
+def test_an_injured_player_in_a_swap_carries_what_the_model_assumes(session):
+    world, _, _, now = setup(session)
+    squad = cw.squad_ids(world)
+    injured, fine, other = squad[0], squad[1], world.players[(1, 9)].id
+    session.add(
+        m.AvailabilityState(
+            player_id=injured, status="out", reason="injury", expected_return=None, changed_at=now
+        )
+    )
+    session.flush()
+    swap = {"round": 6, "out": injured, "in": other}
+    later = {"round": 6, "out": fine, "in": other}
+    shaped = week._transfer(session, {
+        "subs_left": 2, "subs_used_known": True, "bonus": 250, "status": "optimal",
+        "gain_points": 40.0, "swaps": [swap],
+        "options": [
+            {"status": "optimal", "gain_points": 40.0, "swaps": [swap]},
+            {"status": "optimal", "gain_points": 12.0, "swaps": [later]},
+        ],
+    }, now, world.season.id)  # fmt: skip
+    first, second = shaped["options"]
+    assert first["swaps"][0]["out"]["availability"] == {
+        "status": "out",
+        "reason": "injury",
+        "expected_return": None,
+    }
+    assert first["swaps"][0]["in"]["availability"] is None
+    assert second["swaps"][0]["out"]["availability"] is None and second["gain_points"] == 12.0
+
+
+def test_a_recommendation_stored_before_the_options_shows_its_one_plan(session):
+    world, _, _, now = setup(session)
+    squad = cw.squad_ids(world)
+    swap = {"round": 6, "out": squad[0], "in": world.players[(1, 9)].id}
+    old = {
+        "subs_left": 2,
+        "subs_used_known": False,
+        "bonus": 250,
+        "status": "optimal",
+        "gain_points": 30.0,
+        "swaps": [swap],
+    }
+    shaped = week._transfer(session, old, now, world.season.id)
+    assert [o["gain_points"] for o in shaped["options"]] == [30.0]
+    keep = {**old, "gain_points": 0.0, "swaps": []}
+    assert week._transfer(session, keep, now, world.season.id)["options"] == []
 
 
 def test_no_subs_left_means_no_advice_to_swap(session):
@@ -45,6 +100,7 @@ def test_no_subs_left_means_no_advice_to_swap(session):
     roster.golden_subs_used = 2
     advice = transfers.advise(session, team, world.rounds[5], run)
     assert advice["status"] == "no_subs_left" and advice["swaps"] == []
+    assert week._transfer(session, advice, run.as_of, world.season.id)["options"] == []
 
 
 def test_free_rounds_get_no_golden_sub_advice(session):

@@ -5,7 +5,7 @@ import type { PlayerLine, Week } from "../api/client";
 import { api } from "../api/client";
 import { useWeek } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
-import { countdown, num, POSITION_LABEL, stamp, when } from "../format";
+import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
  * captain and match of the week, last round, then the sync details. */
@@ -441,34 +441,79 @@ function CaptainAndPrediction({ week }: { week: Week }) {
   );
 }
 
+type Transfer = NonNullable<NonNullable<Week["recommendation"]>["transfer"]>;
+type SwapPlayer = Transfer["options"][number]["swaps"][number]["out"];
+
+function SwapName({ p }: { p: SwapPlayer }) {
+  return (
+    <span>
+      <b>{p.name}</b>
+      {p.club && <span className="club-label">{p.club}</span>}
+    </span>
+  );
+}
+
+/** What the model assumes about each unavailable player, said once: at his first
+ * appearance across the options. */
+function notesOnce(options: Transfer["options"]): string[][] {
+  const seen = new Set<number>();
+  return options.map((o) =>
+    o.swaps.flatMap((s) =>
+      [s.out, s.in].flatMap((p) => {
+        const note = assumption(p.availability);
+        if (!note || seen.has(p.player_id)) return [];
+        seen.add(p.player_id);
+        return [`${surname(p.name)} · ${note}`];
+      }),
+    ),
+  );
+}
+
+function rounds(o: Transfer["options"][number]): string {
+  const rs = [...new Set(o.swaps.map((s) => s.round))].sort((a, b) => a - b);
+  return `ronde ${rs.join(" en ")}`;
+}
+
 function GoldenSubs({ week }: { week: Week }) {
   const t = week.recommendation!.transfer!;
+  const notes = notesOnce(t.options);
   return (
     <section>
       <h3 className="section-title">Gouden wissels · nog {t.subs_left}</h3>
       <div className="panel">
         {t.subs_left === 0 ? (
           <span className="muted">Je hebt geen gouden wissels meer deze helft.</span>
-        ) : t.swaps.length === 0 ? (
+        ) : t.options.length === 0 ? (
           <span className="muted">
             Houden: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.
           </span>
         ) : (
           <>
-            {t.swaps.map((s, i) => (
-              <div key={i} className="split" style={{ padding: "4px 0" }}>
-                <span>
-                  <b>{s.out.name}</b>{s.out.club && <span className="club-label">{s.out.club}</span>}{" "}
-                  <span className="muted">→</span> <b>{s.in.name}</b>
-                  {s.in.club && <span className="club-label">{s.in.club}</span>}
-                </span>
-                <span className="faint">ronde {s.round}</span>
+            {t.options.map((o, i) => (
+              <div key={i} className="swap-option">
+                <div className="split">
+                  <span className={i === 0 ? undefined : "muted"}>
+                    {i === 0 ? "Beste optie" : `Optie ${i + 1}`} <span className="faint">· {rounds(o)}</span>
+                  </span>
+                  <span className="num">
+                    <b>+{num(o.gain_points, 0)}</b> <span className="faint">punten</span>
+                  </span>
+                </div>
+                {o.swaps.map((s, j) => (
+                  <div key={j} className="swap">
+                    <SwapName p={s.out} />
+                    <span className="muted">→</span>
+                    <SwapName p={s.in} />
+                  </div>
+                ))}
+                {notes[i].map((n) => (
+                  <small key={n} className="swap-note">{n}</small>
+                ))}
               </div>
             ))}
             <div className="sub">
-              Levert naar verwachting <b>{num(t.gain_points, 0)}</b> punten meer op dan{" "}
-              {t.swaps.length === 1 ? `de bonus van ${t.bonus}` : `${t.swaps.length}× de bonus van ${t.bonus}`} houden.
-              {!t.exact && " (Benadering: de berekening liep tegen zijn tijdslimiet.)"}
+              Punten boven het houden van de bonus ({t.bonus} per ongebruikte wissel), tot het einde van de helft.
+              {t.options.some((o) => !o.exact) && " (Benadering: een berekening liep tegen zijn tijdslimiet.)"}
             </div>
           </>
         )}

@@ -214,6 +214,11 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .detail-head b { font-size: 15px; }
 .club-label { color: var(--faint); font-size: 13px; margin-left: 5px; }
 
+/* Golden subs: the best plan and up to two next-best ones (2026-10-06). */
+.swap-option + .swap-option { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.swap { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 8px; align-items: baseline; padding: 4px 0; }
+.swap-note { display: block; color: var(--amber); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+
 /* Player detail, variant B, and its "Hoe is dit berekend?" (owner, 2026-09-25). */
 .pitch-detail { padding: 12px 14px 14px; }
 .pitch-detail > div { display: flex; }

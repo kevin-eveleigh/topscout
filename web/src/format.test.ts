@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countdown, num, when } from "./format";
+import { assumption, countdown, num, when } from "./format";
 
 describe("formatting", () => {
   it("shows Amsterdam time across the DST change", () => {
@@ -18,5 +18,19 @@ describe("formatting", () => {
   it("uses a decimal comma", () => {
     expect(num(8.4)).toBe("8,4");
     expect(num(null)).toBe("–");
+  });
+
+  it("says what the model assumes about an unavailable player", () => {
+    const now = new Date("2026-10-06T12:00:00Z");
+    const out = { status: "out", reason: "injury", expected_return: null };
+    expect(assumption(out, now)).toBe(
+      "Geblesseerd, geen hersteldatum: we gaan uit van afwezig tot het einde van de helft.",
+    );
+    expect(assumption({ ...out, reason: "suspension", expected_return: "2026-11-10" }, now)).toBe(
+      "Geschorst, verwacht terug 10 nov: tot dan gerekend als afwezig.",
+    );
+    expect(assumption({ ...out, reason: null, expected_return: "2026-10-01" }, now)).toMatch(/^Afwezig, hersteldatum 1 okt verstreken/);
+    expect(assumption({ ...out, status: "doubtful" }, now)).toMatch(/^Twijfelachtig/);
+    expect(assumption(null, now)).toBeNull();
   });
 });

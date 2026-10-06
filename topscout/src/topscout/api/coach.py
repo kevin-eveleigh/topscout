@@ -11,7 +11,7 @@ Two ways in for a sync:
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
@@ -245,11 +245,18 @@ class Prediction(BaseModel):
     expected_points: float | None = None
 
 
+class SwapAvailability(BaseModel):
+    status: str  # out | doubtful
+    reason: str | None
+    expected_return: date | None
+
+
 class SwapPlayer(BaseModel):
     player_id: int
     name: str
     club: str | None
     position: str
+    availability: SwapAvailability | None = None
 
 
 class Swap(BaseModel):
@@ -258,13 +265,18 @@ class Swap(BaseModel):
     in_: SwapPlayer = Field(alias="in")
 
 
+class TransferOption(BaseModel):
+    gain_points: float
+    exact: bool
+    swaps: list[Swap]
+
+
 class TransferOut(BaseModel):
     subs_left: int
     subs_used_known: bool
-    gain_points: float
     bonus: int
-    exact: bool
-    swaps: list[Swap]
+    exact: bool  # whether "keep" is proven, when there are no options
+    options: list[TransferOption]  # best first; empty: keep the bonuses
 
 
 class RecommendationOut(BaseModel):

@@ -775,8 +775,18 @@ export interface components {
             /** Round */
             round: number;
         };
+        /** SwapAvailability */
+        SwapAvailability: {
+            /** Expected Return */
+            expected_return: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Status */
+            status: string;
+        };
         /** SwapPlayer */
         SwapPlayer: {
+            availability?: components["schemas"]["SwapAvailability"] | null;
             /** Club */
             club: string | null;
             /** Name */
@@ -824,20 +834,27 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** TransferOption */
+        TransferOption: {
+            /** Exact */
+            exact: boolean;
+            /** Gain Points */
+            gain_points: number;
+            /** Swaps */
+            swaps: components["schemas"]["Swap"][];
+        };
         /** TransferOut */
         TransferOut: {
             /** Bonus */
             bonus: number;
             /** Exact */
             exact: boolean;
-            /** Gain Points */
-            gain_points: number;
+            /** Options */
+            options: components["schemas"]["TransferOption"][];
             /** Subs Left */
             subs_left: number;
             /** Subs Used Known */
             subs_used_known: boolean;
-            /** Swaps */
-            swaps: components["schemas"]["Swap"][];
         };
         /** ValidationError */
         ValidationError: {

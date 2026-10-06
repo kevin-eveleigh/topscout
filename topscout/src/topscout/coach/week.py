@@ -207,23 +207,50 @@ def _fixture_line(fixtures, f: dict, club: str | None) -> dict:
 def _transfer(session: Session, advice: dict | None, now, season_id: int) -> dict | None:
     if not advice:
         return None
-    ids = [p for s in advice.get("swaps", []) for p in (s["out"], s["in"])]
+    best = {k: advice.get(k) for k in ("status", "gain_points", "swaps")}
+    # Recommendations stored before the options existed hold only the best plan.
+    options = advice.get("options", [best] if advice.get("swaps") else [])
+    ids = [p for o in options for s in o["swaps"] for p in (s["out"], s["in"])]
     meta = _names(session, ids, now, season_id)
+    # What the model assumes about a player who is not fully available (the label under
+    # his name): the same effective state the model and the alerts read.
+    states = {
+        a.player_id: a
+        for a in session.scalars(
+            select(m.AvailabilityState).where(
+                m.AvailabilityState.player_id.in_(ids), m.AvailabilityState.status != "available"
+            )
+        )
+    }
     blank = {"name": "?", "club": None, "position": "?"}
+
+    def player(pid: int) -> dict:
+        a = states.get(pid)
+        return {
+            "player_id": pid,
+            **meta.get(pid, blank),
+            "availability": a and {
+                "status": a.status, "reason": a.reason,
+                "expected_return": a.expected_return.isoformat() if a.expected_return else None,
+            },
+        }  # fmt: skip
+
     return {
         "subs_left": advice["subs_left"],
         "subs_used_known": advice["subs_used_known"],
-        "gain_points": advice.get("gain_points", 0.0),
         "bonus": advice.get("bonus", 250),
-        "exact": advice.get("status") in ("optimal", "no_subs_left"),
-        "swaps": [
+        "options": [
             {
-                "round": s["round"],
-                "out": {"player_id": s["out"], **meta.get(s["out"], blank)},
-                "in": {"player_id": s["in"], **meta.get(s["in"], blank)},
+                "gain_points": o.get("gain_points") or 0.0,
+                "exact": o.get("status") in ("optimal", "no_subs_left"),
+                "swaps": [
+                    {"round": s["round"], "out": player(s["out"]), "in": player(s["in"])}
+                    for s in o["swaps"]
+                ],
             }
-            for s in advice.get("swaps", [])
+            for o in options
         ],
+        "exact": advice.get("status") in ("optimal", "no_subs_left"),
     }
 
 

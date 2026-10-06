@@ -25,8 +25,22 @@ as a live shadow. Left:
 - **A narrower take on returning players.** Skipping squad absences lost (ideas 5 and 6);
   skipping only absences while an injury site listed him out needs the live signal
   history, so from round 8 on.
+- **Out without a return date lasts the whole half.** The model reads "out" with no
+  expected return as out for every target round (`_availability`), so a player who is
+  out for "a number of weeks" (Pepi, 2026-10-06) projects 0 to the end of the half and
+  the golden-sub advice sells him. With Pepi back after 5 weeks, selling him lost ~118
+  points instead of gaining 93. The card now says what it assumes; the fix is a
+  data-fitted default length per reason, from the live signal history (round 8 on).
 - **Double rounds and postponements in the explanation.** The player detail explains the
   first fixture of a round; a player with two matches shows only the first in full.
+
+## Co-coach web
+
+- **A golden-sub calculator** (owner, 2026-10-06): the user picks who goes out and who
+  comes in, and can set an injured player's expected return, and sees the plan scored
+  against keeping the bonuses, like the one-off check of 2026-10-06 (Pepi + Steijn for
+  Ferri + Zechiël). A new screen: `/plan-design-review` first. The top 3 plans and the
+  injury labels shipped first.
 
 ## Ingest
 

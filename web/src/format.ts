@@ -58,3 +58,24 @@ export const POSITION_LABEL: Record<string, string> = {
   MID: "Middenveld",
   FWD: "Aanval",
 };
+
+const ABSENT: Record<string, string> = { injury: "Geblesseerd", suspension: "Geschorst", illness: "Ziek" };
+
+/** What the model assumes about a player who isn't fully available
+ * (projections/model.py `_availability`): out without a date lasts the rest of the
+ * half, a future date bounds it, a passed date still counts for a few days, and a
+ * doubtful player only plays less in the next few days. */
+export function assumption(
+  a: { status: string; reason: string | null; expected_return: string | null } | null | undefined,
+  now = new Date(),
+): string | null {
+  if (!a) return null;
+  if (a.status === "doubtful") return "Twijfelachtig: alleen de komende dagen met minder speelkans gerekend.";
+  if (a.status !== "out") return null;
+  const what = (a.reason && ABSENT[a.reason]) ?? "Afwezig";
+  if (!a.expected_return) return `${what}, geen hersteldatum: we gaan uit van afwezig tot het einde van de helft.`;
+  const date = day.format(new Date(a.expected_return)).replace(".", "");
+  return new Date(a.expected_return) > now
+    ? `${what}, verwacht terug ${date}: tot dan gerekend als afwezig.`
+    : `${what}, hersteldatum ${date} verstreken: de komende dagen nog als afwezig gerekend.`;
+}

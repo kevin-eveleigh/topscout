@@ -1,5 +1,5 @@
 """Golden-sub advice (design: Transfers): during the locked stretch, is a swap worth more
-than keeping its +250 bonus?
+than keeping its +250 bonus? The best plan, and up to two next-best ones.
 
 The engine's `transfer` model runs on the latest projection run over the rest of the
 half-season (the horizon live runs already cover), with the golden subs the user has
@@ -15,12 +15,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.pool import Player, Pool
-from engine.transfer import transfer
+from engine.transfer import transfer_options
 from topscout.coach import teams
 from topscout.core import models as m
 from topscout.projections.backtest import market_at
 
-TIME_LIMIT_S = 20.0
+TIME_LIMIT_S = 20.0  # per solve
+OPTIONS = 3
 
 
 def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -> dict | None:
@@ -69,15 +70,24 @@ def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -
         )
     }
     pool = Pool.build(players, horizon, xp)
-    plan = transfer(
-        pool, rules, squad, horizon,
+    plans = transfer_options(
+        pool, rules, squad, horizon, n=OPTIONS,
         t_max=left, unused_bonus=half.golden_subs.unused_bonus, budget=half.budget,
         unbuyable=gone, time_limit=TIME_LIMIT_S,
     )  # fmt: skip
+    options = [
+        {
+            "status": plan.info.status,
+            "gain_points": round(plan.gain_points, 1),
+            "swaps": [{"round": s.round, "out": s.out, "in": s.inn} for s in plan.swaps],
+        }
+        for plan in plans
+    ]
+    # The best plan stays at the top level (what earlier recommendations stored); the
+    # options repeat it first, then the next-best plans that still beat keeping.
     return {
         **base,
-        "status": plan.info.status,
-        "gain_points": round(plan.gain_points, 1),
+        **options[0],
         "bonus": half.golden_subs.unused_bonus,
-        "swaps": [{"round": s.round, "out": s.out, "in": s.inn} for s in plan.swaps],
+        "options": options if options[0]["swaps"] else [],
     }

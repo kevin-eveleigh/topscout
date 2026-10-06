@@ -55,6 +55,13 @@ Top to bottom (owner's order):
    for his position appear.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
    the week with the pick (no points blurb).
+   **Gouden wissels** (locked stretch only): the golden subs left and up to three plans,
+   best first (since 2026-10-06; before, only the best), each with its swaps, its
+   round(s) and the points it gains over keeping the +250 bonus per unused sub. A plan
+   shows only when it beats keeping; none means "Houden". An unavailable player in a
+   swap gets one amber line, once, saying what the model assumes: out without a return
+   date counts as out until the end of the half (owner, 2026-10-06), a return date
+   bounds it, doubtful only lowers the next few days.
 5. **Vorige ronde**: what the advice scored, and the prediction's points.
 6. Footer: "Projecties van …", "Selectie van …" with a link to update it.
 
