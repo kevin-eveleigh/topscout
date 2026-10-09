@@ -438,7 +438,8 @@ def _lineup(args: argparse.Namespace) -> None:
 
 
 def _user(args: argparse.Namespace) -> None:
-    """Users are invited through a league; the owner is created here, once."""
+    """Users are invited through a league or from the admin page; the owner is created
+    here, once."""
     from sqlalchemy import select
 
     from topscout.core import auth
@@ -458,48 +459,48 @@ def _user(args: argparse.Namespace) -> None:
             user = session.scalar(select(AppUser).where(AppUser.email == args.email.lower()))
             if user is None:
                 raise SystemExit(f"no user {args.email}")
-            user.disabled_at = datetime.now(UTC) if args.action == "disable" else None
+            try:
+                (auth.disable_user if args.action == "disable" else auth.enable_user)(session, user)
+            except auth.Refused as exc:
+                raise SystemExit(str(exc)) from exc
             print(f"{args.action}d {user.email}")
 
 
 def _league(args: argparse.Namespace) -> None:
+    """The invite groups; the admin page does the same and more (rename, members)."""
     from sqlalchemy import select
 
     from topscout.core import auth
     from topscout.core.db import session_scope
-    from topscout.core.models import AppUser, League, LeagueMember
+    from topscout.core.models import League, LeagueMember
     from topscout.settings import settings
 
     base = settings().public_url.rstrip("/")
     with session_scope() as session:
-        if args.action == "create":
-            owner = session.scalar(select(AppUser).where(AppUser.is_owner.is_(True)))
-            if owner is None:
-                raise SystemExit("create the owner first: topscout user create --email ... --owner")
-            league = League(name=args.name, invite_code=auth.invite_code(), owner_user_id=owner.id)
-            session.add(league)
-            session.flush()
-            session.add(LeagueMember(league_id=league.id, user_id=owner.id))
-            print(
-                f"league #{league.id} {league.name}: invite link {base}/join/{league.invite_code}"
-            )
-        elif args.action == "list":
-            for lg in session.scalars(select(League).order_by(League.id)):
-                n = session.query(LeagueMember).filter_by(league_id=lg.id).count()
-                state = "closed" if lg.invites_closed_at else f"{n}/{lg.max_members}"
-                print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code} ({state})")
-        elif args.action in ("close", "open", "new-code"):
-            lg = session.get(League, args.id)
-            if lg is None:
-                raise SystemExit(f"no league #{args.id}")
-            if args.action == "close":
-                lg.invites_closed_at = datetime.now(UTC)
-            elif args.action == "open":
-                lg.invites_closed_at = None
-            else:
-                lg.invite_code = auth.invite_code()
-            print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code}"
-                  f"{' (closed)' if lg.invites_closed_at else ''}")  # fmt: skip
+        try:
+            if args.action == "create":
+                league = auth.create_league(session, args.name, args.max)
+                print(
+                    f"league #{league.id} {league.name}: invite link "
+                    f"{base}/join/{league.invite_code}"
+                )
+            elif args.action == "list":
+                for lg in session.scalars(select(League).order_by(League.id)):
+                    n = session.query(LeagueMember).filter_by(league_id=lg.id).count()
+                    state = "closed" if lg.invites_closed_at else f"{n}/{lg.max_members}"
+                    print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code} ({state})")
+            elif args.action in ("close", "open", "new-code"):
+                lg = session.get(League, args.id)
+                if lg is None:
+                    raise SystemExit(f"no league #{args.id}")
+                if args.action == "new-code":
+                    auth.renew_league_code(session, lg)
+                else:
+                    auth.set_league_open(session, lg, args.action == "open")
+                print(f"#{lg.id} {lg.name}: {base}/join/{lg.invite_code}"
+                      f"{' (closed)' if lg.invites_closed_at else ''}")  # fmt: skip
+        except auth.Refused as exc:
+            raise SystemExit(str(exc)) from exc
 
 
 def _telegram(args: argparse.Namespace) -> None:
@@ -768,6 +769,7 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("league", help="the invite group: create, list, close/open, new code")
     p.add_argument("action", choices=["create", "list", "close", "open", "new-code"])
     p.add_argument("--name", default="TopScout")
+    p.add_argument("--max", type=int, default=12, help="member limit (create)")
     p.add_argument("--id", type=int)
     p.set_defaults(func=_league)
 

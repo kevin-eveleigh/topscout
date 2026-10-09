@@ -112,7 +112,10 @@ to 90 s for the API's health check.
 
 - `topscout agent status` / `plan`: what the agent knows and what is due next. `topscout agent run` fetches now.
 - On a Cloudflare challenge the agent backs off 6 hours by itself. If the server is down, payloads wait in the agent's spool and go up first on the next run.
-- Admin page: sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
+- Admin page: users, leagues, sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
+- **Users** (admin page): invite someone by email (a personal join link that works once, for 7 days; the page also shows the link, to pass on yourself), revoke an open invite, disable (signs them out everywhere; enable lets them sign in again) or delete a user with all their data. The owner can't be disabled or deleted. Signing up always lands someone in a league.
+- **Leagues** (admin page): create one (you own it and are its first member), rename it, set its member limit (never below its members), close or open sign-ups, give it a new join code (the old link stops working; personal invites keep working), add or remove members (moving someone is remove + add; their account stays), or delete it (members keep their accounts, its open invites stop working). Members share nothing in v1.
+- Being on the tailnet is the admin sign-in, so the admin forms only accept posts from the page itself (Origin check).
 - **The live model and its shadow** (slice 6): live runs apply the fitted situation factors (`TOPSCOUT_PROJECTION_CALIBRATION`, default `situations-2024-25.json`; empty means plain v1). Each deadline's final hour also builds the shadow, v1 without them, as a `backtest` run (`TOPSCOUT_PROJECTION_SHADOW`, JSON overrides on the live parameters; empty turns it off). Score both after a round: `docker compose -f compose.prod.yaml exec -T worker-default topscout backtest live`.
 - **The signal audit** (slice 6): `docker compose -f compose.prod.yaml exec -T worker-default topscout audit signals --since r8` prints a Markdown report on the injury and lineup sources (coverage, accuracy against who played, lineup timing, flip-flops); `--out` writes it to a file.
 - **A parser fix is a version bump plus a reparse**, never SQL: `topscout reparse --source scorito.prices --since r8` (or an ISO date). It marks later v3 projection runs stale.
@@ -229,11 +232,11 @@ drag the *TopScout sync* bookmarklet to the bookmarks bar.
 
 ### Day to day
 
-- **Invites:** `topscout league list | close --id N | open --id N | new-code --id N`.
-  A friend opens the link, enters an email, clicks the magic link, picks their 18 (or
-  syncs from scorito.com), and links Telegram. `docs/how-to-start.md` is their page.
-- **Users:** `topscout user list`, `topscout user disable --email X` (sessions and import
-  tokens stop working at once).
+- **Invites, users and leagues:** on the admin page (see below). From the shell:
+  `topscout league list | close --id N | open --id N | new-code --id N`,
+  `topscout user list | disable --email X | enable --email X`.
+  A friend opens a join link or a personal invite, picks their 18 (or syncs from
+  scorito.com), and links Telegram. `docs/how-to-start.md` is their page.
 - **What went out:** the `notification` table holds every message with its key, due
   time, sent or cancelled time and the reason (`deadline_moved`, `too_late`, `stale`,
   `blocked`, `resolved`). A moved deadline shows as a cancelled `final:` row and a new

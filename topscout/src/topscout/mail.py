@@ -1,4 +1,5 @@
-"""Transactional email through Resend (the owner's choice, 2026-09-24): only magic links.
+"""Transactional email through Resend (the owner's choice, 2026-09-24): magic links and the
+owner's invites.
 
 Without `TOPSCOUT_RESEND_API_KEY` nothing is sent and the link is logged instead
 (development). Tests read `outbox`.
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from html import escape
 
 import httpx
 
@@ -50,6 +52,23 @@ def login_mail(to: str, url: str, purpose: str) -> Mail:
         "Heb je hier niet om gevraagd? Dan kun je deze mail negeren.</p></div>"
     )
     return Mail(to, subject, text, html)
+
+
+def invite_mail(to: str, url: str, league: str) -> Mail:
+    """The owner's personal invite from the admin page: a join link that lasts days."""
+    days = max(1, settings().invite_link_ttl_s // 86400)
+    intro = f"Je bent uitgenodigd voor TopScout, in de groep {league}"
+    note = f"De link werkt {days} dagen en één keer. Verlopen? Vraag de beheerder om een nieuwe."
+    text = f"{intro}. Met deze link maak je je account aan:\n\n{url}\n\n{note}\n"
+    html = (
+        '<div style="font:16px/1.5 system-ui,sans-serif;max-width:32rem">'
+        f"<p>{escape(intro)}. Met deze link maak je je account aan:</p>"
+        f'<p><a href="{escape(url)}" style="display:inline-block;padding:10px 18px;'
+        'border-radius:8px;background:#1f7a3a;color:#fff;text-decoration:none">'
+        "Maak je account aan</a></p>"
+        f'<p style="color:#5d665b;font-size:14px">{escape(note)}</p></div>'
+    )
+    return Mail(to, "Je bent uitgenodigd voor TopScout", text, html)
 
 
 def send(mail: Mail, client: httpx.Client | None = None) -> bool:

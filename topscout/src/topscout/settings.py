@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     mail_from: str = "TopScout <inloggen@topscout.keyup.nl>"
     login_link_ttl_s: int = 15 * 60
+    # A personal invite from the admin page waits in someone's inbox for days, not minutes.
+    invite_link_ttl_s: int = 7 * 24 * 3600
     session_days: int = 90
     # Session cookies are Secure (HTTPS only) except in local development.
     cookie_secure: bool = True

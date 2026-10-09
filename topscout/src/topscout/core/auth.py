@@ -10,6 +10,9 @@
   `session_days`, refreshed as they are used.
 - **Import tokens** are import-only, one active per user, for the direct-POST
   bookmarklet (D7).
+- The owner **manages users and leagues** from the admin page: personal invites (a `join`
+  link that lasts `invite_link_ttl_s`), disable, enable and delete; leagues and who is in
+  them.
 
 Tokens carry 256 random bits, so a fast hash is enough and lookups by hash are exact.
 """
@@ -210,6 +213,189 @@ def create_user(
     session.add(m.NotificationPref(user_id=user.id))
     session.flush()
     return user
+
+
+# --- the owner's user and league management (the admin page) -------------------------------
+
+ADMIN_INVITE = "admin"  # `requested_from` of a personal invite made on the admin page
+
+
+class Refused(Exception):
+    """Why the owner can't do this to an address, a user or a league, in words for the
+    admin page."""
+
+
+def invite(session: Session, email: str, league: m.League, *, now: datetime | None = None) -> Link:
+    """A personal `join` link for this address, valid for `invite_link_ttl_s`. Using it
+    goes through `use_link` like any join link, so the league must still be open then."""
+    now = now or _now()
+    address = normalize_email(email)
+    if address is None:
+        raise Refused("That is not an email address.")
+    if session.scalar(select(m.AppUser.id).where(m.AppUser.email == address)) is not None:
+        raise Refused(f"{address} already has an account.")
+    token = _new_token(LOGIN_PREFIX)
+    session.add(
+        m.LoginToken(
+            token_hash=digest(token),
+            purpose="join",
+            email=address,
+            league_id=league.id,
+            created_at=now,
+            expires_at=now + timedelta(seconds=settings().invite_link_ttl_s),
+            requested_from=ADMIN_INVITE,
+        )
+    )
+    session.flush()
+    return Link(token, "join", address)
+
+
+def open_invites(session: Session, *, now: datetime | None = None) -> list[m.LoginToken]:
+    """Join links not used yet and not expired: the owner's invites and join-page requests."""
+    now = now or _now()
+    return list(
+        session.scalars(
+            select(m.LoginToken)
+            .where(
+                m.LoginToken.purpose == "join",
+                m.LoginToken.used_at.is_(None),
+                m.LoginToken.expires_at > now,
+            )
+            .order_by(m.LoginToken.created_at.desc())
+        )
+    )
+
+
+def revoke_invite(session: Session, token_id: int, *, now: datetime | None = None) -> bool:
+    return bool(
+        session.execute(
+            update(m.LoginToken)
+            .where(
+                m.LoginToken.id == token_id,
+                m.LoginToken.purpose == "join",
+                m.LoginToken.used_at.is_(None),
+            )
+            .values(expires_at=now or _now())
+        ).rowcount
+    )
+
+
+def _not_the_owner(user: m.AppUser, action: str) -> None:
+    if user.is_owner:
+        raise Refused(f"The owner can't be {action}.")
+
+
+def disable_user(session: Session, user: m.AppUser, *, now: datetime | None = None) -> None:
+    """Locks the user out at once: sign-in links, sessions and the import token all check
+    `disabled_at`; their sessions are also revoked, so enabling means signing in again."""
+    _not_the_owner(user, "disabled")
+    now = now or _now()
+    user.disabled_at = user.disabled_at or now
+    session.execute(
+        update(m.UserSession)
+        .where(m.UserSession.user_id == user.id, m.UserSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    session.flush()
+
+
+def enable_user(session: Session, user: m.AppUser) -> None:
+    user.disabled_at = None
+    session.flush()
+
+
+def delete_user(session: Session, user: m.AppUser) -> None:
+    """Removes the user and everything of theirs (every per-user row cascades)."""
+    _not_the_owner(user, "deleted")
+    if session.scalar(select(m.League.id).where(m.League.owner_user_id == user.id)) is not None:
+        raise Refused(f"{user.email} owns a league; deleting them would delete it.")
+    session.delete(user)
+    session.flush()
+
+
+MAX_LEAGUE_SIZE = 500
+
+
+def _members(session: Session, league: m.League) -> int:
+    return session.scalar(
+        select(func.count())
+        .select_from(m.LeagueMember)
+        .where(m.LeagueMember.league_id == league.id)
+    )
+
+
+def _league_fields(name: str, max_members: int) -> str:
+    name = " ".join((name or "").split())
+    if not name or len(name) > 64:
+        raise Refused("A league needs a name of at most 64 characters.")
+    if not 1 <= max_members <= MAX_LEAGUE_SIZE:
+        raise Refused(f"The member limit is a number from 1 to {MAX_LEAGUE_SIZE}.")
+    return name
+
+
+def create_league(session: Session, name: str, max_members: int = 12) -> m.League:
+    """A new league owned by the owner, who is its first member."""
+    name = _league_fields(name, max_members)
+    owner = session.scalar(select(m.AppUser).where(m.AppUser.is_owner.is_(True)))
+    if owner is None:
+        raise Refused("Create the owner first: topscout user create --email ... --owner")
+    league = m.League(
+        name=name, invite_code=invite_code(), owner_user_id=owner.id, max_members=max_members
+    )
+    session.add(league)
+    session.flush()
+    session.add(m.LeagueMember(league_id=league.id, user_id=owner.id))
+    session.flush()
+    return league
+
+
+def update_league(session: Session, league: m.League, name: str, max_members: int) -> None:
+    name = _league_fields(name, max_members)
+    members = _members(session, league)
+    if max_members < members:
+        raise Refused(f"{league.name} has {members} members; the limit can't be lower.")
+    league.name, league.max_members = name, max_members
+    session.flush()
+
+
+def set_league_open(
+    session: Session, league: m.League, is_open: bool, *, now: datetime | None = None
+) -> None:
+    league.invites_closed_at = None if is_open else (league.invites_closed_at or now or _now())
+    session.flush()
+
+
+def renew_league_code(session: Session, league: m.League) -> str:
+    """A new join code: the old link stops working (personal invites keep working)."""
+    league.invite_code = invite_code()
+    session.flush()
+    return league.invite_code
+
+
+def delete_league(session: Session, league: m.League) -> None:
+    """Removes the league, its memberships and its open invites; accounts stay."""
+    session.delete(league)
+    session.flush()
+
+
+def add_member(session: Session, league: m.League, user: m.AppUser) -> None:
+    if session.get(m.LeagueMember, (league.id, user.id)) is not None:
+        raise Refused(f"{user.email} is already in {league.name}.")
+    if _members(session, league) >= league.max_members:
+        raise Refused(f"{league.name} is full ({league.max_members} members).")
+    session.add(m.LeagueMember(league_id=league.id, user_id=user.id))
+    session.flush()
+
+
+def remove_member(session: Session, league: m.League, user: m.AppUser) -> None:
+    """Takes the user out of the league; their account and data stay."""
+    if user.id == league.owner_user_id:
+        raise Refused(f"{user.email} owns {league.name} and stays in it.")
+    row = session.get(m.LeagueMember, (league.id, user.id))
+    if row is None:
+        raise Refused(f"{user.email} is not in {league.name}.")
+    session.delete(row)
+    session.flush()
 
 
 # --- sessions ------------------------------------------------------------------------------

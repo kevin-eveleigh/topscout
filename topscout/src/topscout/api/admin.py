@@ -1,23 +1,32 @@
-"""Owner-only admin page: sources and agent health, parse errors, parity, availability.
+"""Owner-only admin page: users and leagues, sources and agent health, parse errors,
+parity, availability.
 
 Two walls: public Caddy answers 404 for /admin, and this router only answers on the
 hosts in TOPSCOUT_ADMIN_HOSTS (the box's Tailscale name via `tailscale serve`, and
-localhost in development). Read-only: it changes nothing.
+localhost in development). Being on the tailnet is the sign-in, so the page has no
+cookie; the forms that change something (users and leagues) only accept a POST whose
+Origin is the page itself, so another site open in the owner's browser can't post them.
 """
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from html import escape
 from typing import Any
+from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from topscout.core import alerts
+from topscout import mail
+from topscout.api.auth import verify_url
+from topscout.core import alerts, auth
 from topscout.core import models as m
 from topscout.core.db import session_scope
 from topscout.ingest import freshness, parity
@@ -77,7 +86,7 @@ def _sev(severity: str) -> Markup:
     return Markup(f'<span class="pill {escape(severity)}">{escape(severity)}</span>')
 
 
-def _sections(session: Session, now: datetime) -> list[tuple[str, str]]:
+def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[tuple[str, str]]:
     out = []
     open_ = alerts.open_alerts(session)
     out.append(
@@ -102,6 +111,9 @@ def _sections(session: Session, now: datetime) -> list[tuple[str, str]]:
             "it stays listed but stops failing the owner-alerts check.</p>",
         )
     )
+
+    out.append(_users(session, now, notices.get("users", "")))
+    out.append(_leagues(session, notices.get("leagues", "")))
 
     fresh = freshness.freshness(session, now)
     as_of = freshness.as_of(session)
@@ -301,6 +313,486 @@ def _projections(session: Session) -> str:
     )
 
 
+# --- users ---------------------------------------------------------------------------------
+
+
+def _form(action: str, label: str, *, kind: str = "", confirm: str | None = None) -> Markup:
+    # A JSON string literal, HTML-escaped for the attribute: safe for any email address.
+    ask = f' onsubmit="return confirm({escape(json.dumps(confirm))})"' if confirm else ""
+    return Markup(
+        f'<form method="post" action="{escape(action)}"{ask}>'
+        f'<button class="{kind}">{escape(label)}</button></form>'
+    )
+
+
+def _status(u: m.AppUser) -> Markup:
+    if u.disabled_at is not None:
+        return Markup('<span class="pill bad">disabled</span>')
+    if u.last_login_at is None:
+        return Markup('<span class="pill warning">never signed in</span>')
+    return Markup('<span class="pill ok">active</span>')
+
+
+def _user_actions(u: m.AppUser) -> Markup:
+    if u.is_owner:
+        return Markup('<span class="pill info">owner</span>')
+    toggle = (
+        _form(f"/admin/users/{u.id}/enable", "Enable")
+        if u.disabled_at is not None
+        else _form(f"/admin/users/{u.id}/disable", "Disable")
+    )
+    delete = _form(
+        f"/admin/users/{u.id}/delete",
+        "Delete",
+        kind="danger",
+        confirm=f"Delete {u.email} and all their data? This cannot be undone.",
+    )
+    return Markup(f'<div class="actions">{toggle}{delete}</div>')
+
+
+def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
+    users = session.scalars(select(m.AppUser).order_by(m.AppUser.id)).all()
+    leagues = session.scalars(select(m.League).order_by(m.League.id)).all()
+    names = {lg.id: lg.name for lg in leagues}
+    in_league: dict[int, list[str]] = {}
+    for user_id, league_id in session.execute(
+        select(m.LeagueMember.user_id, m.LeagueMember.league_id)
+    ):
+        in_league.setdefault(user_id, []).append(names.get(league_id, "?"))
+    S = m.UserSession
+    seen = {
+        user_id: (last, live)
+        for user_id, last, live in session.execute(
+            select(
+                S.user_id,
+                func.max(S.last_seen_at),
+                func.count().filter(S.revoked_at.is_(None), S.expires_at > now),
+            ).group_by(S.user_id)
+        )
+    }
+    users_table = _table(
+        ["#", "Email", "Name", "League", "Joined", "Last sign-in", "Last seen", "Sessions",
+         "Status", ""],
+        [
+            [
+                u.id,
+                u.email,
+                u.display_name or "–",
+                ", ".join(sorted(in_league.get(u.id, []))) or "–",
+                _t(u.created_at),
+                _t(u.last_login_at),
+                _t(seen.get(u.id, (None, 0))[0]),
+                seen.get(u.id, (None, 0))[1],
+                _status(u),
+                _user_actions(u),
+            ]
+            for u in users
+        ],
+        "No users yet: `topscout user create --email ... --owner`.",
+    )  # fmt: skip
+
+    open_ = [lg for lg in leagues if lg.invites_closed_at is None]
+    if open_:
+        options = "".join(f'<option value="{lg.id}">{escape(lg.name)}</option>' for lg in open_)
+        invite_form = (
+            '<form class="invite" method="post" action="/admin/users/invite#users">'
+            '<input type="email" name="email" required maxlength="254" '
+            'placeholder="name@example.nl" autocomplete="off">'
+            f'<select name="league">{options}</select>'
+            '<button class="primary">Send invite</button></form>'
+        )
+    else:
+        invite_form = (
+            '<p class="muted">No league takes invites: create or open one under '
+            '<a href="#leagues">Leagues</a>.</p>'
+        )
+    days = max(1, settings().invite_link_ttl_s // 86400)
+
+    invites = auth.open_invites(session, now=now)
+    invites_table = _table(
+        ["Email", "League", "From", "Sent", "Expires", ""],
+        [
+            [
+                t.email,
+                names.get(t.league_id, "?"),
+                "admin invite" if t.requested_from == auth.ADMIN_INVITE else "join page",
+                _t(t.created_at),
+                _t(t.expires_at),
+                _form(f"/admin/invites/{t.id}/revoke", "Revoke"),
+            ]
+            for t in invites
+        ],
+        "No open invites.",
+    )
+
+    body = (
+        notice
+        + f"<h3>Invite someone</h3>{invite_form}"
+        + f'<p class="muted">Sends a personal link that works once, for {days} days. '
+        "Using it creates the account and joins the league (while it has room).</p>"
+        + users_table
+        + f"<h3>Open invites ({len(invites)})</h3>{invites_table}"
+    )
+    return (f"Users ({len(users)})", body)
+
+
+# --- leagues -------------------------------------------------------------------------------
+
+
+def _number(name: str, value: int, *, lo: int = 1, hi: int = auth.MAX_LEAGUE_SIZE) -> str:
+    return f'<input type="number" name="{name}" value="{value}" min="{lo}" max="{hi}" required>'
+
+
+def _league_card(
+    league: m.League, members: list[tuple[int, str, datetime]], others: list[tuple[int, str]]
+) -> str:
+    base = settings().public_url.rstrip("/")
+    closed = league.invites_closed_at is not None
+    full = len(members) >= league.max_members
+    state = _pill(not closed, "open", "closed")
+    path = f"/admin/leagues/{league.id}"
+    edit = (
+        f'<form class="row" method="post" action="{path}/edit#leagues">'
+        f'<input name="name" value="{escape(league.name)}" maxlength="64" required '
+        'aria-label="League name">'
+        f"<label>Max members {_number('max_members', league.max_members)}</label>"
+        "<button>Save</button></form>"
+    )
+    actions = (
+        '<div class="actions">'
+        + _form(f"{path}/{'open' if closed else 'close'}", "Open sign-ups" if closed else
+                "Close sign-ups")
+        + _form(f"{path}/new-code", "New join code",
+                confirm="The current join link stops working. Personal invites keep working.")
+        + _form(f"{path}/delete", "Delete league", kind="danger",
+                confirm=f"Delete the league {league.name}? Its members keep their accounts; "
+                "its open invites stop working.")
+        + "</div>"
+    )  # fmt: skip
+    rows = [
+        [
+            email,
+            _t(joined),
+            Markup('<span class="pill info">league owner</span>')
+            if user_id == league.owner_user_id
+            else _form(
+                f"{path}/members/{user_id}/remove",
+                "Remove",
+                confirm=f"Take {email} out of {league.name}? Their account stays.",
+            ),
+        ]
+        for user_id, email, joined in members
+    ]
+    if others and not full:
+        options = "".join(f'<option value="{i}">{escape(e)}</option>' for i, e in others)
+        add = (
+            f'<form class="row" method="post" action="{path}/members#leagues">'
+            f'<select name="user" aria-label="User">{options}</select>'
+            "<button>Add to league</button></form>"
+        )
+    elif full:
+        add = '<p class="muted">Full: raise the member limit to add someone.</p>'
+    else:
+        add = ""
+    return (
+        f'<div class="league"><h3>{escape(league.name)} {state} '
+        f'<span class="muted">{len(members)}/{league.max_members} members</span></h3>'
+        f"<p>Join link{' (closed)' if closed else ''}: "
+        f"<code>{escape(base)}/join/{escape(league.invite_code)}</code></p>"
+        f"{edit}{actions}" + _table(["Member", "Joined", ""], rows, "No members.") + add + "</div>"
+    )
+
+
+def _leagues(session: Session, notice: str) -> tuple[str, str]:
+    leagues = session.scalars(select(m.League).order_by(m.League.id)).all()
+    users = session.execute(select(m.AppUser.id, m.AppUser.email).order_by(m.AppUser.email)).all()
+    members: dict[int, list[tuple[int, str, datetime]]] = {}
+    for league_id, user_id, email, joined in session.execute(
+        select(m.LeagueMember.league_id, m.AppUser.id, m.AppUser.email, m.LeagueMember.joined_at)
+        .join(m.AppUser, m.AppUser.id == m.LeagueMember.user_id)
+        .order_by(m.LeagueMember.joined_at, m.AppUser.email)
+    ):
+        members.setdefault(league_id, []).append((user_id, email, joined))
+    cards = "".join(
+        _league_card(
+            lg,
+            members.get(lg.id, []),
+            [(i, e) for i, e in users if i not in {u for u, _, _ in members.get(lg.id, [])}],
+        )
+        for lg in leagues
+    )
+    create = (
+        '<form class="row" method="post" action="/admin/leagues#leagues">'
+        '<input name="name" maxlength="64" required placeholder="League name" '
+        'aria-label="League name">'
+        f"<label>Max members {_number('max_members', 12)}</label>"
+        '<button class="primary">Create league</button></form>'
+    )
+    body = (
+        notice
+        + f"<h3>New league</h3>{create}"
+        + '<p class="muted">A league is an invite group: you own it, and anyone with its join '
+        "link (or your personal invite) can join while it is open and has room. Members "
+        "share nothing in v1.</p>" + (cards or '<p class="muted">No leagues yet.</p>')
+    )
+    return (f"Leagues ({len(leagues)})", body)
+
+
+def _notice(text: str, *, ok: bool = True) -> str:
+    return f'<div class="notice {"ok" if ok else "bad"}">{text}</div>'
+
+
+# What a finished form says, and the section it returns to.
+DONE = {
+    "disabled": ("users", "{} is disabled and signed out everywhere."),
+    "enabled": ("users", "{} can sign in again."),
+    "deleted": ("users", "{} and all their data are deleted."),
+    "revoked": ("users", "The invite for {} is revoked."),
+    "league-created": ("leagues", "League {} is created."),
+    "league-saved": ("leagues", "League {} is saved."),
+    "league-opened": ("leagues", "{} takes sign-ups again."),
+    "league-closed": ("leagues", "{} takes no new sign-ups."),
+    "league-renewed": ("leagues", "{} has a new join link; the old one stopped working."),
+    "league-deleted": ("leagues", "League {} is deleted; its members keep their accounts."),
+    "member-added": ("leagues", "Added {}."),
+    "member-removed": ("leagues", "Took {} out; their account stays."),
+}
+
+
+def _same_origin(request: Request) -> bool:
+    """The form was posted from this page: its Origin is this host. Browsers send Origin
+    on every POST, so a missing one is refused too."""
+
+    def bare(netloc: str) -> str:
+        netloc = netloc.lower()
+        for port in (":443", ":80"):
+            netloc = netloc.removesuffix(port)
+        return netloc
+
+    origin = request.headers.get("origin") or ""
+    host = request.headers.get("host") or ""
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None and fetch_site != "same-origin":
+        return False
+    return bool(origin and host) and bare(urlsplit(origin).netloc) == bare(host)
+
+
+def _guard(request: Request) -> None:
+    if not allowed_host(request):
+        raise HTTPException(404)
+    if not _same_origin(request):
+        raise HTTPException(403, "cross-site request refused")
+
+
+async def _form_body(request: Request) -> dict[str, str]:
+    _guard(request)
+    body = (await request.body())[:4096].decode("utf-8", "replace")
+    return {k: v[0] for k, v in parse_qs(body).items()}
+
+
+def _done(code: str, who: str) -> RedirectResponse:
+    where = DONE[code][0]
+    return RedirectResponse(f"/admin?done={code}&who={quote(who)}#{where}", status_code=303)
+
+
+def _refused(text: str, where: str = "users") -> HTMLResponse:
+    return _page({where: _notice(escape(text), ok=False)}, status=400)
+
+
+def _int(value: str | None, what: str) -> int:
+    if not (value or "").strip().isdigit():
+        raise auth.Refused(f"{what} must be a whole number.")
+    return int(value)
+
+
+@router.post("/admin/users/invite", include_in_schema=False)
+async def invite_user(request: Request) -> HTMLResponse:
+    form = await _form_body(request)
+    return await run_in_threadpool(_invite, form.get("email", ""), form.get("league", ""))
+
+
+def _invite(email: str, league_id: str) -> HTMLResponse:
+    try:
+        with session_scope() as session:
+            league = session.get(m.League, int(league_id)) if league_id.isdigit() else None
+            if league is None or league.invites_closed_at is not None:
+                raise auth.Refused("That league doesn't take invites.")
+            link, name = auth.invite(session, email, league), league.name
+    except auth.Refused as exc:
+        return _refused(str(exc))
+    url = verify_url(link.token)
+    sent = mail.send(mail.invite_mail(link.email, url, name))
+    head = (
+        f"Invite mailed to <strong>{escape(link.email)}</strong>."
+        if sent
+        else f"The mail to <strong>{escape(link.email)}</strong> was not sent (see the api "
+        "logs): pass the link on yourself."
+    )
+    link_html = f'<code class="link">{escape(url)}</code>'
+    return _page({"users": _notice(f"{head} The link, shown only now:{link_html}", ok=sent)})
+
+
+def _user_action(request: Request, user_id: int, action: str) -> Any:
+    _guard(request)
+    refused = None
+    with session_scope() as session:
+        user = session.get(m.AppUser, user_id)
+        if user is None:
+            refused = "No such user."
+        else:
+            email = user.email
+            try:
+                {"disable": auth.disable_user, "enable": auth.enable_user,
+                 "delete": auth.delete_user}[action](session, user)  # fmt: skip
+            except auth.Refused as exc:
+                session.rollback()
+                refused = str(exc)
+    return _refused(refused) if refused else _done(f"{action}d", email)
+
+
+@router.post("/admin/users/{user_id}/disable", include_in_schema=False)
+def disable_user(user_id: int, request: Request) -> Any:
+    return _user_action(request, user_id, "disable")
+
+
+@router.post("/admin/users/{user_id}/enable", include_in_schema=False)
+def enable_user(user_id: int, request: Request) -> Any:
+    return _user_action(request, user_id, "enable")
+
+
+@router.post("/admin/users/{user_id}/delete", include_in_schema=False)
+def delete_user(user_id: int, request: Request) -> Any:
+    return _user_action(request, user_id, "delete")
+
+
+@router.post("/admin/invites/{token_id}/revoke", include_in_schema=False)
+def revoke_invite(token_id: int, request: Request) -> Any:
+    _guard(request)
+    with session_scope() as session:
+        row = session.get(m.LoginToken, token_id)
+        email = row.email if row and auth.revoke_invite(session, token_id) else None
+    return _done("revoked", email) if email else _refused("That invite is already used or gone.")
+
+
+def _league_action(
+    league_id: int, code: str, act: Callable[[Session, m.League], str]
+) -> RedirectResponse | HTMLResponse:
+    """Run `act` on the league; it returns what the notice names."""
+    refused = None
+    with session_scope() as session:
+        league = session.get(m.League, league_id)
+        if league is None:
+            refused = "No such league."
+        else:
+            try:
+                who = act(session, league)
+            except auth.Refused as exc:
+                session.rollback()
+                refused = str(exc)
+    return _refused(refused, "leagues") if refused else _done(code, who)
+
+
+@router.post("/admin/leagues", include_in_schema=False)
+async def create_league(request: Request) -> Any:
+    form = await _form_body(request)
+
+    def create() -> Any:
+        try:
+            with session_scope() as session:
+                limit = _int(form.get("max_members"), "The member limit")
+                name = auth.create_league(session, form.get("name", ""), limit).name
+        except auth.Refused as exc:
+            return _refused(str(exc), "leagues")
+        return _done("league-created", name)
+
+    return await run_in_threadpool(create)
+
+
+@router.post("/admin/leagues/{league_id}/edit", include_in_schema=False)
+async def edit_league(league_id: int, request: Request) -> Any:
+    form = await _form_body(request)
+
+    def save(session: Session, league: m.League) -> str:
+        limit = _int(form.get("max_members"), "The member limit")
+        auth.update_league(session, league, form.get("name", ""), limit)
+        return league.name
+
+    return await run_in_threadpool(_league_action, league_id, "league-saved", save)
+
+
+@router.post("/admin/leagues/{league_id}/open", include_in_schema=False)
+def open_league(league_id: int, request: Request) -> Any:
+    _guard(request)
+
+    def act(session: Session, league: m.League) -> str:
+        auth.set_league_open(session, league, True)
+        return league.name
+
+    return _league_action(league_id, "league-opened", act)
+
+
+@router.post("/admin/leagues/{league_id}/close", include_in_schema=False)
+def close_league(league_id: int, request: Request) -> Any:
+    _guard(request)
+
+    def act(session: Session, league: m.League) -> str:
+        auth.set_league_open(session, league, False)
+        return league.name
+
+    return _league_action(league_id, "league-closed", act)
+
+
+@router.post("/admin/leagues/{league_id}/new-code", include_in_schema=False)
+def renew_league_code(league_id: int, request: Request) -> Any:
+    _guard(request)
+
+    def act(session: Session, league: m.League) -> str:
+        auth.renew_league_code(session, league)
+        return league.name
+
+    return _league_action(league_id, "league-renewed", act)
+
+
+@router.post("/admin/leagues/{league_id}/delete", include_in_schema=False)
+def delete_league(league_id: int, request: Request) -> Any:
+    _guard(request)
+
+    def act(session: Session, league: m.League) -> str:
+        name = league.name
+        auth.delete_league(session, league)
+        return name
+
+    return _league_action(league_id, "league-deleted", act)
+
+
+@router.post("/admin/leagues/{league_id}/members", include_in_schema=False)
+async def add_member(league_id: int, request: Request) -> Any:
+    form = await _form_body(request)
+
+    def act(session: Session, league: m.League) -> str:
+        user = session.get(m.AppUser, _int(form.get("user"), "The user"))
+        if user is None:
+            raise auth.Refused("No such user.")
+        auth.add_member(session, league, user)
+        return f"{user.email} to {league.name}"
+
+    return await run_in_threadpool(_league_action, league_id, "member-added", act)
+
+
+@router.post("/admin/leagues/{league_id}/members/{user_id}/remove", include_in_schema=False)
+def remove_member(league_id: int, user_id: int, request: Request) -> Any:
+    _guard(request)
+
+    def act(session: Session, league: m.League) -> str:
+        user = session.get(m.AppUser, user_id)
+        if user is None:
+            raise auth.Refused("No such user.")
+        auth.remove_member(session, league, user)
+        return f"{user.email} of {league.name}"
+
+    return _league_action(league_id, "member-removed", act)
+
+
 CSS = """
 :root{--bg:#f7f7f5;--fg:#1d1d1b;--muted:#6b6b66;--card:#fff;--line:#e4e4df;--ok:#1f7a4d;
 --okbg:#e3f3ea;--bad:#a4262c;--badbg:#fbe6e7;--warn:#8a5a00;--warnbg:#fdf1d8}
@@ -319,17 +811,52 @@ th{font-weight:600;color:var(--muted);border-top:none;font-size:12px}
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
 .ok{color:var(--ok);background:var(--okbg)}.bad,.critical{color:var(--bad);background:var(--badbg)}
 .warning{color:var(--warn);background:var(--warnbg)}.info{color:var(--muted);background:var(--line)}
+h3{font-size:13px;margin:16px 0 8px}h3:first-of-type{margin-top:4px}
+form{margin:0}.actions{display:flex;gap:6px}
+.invite{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+.invite input{flex:1 1 220px;min-width:0}
+input,select,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);
+border-radius:6px;padding:5px 10px}
+button{cursor:pointer;white-space:nowrap}button:hover{border-color:var(--muted)}
+button.primary{background:var(--ok);border-color:var(--ok);color:var(--card)}
+button.danger{color:var(--bad)}button.danger:hover{background:var(--badbg);border-color:var(--bad)}
+.notice{border-radius:8px;padding:10px 12px;margin-bottom:12px;overflow-wrap:anywhere}
+.notice.ok{color:var(--fg);background:var(--okbg)}.notice.bad{color:var(--fg);background:var(--badbg)}
+code.link{display:block;margin-top:6px;user-select:all}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.row input[name=name]{flex:1 1 200px;min-width:0}.row label{color:var(--muted);white-space:nowrap}
+input[type=number]{width:5.5em;margin-left:4px}
+.league{border-top:1px solid var(--line);padding-top:10px;margin-top:14px}
+.league h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.league p{margin:6px 0}
+.actions{flex-wrap:wrap}.league .actions{margin:8px 0}
 """
 
 
 @router.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-def admin(request: Request) -> HTMLResponse:
+def admin(request: Request, done: str | None = None, who: str = "") -> HTMLResponse:
     if not allowed_host(request):
         raise HTTPException(404)
+    if done not in DONE:
+        return _page()
+    where, text = DONE[done]
+    return _page({where: _notice(escape(text.format(who)))})
+
+
+ANCHORS = ("users", "leagues")  # the sections whose forms return to them
+
+
+def _page(notices: dict[str, str] | None = None, status: int = 200) -> HTMLResponse:
     now = datetime.now(UTC)
     with session_scope() as session:
-        sections = _sections(session, now)
-    body = "".join(f"<section><h2>{escape(t)}</h2>{html}</section>" for t, html in sections)
+        sections = _sections(session, now, notices or {})
+
+    def anchor(title: str) -> str:
+        key = title.split(" (")[0].lower()
+        return f' id="{key}"' if key in ANCHORS else ""
+
+    body = "".join(
+        f"<section{anchor(t)}><h2>{escape(t)}</h2>{html}</section>" for t, html in sections
+    )
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -337,4 +864,4 @@ def admin(request: Request) -> HTMLResponse:
         f'<h1>TopScout admin</h1><p class="muted">{escape(_t(now))} (Amsterdam)</p>'
         f"{body}</main></body></html>"
     )
-    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(page, status_code=status, headers={"Cache-Control": "no-store"})
