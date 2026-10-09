@@ -278,6 +278,49 @@ shadowed idea 1's fade; since idea 7 went live the same day, the shadow is v1
 (`{"calibration": ""}`). `uv run topscout backtest live` scores the last live and shadow
 run before each played round's deadline on start log loss and the top-60 mean.
 
+## The match-of-the-week score: Dixon–Coles (owner, 2026-10-09)
+
+**Pre-registered before any run.** The pick (`engine/prediction.py`) treats home and
+away goals as independent Poisson counts, which is known to put too much weight on 1-0
+and 0-1 and too little on 0-0 and 1-1. The idea: the Dixon–Coles correction, one extra
+number ρ that only reweights those four low scores. It came up on round 8's FEY–AZ,
+where Poisson picks 1-0 by 0.3 expected points over 2-1.
+
+- **Goal rates** exactly as the live pick gets them (`model.fixture_rates`): bookmaker
+  odds fetched before the round's deadline where there are any, else the club-strength
+  fit, built as of each round's deadline.
+- **ρ is fitted on 2024-25 only** (maximum likelihood of the actual scores, a grid from
+  −0.30 to 0.20 in steps of 0.01) and **tested on 2025-26 and 2026-27 so far**, out of
+  sample.
+- **Measured on every played match of the test seasons** as if each were the match of
+  the week (about 370 instead of about 40), and on the real matches of the week apart:
+  Scorito points of the pick (64 for the outcome, 128 for the exact score), plus the log
+  likelihood of the actual score (the low-noise metric).
+- **Rule:** Dixon–Coles replaces the Poisson pick when, on the test seasons, it has a
+  better log likelihood **and** scores at least as many points over all played matches
+  (a tie passes). Otherwise the pick stays as it is. The result is recorded here either
+  way.
+
+**Result (2026-10-09): it passes the rule, by a hair.** ρ fitted on 2024-25 (306
+matches) is **−0.03**, close to zero: the Eredivisie data shows little of the low-score
+effect (other leagues often fit around −0.1). On the 369 test matches:
+
+| | Poisson | Dixon–Coles (ρ −0.03) |
+|---|---|---|
+| Points, all played matches | 14,272 | **14,336** (+64; 90% interval 0 to +192) |
+| Exact scores hit | 34 | 35 |
+| Log likelihood | −1,137.92 | **−1,137.66** |
+| Picks that differ | | 20 of 369 |
+| Points, the 41 real matches of the week | 1,472 | 1,472 |
+| Points, the 74 matches with odds | 3,008 | 3,008 |
+
+The whole gain is one extra exact score; the likelihood gain (0.26) is within noise for
+one extra parameter. Round 8's FEY–AZ stays **1-0** with ρ −0.03 (P 9.65% against 2-1's
+9.59%); only a ρ near −0.13 would flip it to 2-1, and the data doesn't support that.
+
+**Shipped (owner, 2026-10-09)**, as the rule says, knowing the effect is small:
+`DIXON_COLES_RHO = -0.03` in `engine/prediction.py`; each stored pick records its ρ.
+
 ## What the gate measures (owner, 2026-09-23)
 
 - **Folds**: the 29 folds of imported Laravel backtest run 12 (2025-26 rounds 6–34), all

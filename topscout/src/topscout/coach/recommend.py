@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from engine.lineup import lineup
 from engine.pool import Player, Pool
-from engine.prediction import pick
+from engine.prediction import DIXON_COLES_RHO, pick
 from engine.scoring import best_lineup
 from topscout.coach import teams, transfers
 from topscout.core import models as m
@@ -69,6 +69,7 @@ def prediction_for(session: Session, rnd: m.Round, run: m.ProjectionRun) -> dict
         "away": p.away,
         "rates": [rates[0], rates[1]],
         "rates_from": rates[2],
+        "rho": DIXON_COLES_RHO,
         **{k: v for k, v in p.as_dict().items() if k not in ("home", "away")},
     }
 

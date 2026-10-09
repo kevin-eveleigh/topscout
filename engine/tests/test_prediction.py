@@ -7,7 +7,7 @@ import itertools
 import numpy as np
 import pytest
 
-from engine.prediction import pick, points, scorelines
+from engine.prediction import DIXON_COLES_RHO, pick, points, scorelines
 from engine.ruleset import load_ruleset
 
 RULES = load_ruleset("2026-27")
@@ -59,3 +59,33 @@ def test_the_pick_is_deterministic():
 def test_rates_out_of_range_are_refused():
     with pytest.raises(ValueError):
         pick(0.0, 1.0, RULES)
+
+
+def test_without_the_correction_it_is_plain_poisson():
+    joint = scorelines(1.6, 1.1, rho=0.0)
+    home = np.array([np.exp(-1.6) * 1.6**g / np.prod(range(1, g + 1)) for g in range(11)])
+    away = np.array([np.exp(-1.1) * 1.1**g / np.prod(range(1, g + 1)) for g in range(11)])
+    assert joint == pytest.approx(np.outer(home / home.sum(), away / away.sum()))
+
+
+def test_the_correction_only_moves_the_four_low_scores():
+    plain, dc = scorelines(1.6, 1.1, rho=0.0), scorelines(1.6, 1.1, rho=-0.1)
+    assert dc.sum() == pytest.approx(1.0) and (dc >= 0).all()
+    assert dc[0, 0] > plain[0, 0] and dc[1, 1] > plain[1, 1]
+    assert dc[1, 0] < plain[1, 0] and dc[0, 1] < plain[0, 1]
+    ratio = dc[2:, 2:] / plain[2:, 2:]  # every other score only shares the renormalization
+    assert ratio == pytest.approx(np.full_like(ratio, ratio[0, 0]))
+
+
+def test_rho_is_clamped_so_no_probability_goes_negative():
+    joint = scorelines(3.0, 2.5, rho=1.0)
+    assert (joint >= 0).all() and joint.sum() == pytest.approx(1.0)
+
+
+def test_round_8_fey_az_stays_1_0_and_only_a_much_stronger_correction_flips_it():
+    # The case that started the backtest (docs/backtest.md, 2026-10-09): odds-implied
+    # rates 1.68 and 1.14. 1-0 and 2-1 are within 0.1 percentage point.
+    assert DIXON_COLES_RHO == -0.03
+    assert (pick(1.6797, 1.142, RULES).home, pick(1.6797, 1.142, RULES).away) == (1, 0)
+    flipped = pick(1.6797, 1.142, RULES, rho=-0.13)
+    assert (flipped.home, flipped.away) == (2, 1)
