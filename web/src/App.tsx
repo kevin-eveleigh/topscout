@@ -22,8 +22,11 @@ function Tabs() {
   );
 }
 
-/** Pages behind sign-in. Signed out: to /login, then back here. */
-function Private({ children, tabs = true }: { children: ReactNode; tabs?: boolean }) {
+/** Pages behind sign-in. Signed out: `signedOut` in place (the front page at `/`), or to
+ * /login and back here. */
+function Private({ children, tabs = true, signedOut }: {
+  children: ReactNode; tabs?: boolean; signedOut?: ReactNode;
+}) {
   const me = useMe();
   const location = useLocation();
   if (me.isPending) {
@@ -35,6 +38,7 @@ function Private({ children, tabs = true }: { children: ReactNode; tabs?: boolea
     );
   }
   if (me.error instanceof ApiError && me.error.status === 401) {
+    if (signedOut) return <>{signedOut}</>;
     const next = location.pathname + location.search;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
@@ -63,7 +67,7 @@ export function App() {
         <Route path="/login/verify" element={<Verify />} />
         <Route path="/join/:code" element={<Join />} />
         <Route path="/sync" element={<SyncLanding />} />
-        <Route path="/" element={<Private><WeekPage /></Private>} />
+        <Route path="/" element={<Private signedOut={<Login />}><WeekPage /></Private>} />
         <Route path="/selectie" element={<Private tabs={false}><Picker /></Private>} />
         <Route path="/instellingen" element={<Private><Settings /></Private>} />
         <Route path="*" element={<Navigate to="/" replace />} />

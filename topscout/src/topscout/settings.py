@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     healthchecks_alerts_ping_url: str = ""
     # The agent counts as stale after this long without an upload (Failure modes).
     agent_stale_after_s: int = 2 * 24 * 3600
-    # Admin pages answer only on these hosts (the Tailscale name; Caddy blocks /admin).
+    # Admin pages answer only on these hosts (the Tailscale name; public Caddy redirects
+    # /admin there).
     admin_hosts: str = "localhost,127.0.0.1,testserver,.ts.net"
     # Server-side sources (worker scheduler). Off in tests: they must never hit the network.
     fetch_sources: bool = True

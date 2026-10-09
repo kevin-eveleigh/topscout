@@ -1,0 +1,11 @@
+# The front page may be indexed; the app behind sign-in, invite links and the admin page not.
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /join/
+Disallow: /login
+Disallow: /sync
+Disallow: /selectie
+Disallow: /instellingen
+Disallow: /telegram/
+Disallow: /ingest

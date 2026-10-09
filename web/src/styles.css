@@ -249,3 +249,34 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .matchline span small { display: block; color: var(--muted); font-size: 12px; }
 .matchline b { white-space: nowrap; }
 .detail .calc { display: block; }
+
+/* The front page for signed-out visitors (pages/Login.tsx). */
+.landing { padding-bottom: 40px; }
+.landing .hero { padding-top: 6vh; }
+.brand-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.badge {
+  font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 10px;
+}
+.lead { font-size: 18px; line-height: 1.35; margin: 4px 0 0; }
+.landing section { margin-top: 36px; }
+.landing section p { margin: 8px 0 0; }
+.screens {
+  display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+  margin: 0 -16px; padding: 4px 16px 8px; scrollbar-width: none;
+}
+.screens::-webkit-scrollbar { display: none; }
+.screens figure { flex: 0 0 auto; margin: 0; scroll-snap-align: start; width: min(46vw, 160px); }
+.screens img {
+  display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card); box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
+}
+.screens figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; }
+.features { list-style: none; margin: 10px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.features li { padding: 12px 14px; border-top: 1px solid var(--line); }
+.features li:first-child { border-top: 0; }
+.features b { display: block; }
+.features span { color: var(--muted); font-size: 14px; }
+.invite-card { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 16px; }
+.invite-card h2 { font-size: 17px; }
+.landing footer { margin-top: 28px; }

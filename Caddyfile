@@ -1,9 +1,22 @@
 # TLS is automatic for a real domain. Slice 5 adds the PWA's static build here.
 {$TOPSCOUT_DOMAIN} {
 	encode zstd gzip
-	# The admin page is Tailscale-only (tailscale serve -> 127.0.0.1:8081 on the box).
+	# The admin page is Tailscale-only (tailscale serve -> 127.0.0.1:8081 on the box), so the
+	# public /admin only points there; off the tailnet that address doesn't answer. (The name
+	# is no secret: it is in the certificate transparency logs anyway.)
 	@admin path /admin /admin/*
-	respond @admin 404
+	redir @admin {$TOPSCOUT_ADMIN_URL:https://topscout.tailc2ba7b.ts.net/admin} 302
+	# What an .htaccess would hold elsewhere. No CSP yet beyond framing: the PWA would need
+	# testing against one first.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+	}
 	# Agent uploads: gzip-compressed JSON, well under this.
 	request_body {
 		max_size 20MB

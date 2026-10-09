@@ -1,11 +1,12 @@
 """Owner-only admin page: users and leagues, sources and agent health, parse errors,
 parity, availability.
 
-Two walls: public Caddy answers 404 for /admin, and this router only answers on the
-hosts in TOPSCOUT_ADMIN_HOSTS (the box's Tailscale name via `tailscale serve`, and
-localhost in development). Being on the tailnet is the sign-in, so the page has no
-cookie; the forms that change something (users and leagues) only accept a POST whose
-Origin is the page itself, so another site open in the owner's browser can't post them.
+Two walls: public Caddy never proxies /admin (it redirects to the tailnet address), and
+this router only answers on the hosts in TOPSCOUT_ADMIN_HOSTS (the box's Tailscale name
+via `tailscale serve`, and localhost in development). Being on the tailnet is the
+sign-in, so the page has no cookie; the forms that change something (users and leagues)
+only accept a POST whose Origin is the page itself, so another site open in the owner's
+browser can't post them.
 """
 
 from __future__ import annotations
