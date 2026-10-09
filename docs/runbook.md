@@ -112,7 +112,7 @@ to 90 s for the API's health check.
 
 - `topscout agent status` / `plan`: what the agent knows and what is due next. `topscout agent run` fetches now.
 - On a Cloudflare challenge the agent backs off 6 hours by itself. If the server is down, payloads wait in the agent's spool and go up first on the next run.
-- Admin page: users, leagues, sources and their age, the agent's last upload, parse errors, ruleset parity, unmatched injury names.
+- Admin page, in tabs (`/admin?tab=…`): Overview (open alerts, sources and their age), Users, Leagues, Data (the agent's last upload, payloads, parse errors, ruleset parity), Projections, Availability (unmatched injury names, latest changes).
 - **Users** (admin page): invite someone by email (a personal join link that works once, for 7 days; the page also shows the link, to pass on yourself), revoke an open invite, disable (signs them out everywhere; enable lets them sign in again) or delete a user with all their data. The owner can't be disabled or deleted. Signing up always lands someone in a league.
 - **Leagues** (admin page): create one (you own it and are its first member), rename it, set its member limit (never below its members), close or open sign-ups, give it a new join code (the old link stops working; personal invites keep working), add or remove members (moving someone is remove + add; their account stays), or delete it (members keep their accounts, its open invites stop working). Members share nothing in v1.
 - Being on the tailnet is the admin sign-in, so the admin forms only accept posts from the page itself (Origin check).

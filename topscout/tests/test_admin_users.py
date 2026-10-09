@@ -139,10 +139,10 @@ def user_id(email: str) -> int | None:
 
 
 def test_the_page_lists_users_and_the_league_link(client):
-    page = client.get("/admin")
-    assert page.status_code == 200
-    assert 'id="users"' in page.text and "kevin@example.nl" in page.text
-    assert "/join/abcdefgh23" in page.text and "Send invite" in page.text
+    users = client.get("/admin?tab=users")
+    assert users.status_code == 200 and 'href="/admin?tab=users" aria-current="page"' in users.text
+    assert "kevin@example.nl" in users.text and "Send invite" in users.text
+    assert "/join/abcdefgh23" in client.get("/admin?tab=leagues").text
 
 
 def test_an_invite_from_the_page_is_mailed_and_shown_once(client):
@@ -174,7 +174,9 @@ def test_disable_enable_and_delete_from_the_page(client):
         auth.create_user(s, "anna@example.nl")
     anna = user_id("anna@example.nl")
     res = client.post(f"/admin/users/{anna}/disable", headers=ORIGIN, follow_redirects=False)
-    assert res.status_code == 303 and res.headers["location"].startswith("/admin?done=disabled")
+    assert res.status_code == 303 and res.headers["location"].startswith(
+        "/admin?tab=users&done=disabled"
+    )
     assert "is disabled and signed out everywhere" in client.get(res.headers["location"]).text
     assert client.post(f"/admin/users/{anna}/enable", headers=ORIGIN).status_code == 200
     assert client.post(f"/admin/users/{anna}/delete", headers=ORIGIN).status_code == 200
@@ -205,6 +207,14 @@ def test_forms_only_accept_posts_from_the_page_itself(client, headers):
     assert user_id("anna@example.nl") == anna
 
 
+def test_each_tab_renders_and_an_unknown_tab_falls_back_to_the_overview(client):
+    for tab in ("overview", "users", "leagues", "data", "projections", "availability"):
+        res = client.get(f"/admin?tab={tab}")
+        assert res.status_code == 200 and f'tab={tab}" aria-current="page"' in res.text, tab
+    fallback = client.get("/admin?tab=nope")
+    assert 'tab=overview" aria-current="page"' in fallback.text and "Owner alerts" in fallback.text
+
+
 def test_forms_answer_only_on_admin_hosts(client):
     headers = {"host": "topscout.keyup.nl", "origin": "https://topscout.keyup.nl"}
     assert client.post("/admin/users/1/disable", headers=headers).status_code == 404
@@ -213,7 +223,7 @@ def test_forms_answer_only_on_admin_hosts(client):
 def test_a_hostile_address_can_not_break_out_of_the_delete_confirm(client):
     with session_scope() as s:
         auth.create_user(s, "o'neil\"x@example.nl")
-    page = client.get("/admin").text
+    page = client.get("/admin?tab=users").text
     assert "confirm(&quot;Delete o&#x27;neil\\&quot;x@example.nl and all" in page
 
 
@@ -296,15 +306,15 @@ def test_leagues_are_managed_from_the_page(client):
         "/admin/leagues", data={"name": "Het Kantoor", "max_members": "5"}, headers=ORIGIN,
         follow_redirects=False,
     )  # fmt: skip
-    assert res.status_code == 303 and res.headers["location"].endswith("#leagues")
+    assert res.status_code == 303 and "tab=leagues" in res.headers["location"]
     page = client.get(res.headers["location"]).text
-    assert 'id="leagues"' in page and "League Het Kantoor is created." in page
+    assert 'tab=leagues" aria-current="page"' in page and "League Het Kantoor is created." in page
     kantoor = league_id("Het Kantoor")
     with session_scope() as s:
         anna = auth.create_user(s, "anna@example.nl").id
     assert client.post(f"/admin/leagues/{kantoor}/members", data={"user": anna},
                        headers=ORIGIN).status_code == 200  # fmt: skip
-    assert "anna@example.nl" in client.get("/admin").text.split('id="leagues"')[1]
+    assert "anna@example.nl" in client.get("/admin?tab=leagues").text
     client.post(f"/admin/leagues/{kantoor}/members/{anna}/remove", headers=ORIGIN)
     client.post(f"/admin/leagues/{kantoor}/close", headers=ORIGIN)
     client.post(f"/admin/leagues/{kantoor}/edit", data={"name": "Kantoor", "max_members": "8"},
@@ -323,7 +333,8 @@ def test_a_refused_league_change_says_why_in_the_leagues_section(client):
     res = client.post(f"/admin/leagues/{vrienden}/edit", data={"name": "X", "max_members": "0"},
                       headers=ORIGIN)  # fmt: skip
     assert res.status_code == 400
-    leagues = res.text.split('id="leagues"')[1]
+    leagues = res.text
+    assert 'tab=leagues" aria-current="page"' in leagues
     assert "The member limit is a number from 1 to 500." in leagues
 
 

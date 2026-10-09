@@ -87,8 +87,8 @@ def _sev(severity: str) -> Markup:
     return Markup(f'<span class="pill {escape(severity)}">{escape(severity)}</span>')
 
 
-def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[tuple[str, str]]:
-    out = []
+def _alerts(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     open_ = alerts.open_alerts(session)
     out.append(
         (
@@ -113,9 +113,11 @@ def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[
         )
     )
 
-    out.append(_users(session, now, notices.get("users", "")))
-    out.append(_leagues(session, notices.get("leagues", "")))
+    return out
 
+
+def _sources(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     fresh = freshness.freshness(session, now)
     as_of = freshness.as_of(session)
     out.append(
@@ -129,6 +131,11 @@ def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[
         )
     )
 
+    return out
+
+
+def _agent(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     tokens = session.scalars(select(m.IngestToken).order_by(m.IngestToken.created_at)).all()
     uploads = session.execute(
         select(m.RawPayload.fetched_by, func.max(SEEN), func.count())
@@ -160,6 +167,11 @@ def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[
         )
     )
 
+    return out
+
+
+def _payloads(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     stats = session.execute(
         select(
             m.RawPayload.source,
@@ -198,6 +210,11 @@ def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[
         )
     )
 
+    return out
+
+
+def _parity(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     season = session.scalars(select(m.Season).order_by(m.Season.year_start.desc())).first()
     if season is not None:
         try:
@@ -209,8 +226,11 @@ def _sections(session: Session, now: datetime, notices: dict[str, str]) -> list[
         except FileNotFoundError:
             body = '<p class="muted">No ruleset for this season.</p>'
         out.append((f"Ruleset parity, {season.slug}", body))
-    out.append(("Projections", _projections(session)))
+    return out
 
+
+def _availability(session: Session, now: datetime) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     s = m.AvailabilitySignal
     latest = (
         select(s)
@@ -396,7 +416,7 @@ def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
     if open_:
         options = "".join(f'<option value="{lg.id}">{escape(lg.name)}</option>' for lg in open_)
         invite_form = (
-            '<form class="invite" method="post" action="/admin/users/invite#users">'
+            '<form class="invite" method="post" action="/admin/users/invite">'
             '<input type="email" name="email" required maxlength="254" '
             'placeholder="name@example.nl" autocomplete="off">'
             f'<select name="league">{options}</select>'
@@ -405,7 +425,7 @@ def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
     else:
         invite_form = (
             '<p class="muted">No league takes invites: create or open one under '
-            '<a href="#leagues">Leagues</a>.</p>'
+            '<a href="/admin?tab=leagues">Leagues</a>.</p>'
         )
     days = max(1, settings().invite_link_ttl_s // 86400)
 
@@ -453,7 +473,7 @@ def _league_card(
     state = _pill(not closed, "open", "closed")
     path = f"/admin/leagues/{league.id}"
     edit = (
-        f'<form class="row" method="post" action="{path}/edit#leagues">'
+        f'<form class="row" method="post" action="{path}/edit">'
         f'<input name="name" value="{escape(league.name)}" maxlength="64" required '
         'aria-label="League name">'
         f"<label>Max members {_number('max_members', league.max_members)}</label>"
@@ -487,7 +507,7 @@ def _league_card(
     if others and not full:
         options = "".join(f'<option value="{i}">{escape(e)}</option>' for i, e in others)
         add = (
-            f'<form class="row" method="post" action="{path}/members#leagues">'
+            f'<form class="row" method="post" action="{path}/members">'
             f'<select name="user" aria-label="User">{options}</select>'
             "<button>Add to league</button></form>"
         )
@@ -523,7 +543,7 @@ def _leagues(session: Session, notice: str) -> tuple[str, str]:
         for lg in leagues
     )
     create = (
-        '<form class="row" method="post" action="/admin/leagues#leagues">'
+        '<form class="row" method="post" action="/admin/leagues">'
         '<input name="name" maxlength="64" required placeholder="League name" '
         'aria-label="League name">'
         f"<label>Max members {_number('max_members', 12)}</label>"
@@ -543,7 +563,7 @@ def _notice(text: str, *, ok: bool = True) -> str:
     return f'<div class="notice {"ok" if ok else "bad"}">{text}</div>'
 
 
-# What a finished form says, and the section it returns to.
+# What a finished form says, and the tab it returns to.
 DONE = {
     "disabled": ("users", "{} is disabled and signed out everywhere."),
     "enabled": ("users", "{} can sign in again."),
@@ -592,12 +612,12 @@ async def _form_body(request: Request) -> dict[str, str]:
 
 
 def _done(code: str, who: str) -> RedirectResponse:
-    where = DONE[code][0]
-    return RedirectResponse(f"/admin?done={code}&who={quote(who)}#{where}", status_code=303)
+    tab = DONE[code][0]
+    return RedirectResponse(f"/admin?tab={tab}&done={code}&who={quote(who)}", status_code=303)
 
 
-def _refused(text: str, where: str = "users") -> HTMLResponse:
-    return _page({where: _notice(escape(text), ok=False)}, status=400)
+def _refused(text: str, tab: str = "users") -> HTMLResponse:
+    return _page(tab, _notice(escape(text), ok=False), status=400)
 
 
 def _int(value: str | None, what: str) -> int:
@@ -630,7 +650,7 @@ def _invite(email: str, league_id: str) -> HTMLResponse:
         "logs): pass the link on yourself."
     )
     link_html = f'<code class="link">{escape(url)}</code>'
-    return _page({"users": _notice(f"{head} The link, shown only now:{link_html}", ok=sent)})
+    return _page("users", _notice(f"{head} The link, shown only now:{link_html}", ok=sent))
 
 
 def _user_action(request: Request, user_id: int, action: str) -> Any:
@@ -824,6 +844,13 @@ button.danger{color:var(--bad)}button.danger:hover{background:var(--badbg);borde
 .notice{border-radius:8px;padding:10px 12px;margin-bottom:12px;overflow-wrap:anywhere}
 .notice.ok{color:var(--fg);background:var(--okbg)}.notice.bad{color:var(--fg);background:var(--badbg)}
 code.link{display:block;margin-top:6px;user-select:all}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:16px -16px 0;padding:0 16px;
+border-bottom:1px solid var(--line);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;padding:8px 12px;color:var(--muted);text-decoration:none;font-weight:600;
+border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a:hover{color:var(--fg)}.tabs a[aria-current=page]{color:var(--fg);border-color:var(--ok)}
+.count{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;font-size:11px;
+line-height:18px;text-align:center;color:var(--bad);background:var(--badbg)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
 .row input[name=name]{flex:1 1 200px;min-width:0}.row label{color:var(--muted);white-space:nowrap}
 input[type=number]{width:5.5em;margin-left:4px}
@@ -833,36 +860,56 @@ input[type=number]{width:5.5em;margin-left:4px}
 """
 
 
+Builder = Callable[[Session, datetime, str], list[tuple[str, str]]]
+
+# The tabs, in order: key, label, and what it shows (`notice` goes on top of the tab).
+TABS: list[tuple[str, str, Builder]] = [
+    ("overview", "Overview", lambda s, now, notice: _alerts(s, now) + _sources(s, now)),
+    ("users", "Users", lambda s, now, notice: [_users(s, now, notice)]),
+    ("leagues", "Leagues", lambda s, now, notice: [_leagues(s, notice)]),
+    ("data", "Data", lambda s, now, notice: _agent(s, now) + _payloads(s, now) + _parity(s, now)),
+    ("projections", "Projections", lambda s, now, notice: [("Projections", _projections(s))]),
+    ("availability", "Availability", lambda s, now, notice: _availability(s, now)),
+]
+TAB_KEYS = [key for key, _, _ in TABS]
+
+
 @router.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-def admin(request: Request, done: str | None = None, who: str = "") -> HTMLResponse:
+def admin(
+    request: Request, tab: str = "overview", done: str | None = None, who: str = ""
+) -> HTMLResponse:
     if not allowed_host(request):
         raise HTTPException(404)
-    if done not in DONE:
-        return _page()
-    where, text = DONE[done]
-    return _page({where: _notice(escape(text.format(who)))})
+    if done in DONE:
+        tab, text = DONE[done]
+        return _page(tab, _notice(escape(text.format(who))))
+    return _page(tab if tab in TAB_KEYS else "overview")
 
 
-ANCHORS = ("users", "leagues")  # the sections whose forms return to them
+def _nav(session: Session, current: str) -> str:
+    """The tab bar; Overview carries the count of alerts nobody acknowledged yet."""
+    unacked = sum(1 for a in alerts.open_alerts(session) if a.acknowledged_at is None)
+    links = []
+    for key, label, _ in TABS:
+        badge = f' <span class="count">{unacked}</span>' if key == "overview" and unacked else ""
+        here = ' aria-current="page"' if key == current else ""
+        links.append(f'<a href="/admin?tab={key}"{here}>{escape(label)}{badge}</a>')
+    return f'<nav class="tabs" aria-label="Admin">{"".join(links)}</nav>'
 
 
-def _page(notices: dict[str, str] | None = None, status: int = 200) -> HTMLResponse:
+def _page(tab: str = "overview", notice: str = "", status: int = 200) -> HTMLResponse:
     now = datetime.now(UTC)
+    build = next(b for key, _, b in TABS if key == tab)
+    label = next(label for key, label, _ in TABS if key == tab)
     with session_scope() as session:
-        sections = _sections(session, now, notices or {})
-
-    def anchor(title: str) -> str:
-        key = title.split(" (")[0].lower()
-        return f' id="{key}"' if key in ANCHORS else ""
-
-    body = "".join(
-        f"<section{anchor(t)}><h2>{escape(t)}</h2>{html}</section>" for t, html in sections
-    )
+        nav = _nav(session, tab)
+        sections = build(session, now, notice)
+    body = "".join(f"<section><h2>{escape(t)}</h2>{html}</section>" for t, html in sections)
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>TopScout admin</title><style>{CSS}</style></head><body><main>"
+        f"<title>{escape(label)} · TopScout admin</title><style>{CSS}</style></head><body><main>"
         f'<h1>TopScout admin</h1><p class="muted">{escape(_t(now))} (Amsterdam)</p>'
-        f"{body}</main></body></html>"
+        f"{nav}{body}</main></body></html>"
     )
     return HTMLResponse(page, status_code=status, headers={"Cache-Control": "no-store"})
