@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select
@@ -55,17 +55,16 @@ def targets(session: Session, now: datetime) -> tuple[m.Season, tuple[int, ...]]
 
 def fingerprint(inputs: FoldInputs, params: model.Params) -> str:
     """What the model reads, with the date instead of the moment (odds only for the
-    variant that reads them: a fresh quote alone must not rebuild a run; xG likewise),
-    plus the model and its parameters, so a deploy that changes them rebuilds."""
+    variant that reads them: a fresh quote alone must not rebuild a run; players' xG
+    likewise), plus the model and its parameters and the pick's xG weight, so a deploy
+    that changes them rebuilds."""
     data = asdict(inputs)
     data["as_of"] = inputs.as_of.date().isoformat()
-    data["model"] = [model.MODEL, params.as_dict()]
+    data["model"] = [model.MODEL, params.as_dict(), model.PICK_XG_WEIGHT]
     if params.variant != "odds":
         data.pop("odds")
-    # FotMob's xG only for the ideas that read it: its arrival alone must not rebuild.
-    if not params.xg_weight:
-        for f in data["fixtures"]:
-            f.pop("home_xg"), f.pop("away_xg")
+    # Players' xG only for idea 9, which reads it: its arrival alone must not rebuild.
+    # Each fixture's xG stays: the match-of-the-week pick reads it (PICK_XG_WEIGHT).
     if not params.attack_xg_weight:
         for a in data["appearances"]:
             a.pop("xg"), a.pop("xa")
@@ -152,7 +151,13 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
         model.project(inputs, params),
         params,
         purpose="draft",
-        extra={"fingerprint": digest, "fixture_rates": model.fixture_rates(inputs, params)},
+        extra={
+            "fingerprint": digest,
+            "fixture_rates": model.fixture_rates(
+                inputs, replace(params, xg_weight=model.PICK_XG_WEIGHT)
+            ),
+            "pick_xg_weight": model.PICK_XG_WEIGHT,
+        },
     )
     _checked[season.id] = change_token(session, now, rounds, params.variant, run.id)
     if in_final_hour:

@@ -70,6 +70,8 @@ def prediction_for(session: Session, rnd: m.Round, run: m.ProjectionRun) -> dict
         "rates": [rates[0], rates[1]],
         "rates_from": rates[2],
         "rho": DIXON_COLES_RHO,
+        # The club strengths behind "ratings" rates read xG at this weight (idea 8).
+        "xg_weight": run.params.get("pick_xg_weight", 0.0),
         **{k: v for k, v in p.as_dict().items() if k not in ("home", "away")},
     }
 

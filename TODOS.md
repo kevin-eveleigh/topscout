@@ -34,6 +34,22 @@ as a live shadow. Left:
 - **Double rounds and postponements in the explanation.** The player detail explains the
   first fixture of a round; a player with two matches shows only the first in full.
 
+## Draft (slice 8, December)
+
+- **Expected goals for the second-half projections** (owner, 2026-10-10). The winter
+  draft picks a squad for a whole half (rounds 18–34), and over a half a player's goals
+  and assists tend back toward his chances: one who scored or assisted less than his
+  xG / xA in the first half should project higher for the second, an over-performer
+  lower. Idea 9 (attack points blended with xG and xA) lost on one-round picks
+  (`docs/backtest.md`), but a half is a different horizon and gets its own
+  pre-registration before any run. Sketch: the same blend, (1 − v) × actual + v ×
+  expected attack points, built at the winter deadline; fit v on 2024-25 (first half →
+  second half), judge on 2025-26 by a low-noise metric (the error of each player's
+  projected second-half attack points per appearance) and by the realized second-half
+  points of the phase-mode draft; ship only when both are at least as good as v = 0. The
+  data is in place: FotMob's per-match xG from 2024-25 on (`fixture_xg`,
+  `appearance_xg`), and the blend is `model.Params.attack_xg_weight`.
+
 ## Co-coach web
 
 - **A golden-sub calculator** (owner, 2026-10-06): the user picks who goes out and who

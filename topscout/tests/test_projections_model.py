@@ -284,11 +284,27 @@ def test_without_the_ideas_xg_changes_nothing(session, world):
     assert all(a.xg is not None for a in after.appearances)
     xp = lambda inputs: [(p.player_id, p.xp) for p in model.project(inputs)]  # noqa: E731
     assert xp(before) == xp(after)
-    # Its arrival alone doesn't rebuild a live run; an idea that reads it does.
+    # Players' xG alone doesn't rebuild a live run unless idea 9 reads it; a fixture's
+    # xG does, since the match-of-the-week pick reads it.
+    players_only = dataclasses.replace(after, fixtures=before.fixtures)
     off = model.Params()
-    assert live.fingerprint(before, off) == live.fingerprint(after, off)
-    on = model.Params(xg_weight=0.5)
-    assert live.fingerprint(before, on) != live.fingerprint(after, on)
+    assert live.fingerprint(before, off) == live.fingerprint(players_only, off)
+    on = model.Params(attack_xg_weight=0.5)
+    assert live.fingerprint(before, on) != live.fingerprint(players_only, on)
+    assert live.fingerprint(before, off) != live.fingerprint(after, off)
+
+
+def test_the_pick_reads_xg_and_the_projections_do_not(session, world):
+    from topscout.projections import live
+
+    pw.add_xg(session, world, range(1, 7), flip=True)
+    run = live.refresh(session, CUTOFF - timedelta(hours=2), force=True)
+    assert run.params["pick_xg_weight"] == model.PICK_XG_WEIGHT == 0.8
+    assert run.params["params"]["xg_weight"] == 0.0  # the projections: as before
+    inputs = build_inputs(session, world.season, run.as_of, tuple(run.params["target_rounds"]))
+    picked = model.fixture_rates(inputs, model.Params(xg_weight=0.8))
+    assert run.params["fixture_rates"] == picked
+    assert picked != model.fixture_rates(inputs, model.Params())
 
 
 def test_idea_8_rates_clubs_by_their_chances(session, world):

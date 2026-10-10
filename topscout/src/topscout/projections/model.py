@@ -293,6 +293,12 @@ def odds_rates(inputs: FoldInputs) -> dict[int, tuple[float, float]]:
     return out
 
 
+# The match-of-the-week pick's club strengths read xG at this weight (idea 8 for the pick
+# only; owner, 2026-10-10, docs/backtest.md): live runs pass it to `fixture_rates`. The
+# projections keep `Params.xg_weight` (0: idea 8 lost on the top-60 mean).
+PICK_XG_WEIGHT = 0.8
+
+
 def fixture_rates(inputs: FoldInputs, params: Params) -> dict[str, list]:
     """Expected goals (home, away) for every target-round fixture, with their source:
     bookmaker odds fetched before the cutoff where there are any, else the club-strength

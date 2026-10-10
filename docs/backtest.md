@@ -384,6 +384,12 @@ Judged as Dixon–Coles was (better likelihood, at least as many points), w = 0.
 pass for the pick when no odds exist, with a far larger margin than Dixon–Coles had. That
 reading came after the data was seen, so it would be a new decision, not a pass.
 
+**Shipped for the pick only (owner, 2026-10-10).** Live runs store the pick's goal rates
+from club strengths fitted with w = 0.8 (`model.PICK_XG_WEIGHT`) where no odds exist;
+the projections keep w = 0. Each stored pick records its `xg_weight`, as it does ρ. To
+watch: 2026-27 so far is the one test stretch where w = 0.8 scored fewer pick points
+(−128 on 63 matches).
+
 ## The match-of-the-week score: Dixon–Coles (owner, 2026-10-09)
 
 **Pre-registered before any run.** The pick (`engine/prediction.py`) treats home and
