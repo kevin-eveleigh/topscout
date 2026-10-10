@@ -142,8 +142,43 @@ def _fetch(args: argparse.Namespace) -> None:
     }
     if args.source == "odds.events" and not key:
         raise SystemExit("set TOPSCOUT_ODDS_API_KEY first")
+    if args.source == "fotmob":
+        return _fetch_fotmob(args.max)
     make, expect_json = requests[args.source]
     print(json.dumps(fetch_and_parse(make(), expect_json=expect_json), indent=1, default=str))
+
+
+def _fetch_fotmob(limit: int) -> None:
+    """What the worker would fetch from FotMob, run until nothing is due (or `limit`
+    payloads): the season lists, then every finished match, about 1.5 s apart."""
+    import time
+    from datetime import UTC, datetime
+
+    from topscout.core.db import session_scope
+    from topscout.ingest.sources.base import FetchError
+    from topscout.worker.tasks import fetch_and_parse, fotmob_due
+
+    counts: dict[str, int] = {}
+    failed: set[str] = set()  # still due after a failure: asked once per run
+    done = 0
+    while done < limit:
+        with session_scope() as session:
+            due = [r for r in fotmob_due(session, datetime.now(UTC)) if r.key not in failed]
+        if not due:
+            break
+        for request in due[: limit - done]:
+            try:
+                report = (fetch_and_parse(request)["report"] or {}).get("counts", {})
+            except FetchError as exc:
+                print(f"{request.endpoint}: {exc}", flush=True)
+                failed.add(request.key)
+                report = {"failed": 1}
+            for k, v in report.items():
+                counts[k] = counts.get(k, 0) + v
+            done += 1
+            time.sleep(1.5)
+        print(f"{done} fetched {counts}", flush=True)
+    print(json.dumps({"fetched": done, **counts}))
 
 
 def _freshness(args: argparse.Namespace) -> None:
@@ -694,8 +729,15 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("fetch", help="fetch a server-reachable source now, store and parse it")
     p.add_argument(
         "source",
-        choices=["blessuresenschorsingen", "fcupdate", "odds.events", "sportsgambler.list"],
+        choices=[
+            "blessuresenschorsingen",
+            "fcupdate",
+            "odds.events",
+            "sportsgambler.list",
+            "fotmob",
+        ],
     )
+    p.add_argument("--max", type=int, default=2000, help="fotmob: stop after this many")
     p.set_defaults(func=_fetch)
 
     p = sub.add_parser("freshness", help="when each source last reported")

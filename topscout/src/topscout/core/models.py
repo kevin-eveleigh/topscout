@@ -47,6 +47,8 @@ AVAILABILITY_REASONS = ("injury", "suspension", "illness", "other", "unknown")
 ALERT_SEVERITIES = ("info", "warning", "critical")
 LINEUP_SOURCES = ("scorito", "sportsgambler")
 LINEUP_KINDS = ("predicted", "confirmed")
+# Per-match expected goals (ideas 8 and 9), with their own check like availability's.
+XG_SOURCES = ("fotmob",)
 # Per-user plane (slice 5).
 ROSTER_SOURCES = ("draft_commit", "import", "transfer", "manual")
 SYNC_VIAS = ("bookmarklet", "post", "paste", "telegram", "manual", "laravel")
@@ -293,6 +295,56 @@ class OddsQuote(Provenanced, Base):
     __table_args__ = (
         provenance_check(),
         Index("ix_odds_quote_fixture_fetched", "fixture_id", "fetched_at"),
+    )
+
+
+class FixtureXg(Base):
+    """Each side's expected goals in one played fixture, as FotMob publishes them (Opta's
+    model) from the final whistle (ideas 8 and 9, docs/backtest.md)."""
+
+    __tablename__ = "fixture_xg"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fixture_id: Mapped[int] = mapped_column(
+        ForeignKey("fixture.id", ondelete="CASCADE"), unique=True
+    )
+    fotmob_match_id: Mapped[int] = mapped_column(unique=True)
+    home_xg: Mapped[Decimal]
+    away_xg: Mapped[Decimal]
+    home_npxg: Mapped[Decimal | None]
+    away_npxg: Mapped[Decimal | None]
+    provenance: Mapped[str] = mapped_column(String(32))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    __table_args__ = (CheckConstraint(_in("provenance", XG_SOURCES), name="provenance"),)
+
+
+class AppearanceXg(Base):
+    """One player's expected goals and assists in one fixture, as FotMob lists him.
+    `player_id` stays None while his name matches none of ours (a reparse retries)."""
+
+    __tablename__ = "appearance_xg"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    fixture_id: Mapped[int] = mapped_column(ForeignKey("fixture.id", ondelete="CASCADE"))
+    club_id: Mapped[int] = mapped_column(ForeignKey("club.id"))
+    fotmob_player_id: Mapped[int]
+    name: Mapped[str] = mapped_column(String(128))
+    player_id: Mapped[int | None] = mapped_column(
+        ForeignKey("player.id", ondelete="CASCADE"), index=True
+    )
+    minutes: Mapped[int] = mapped_column(SmallInteger)
+    xg: Mapped[Decimal]
+    npxg: Mapped[Decimal | None]
+    xa: Mapped[Decimal]
+    provenance: Mapped[str] = mapped_column(String(32))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    __table_args__ = (
+        CheckConstraint(_in("provenance", XG_SOURCES), name="provenance"),
+        UniqueConstraint("fixture_id", "fotmob_player_id"),
     )
 
 

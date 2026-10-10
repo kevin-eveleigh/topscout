@@ -329,5 +329,28 @@
   "content_type": "text/html",
   "legacy_payload_id": null,
   "note": "fetched live 2026-09-23"
+ },
+ "fotmob_match_5781752": {
+  "adapter": "fotmob.match",
+  "endpoint": "https://www.fotmob.com/api/data/matchDetails?matchId=5781752",
+  "params": {
+   "match_id": 5781752
+  },
+  "fetched_at": "2026-10-10T13:15:55+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": null,
+  "note": "fetched live 2026-10-10"
+ },
+ "fotmob_league_2026": {
+  "adapter": "fotmob.league",
+  "endpoint": "https://www.fotmob.com/api/data/leagues?id=57&season=2026%2F2027",
+  "params": {
+   "id": 57,
+   "season": "2026/2027"
+  },
+  "fetched_at": "2026-10-10T13:15:40+00:00",
+  "content_type": "application/json",
+  "legacy_payload_id": null,
+  "note": "fetched live 2026-10-10"
  }
 }

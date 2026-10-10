@@ -17,6 +17,8 @@ HOSTS: dict[str, frozenset[str]] = {
     web.SPORTSGAMBLER_LINEUP: frozenset({"www.sportsgambler.com"}),
     web.ODDS_EVENTS: frozenset({"api.the-odds-api.com"}),
     web.ODDS_QUOTES: frozenset({"api.the-odds-api.com"}),
+    web.FOTMOB_LEAGUE: frozenset({"www.fotmob.com"}),
+    web.FOTMOB_MATCH: frozenset({"www.fotmob.com"}),
 }
 
 __all__ = ["HOSTS", "Blocked", "FetchError", "Fetched", "Request", "fetch", "scorito", "web"]

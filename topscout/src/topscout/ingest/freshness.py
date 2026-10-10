@@ -62,6 +62,14 @@ def watches() -> list[Watch]:
             timedelta(hours=12),
             "warning",
         ),
+        # The season list every 6 hours; without it no new match's xG arrives.
+        Watch(
+            "fotmob.league",
+            "FotMob expected goals",
+            RawPayload.source == "fotmob.league",
+            timedelta(days=1),
+            "warning",
+        ),
     ]
     if s.odds_api_key:
         out.append(

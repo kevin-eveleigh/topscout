@@ -1,7 +1,9 @@
-"""Server-reachable sources: two structured injury lists and the odds API.
+"""Server-reachable sources: two structured injury lists, sportsgambler's lineups, the
+odds API and FotMob's expected goals.
 
-These run on the worker's scheduler (design: Constraints). Both sites allow crawling in
-robots.txt (checked 2026-09-23); one request per page per TTL keeps us polite.
+These run on the worker's scheduler (design: Constraints). The injury sites allow
+crawling in robots.txt (checked 2026-09-23); one request per page per TTL keeps us
+polite. FotMob's JSON is unofficial: a finished match is fetched twice, then never.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ SPORTSGAMBLER_LIST = "sportsgambler.list"
 SPORTSGAMBLER_LINEUP = "sportsgambler.lineup"
 ODDS_EVENTS = "odds.events"
 ODDS_QUOTES = "odds.quotes"
+FOTMOB_LEAGUE = "fotmob.league"
+FOTMOB_MATCH = "fotmob.match"
 
 BLESSURES_URL = "https://www.blessuresenschorsingen.nl"
 # The Eredivisie list, with a JSON-LD ItemList. (Laravel stored fcupdate's news homepage,
@@ -29,6 +33,9 @@ SPORTSGAMBLER_LIST_URL = "https://www.sportsgambler.com/lineups/football/netherl
 SPORTSGAMBLER_DETAIL_URL = "https://www.sportsgambler.com/lineups/lineups-load2.php"
 ODDS_URL = "https://api.the-odds-api.com/v4"
 ODDS_SPORT = "soccer_netherlands_eredivisie"
+# Per-match team and player xG (Opta's model), from 2024-25 on (checked 2026-10-10).
+FOTMOB_URL = "https://www.fotmob.com/api/data"
+FOTMOB_EREDIVISIE = 57
 
 
 def blessures() -> Request:
@@ -81,4 +88,21 @@ def odds_quotes(api_key: str, event_ids: list[str], markets: str = "h2h,totals")
         f"{path}?{urlencode({**query, 'apiKey': api_key})}",
         {"sport": ODDS_SPORT, **query},
         public_url=f"{path}?{urlencode(query)}",
+    )
+
+
+def fotmob_season(year_start: int) -> str:
+    return f"{year_start}/{year_start + 1}"
+
+
+def fotmob_league(year_start: int) -> Request:
+    """A season's match list: FotMob's match ids, kickoffs and whether each finished."""
+    query = {"id": FOTMOB_EREDIVISIE, "season": fotmob_season(year_start)}
+    return Request(FOTMOB_LEAGUE, f"{FOTMOB_URL}/leagues?{urlencode(query)}", query)
+
+
+def fotmob_match(match_id: int) -> Request:
+    """One match: each team's xG, and each player's xG, xA and minutes."""
+    return Request(
+        FOTMOB_MATCH, f"{FOTMOB_URL}/matchDetails?matchId={match_id}", {"match_id": match_id}
     )

@@ -168,7 +168,10 @@ class AvailabilityParser(Parser):
 def normalize(name: str) -> str:
     folded = unicodedata.normalize("NFKD", name)
     folded = "".join(c for c in folded if not unicodedata.combining(c))
-    folded = folded.replace("ø", "o").replace("Ø", "o").replace("ß", "ss")
+    for raw, plain in (("ø", "o"), ("Ø", "o"), ("ß", "ss"), ("ð", "d"), ("Ð", "d"),
+                       ("þ", "th"), ("Þ", "th"), ("æ", "ae"), ("Æ", "ae"), ("ł", "l"),
+                       ("Ł", "l")):  # fmt: skip
+        folded = folded.replace(raw, plain)
     return re.sub(r"[^a-z0-9]+", " ", folded.lower()).strip()
 
 
@@ -195,31 +198,37 @@ class Players:
         return self.clubs.get(normalize(code)) if code else None
 
     def match(self, name: str, club_id: int | None) -> int | None:
-        tokens = normalize(name).split()
-        if not tokens:
-            return None
-        candidates = [r for r in self.rows if club_id is None or r[2] == club_id]
-        rules = [
-            lambda t: t == tokens,
-            # "Ivan Márquez" for "Iván Márquez Álvarez": a two-part surname cut short
-            lambda t: len(tokens) >= 2 and t[: len(tokens)] == tokens,
-            # "M. Sin" / "Sin": an initial or no first name, the same surname
-            lambda t: (
-                len(tokens) >= 2
-                and len(tokens[0]) == 1
-                and t[-len(tokens) + 1 :] == tokens[1:]
-                and t[0].startswith(tokens[0])
-            ),
-            lambda t: t[-1] == tokens[-1] and (len(tokens) == 1 or t[0][0] == tokens[0][0]),
-        ]
-        for pool in (candidates, self.rows) if club_id is not None else (self.rows,):
-            for rule in rules:
-                hits = {pid for pid, t, _ in pool if rule(t)}
-                if len(hits) == 1:
-                    return hits.pop()
-                if len(hits) > 1:
-                    break  # ambiguous at this rule: don't guess with a looser one
+        return match_name(self.rows, name, club_id)
+
+
+def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int | None):
+    """The one player in `rows` (id, normalized name tokens, club) that `name` names: in
+    his club first, then anywhere. None when no rule singles one out."""
+    tokens = normalize(name).split()
+    if not tokens:
         return None
+    candidates = [r for r in rows if club_id is None or r[2] == club_id]
+    rules = [
+        lambda t: t == tokens,
+        # "Ivan Márquez" for "Iván Márquez Álvarez": a two-part surname cut short
+        lambda t: len(tokens) >= 2 and t[: len(tokens)] == tokens,
+        # "M. Sin" / "Sin": an initial or no first name, the same surname
+        lambda t: (
+            len(tokens) >= 2
+            and len(tokens[0]) == 1
+            and t[-len(tokens) + 1 :] == tokens[1:]
+            and t[0].startswith(tokens[0])
+        ),
+        lambda t: t[-1] == tokens[-1] and (len(tokens) == 1 or t[0][0] == tokens[0][0]),
+    ]
+    for pool in (candidates, rows) if club_id is not None else (rows,):
+        for rule in rules:
+            hits = {pid for pid, t, _ in pool if rule(t)}
+            if len(hits) == 1:
+                return hits.pop()
+            if len(hits) > 1:
+                break  # ambiguous at this rule: don't guess with a looser one
+    return None
 
 
 def reason_of(text: str) -> str:

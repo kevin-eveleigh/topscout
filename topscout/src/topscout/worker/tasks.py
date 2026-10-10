@@ -2,8 +2,9 @@
 
 - `heartbeat` (alerts): the dead-man switch (D5).
 - `parse_payload` (default): parse what `/ingest` stored, one at a time, in upload order.
-- Server-side sources (default): blessuresenschorsingen.nl, fcupdate.nl and the odds
-  API, fetched from this box on a schedule (design: Constraints).
+- Server-side sources (default): blessuresenschorsingen.nl, fcupdate.nl, the odds API,
+  sportsgambler's lineups and FotMob's expected goals, fetched from this box on a
+  schedule (design: Constraints).
 - `check_freshness` and `notify_owner` (alerts): stale data and other owner alerts go
   to the owner's Telegram (slice 5), and still to healthchecks.io's owner-alerts check.
 - `notify_tick` (alerts, every minute): plan reminders keyed on (round, deadline),
@@ -27,8 +28,9 @@ from sqlalchemy import func, select
 from topscout.coach import recommend, results, teams
 from topscout.core import alerts, jobs
 from topscout.core.db import session_scope
-from topscout.core.models import Fixture, RawPayload, Team
+from topscout.core.models import Fixture, RawPayload, Season, Team
 from topscout.ingest import freshness, parity, service
+from topscout.ingest.parsers.fotmob import league_matches
 from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
 from topscout.notify import outbox, plan, render, telegram
@@ -185,6 +187,72 @@ def fetch_sportsgambler(timestamp: int) -> None:
                 time.sleep(2)
             _source(request, expect_json=False)
         if due[0].adapter != web.SPORTSGAMBLER_LIST:
+            return
+
+
+FOTMOB_LIST_TTL = timedelta(hours=6)
+FOTMOB_FIRST = timedelta(hours=3)  # after kickoff: the match is over and its xG is out
+FOTMOB_AGAIN = timedelta(days=2)  # one more fetch, for Opta's late corrections
+FOTMOB_PER_RUN = 20
+
+
+def fotmob_due(session, now: datetime) -> list[base.Request]:
+    """What to fetch from FotMob now: each season's match list (the newest season's
+    every 6 hours, an older one once), then each finished match 3 hours after kickoff
+    and once more 2 days after, then never. At most 20 matches a run, newest first, so
+    a backfill trickles in."""
+    seen = func.coalesce(RawPayload.last_seen_at, RawPayload.fetched_at)
+    years = session.scalars(select(Season.year_start).order_by(Season.year_start.desc())).all()
+    lists, kickoffs = [], {}
+    for year in years:
+        request = web.fotmob_league(year)
+        last = session.scalar(select(func.max(seen)).where(RawPayload.endpoint == request.endpoint))
+        if last is None or (year == years[0] and now - last >= FOTMOB_LIST_TTL):
+            lists.append(request)
+        latest = session.scalars(
+            select(RawPayload.body)
+            .where(RawPayload.endpoint == request.endpoint, RawPayload.parse_error.is_(None))
+            .order_by(seen.desc())
+            .limit(1)
+        ).first()
+        for match in league_matches(latest) if latest else []:
+            if match["finished"] and match["kickoff"]:
+                kickoffs[match["match_id"]] = match["kickoff"]
+    fetched = dict(
+        session.execute(
+            select(RawPayload.endpoint, func.max(seen))
+            .where(RawPayload.source == web.FOTMOB_MATCH)
+            .group_by(RawPayload.endpoint)
+        ).all()
+    )
+    matches = []
+    for match_id, kickoff in sorted(kickoffs.items(), key=lambda kv: (kv[1], kv[0]), reverse=True):
+        request = web.fotmob_match(match_id)
+        last = fetched.get(request.endpoint)
+        if last is None:
+            due = now >= kickoff + FOTMOB_FIRST
+        else:
+            due = last < kickoff + FOTMOB_AGAIN <= now
+        if due:
+            matches.append(request)
+    return lists + matches[:FOTMOB_PER_RUN]
+
+
+@app.periodic(cron="4,34 * * * *", periodic_id="fetch_fotmob")
+@app.task(queue="default", name="fetch_fotmob")
+def fetch_fotmob(timestamp: int) -> None:
+    if not settings().fetch_sources:
+        return
+    for _ in range(2):  # the lists first, then the matches they name
+        with session_scope() as session:
+            due = fotmob_due(session, datetime.now(UTC))
+        if not due:
+            return
+        for i, request in enumerate(due):
+            if i:
+                time.sleep(2)
+            _source(request, expect_json=True)
+        if due[0].adapter != web.FOTMOB_LEAGUE:
             return
 
 
