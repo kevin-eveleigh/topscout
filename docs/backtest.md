@@ -332,6 +332,58 @@ Pre-registered (2026-10-10, before any FotMob data was stored or any fit was run
   idea has lost before it is judged.
 - Losers are recorded here, as for ideas 1–6.
 
+**Result (2026-10-10): both ideas lose on the top-60 mean.** Each predicts its own target
+better out of sample; neither picks better players, so neither reaches the gate.
+
+Coverage (`topscout backtest xg-coverage`, after `topscout fetch fotmob` on the dev
+database): FotMob has team xG for every played fixture, 306 of 306 in 2024-25 and
+2025-26 and 63 of 63 in 2026-27 (round 8 had not been ingested locally), and every
+Scorito appearance with minutes in those fixtures got a FotMob player row: 9,353, 9,369
+and 1,799, no misses. As a check on the matching, the two sources' minutes correlate at
+1.000 (2 of 20,521 differ by more than 10) and no Scorito goal lacks FotMob xG.
+
+**Fits on 2024-25 rounds 6–34** (`backtest xg-ratings` and `xg-attack`, live parameters):
+
+| w (idea 8) | 0 | 0.2 | 0.4 | 0.6 | **0.8** | 1.0 |
+|---|---|---|---|---|---|---|
+| Log likelihood, 261 matches | −798.78 | −793.17 | −789.10 | −786.61 | **−785.78** | −786.68 |
+
+| v (idea 9) | 0 | 0.25 | **0.5** | 0.75 | 1 |
+|---|---|---|---|---|---|
+| Attack points MSE, 7,886 appearances | 889.77 | 882.97 | **880.06** | 881.06 | 885.95 |
+
+**Idea 8's low-noise check passes.** Out of sample, as of each round's deadline:
+
+| | w = 0 | w = 0.8 |
+|---|---|---|
+| Log likelihood, 2025-26 (306 matches) | −931.76 | **−926.06** |
+| Log likelihood, 2026-27 so far (63) | −207.07 | **−205.19** |
+| Pick points, all 369 (reported) | 14,336 (35 exact) | 15,552 (42 exact) |
+
+(The w = 0 pick total is the Dixon–Coles section's 14,336: the harness reproduces the
+live pick. 2025-26 gains 1,344 points, 2026-27 so far loses 128.)
+
+Idea 9's reported error on 2025-26: MSE 940.77 at v = 0, 925.73 at v = 0.5.
+
+**The deciding metrics, the gate's 29 folds, against today's live model:**
+
+| | Start log loss | Top-60 mean | Role log loss |
+|---|---|---|---|
+| Live (v1 + idea 7) | 0.31991 | **55.849** | 0.56152 |
+| Idea 8, w = 0.8 | 0.31991 | 55.277 | 0.56152 |
+| Idea 9, v = 0.5 | 0.31991 | 55.744 | 0.56152 |
+
+The start log loss doesn't move, as expected. The top-60 mean drops by 0.57 (−1.0%)
+for idea 8 and 0.10 (−0.2%) for idea 9: both lose, and neither was gated. Club
+strengths and attack rates read from chances fit the scores better, but the 60
+highest-xp players a round score no more; why was not investigated (that would be
+tuning on the deciding metric).
+
+Not decided by this rule, and the owner's call: the match-of-the-week pick on its own.
+Judged as Dixon–Coles was (better likelihood, at least as many points), w = 0.8 would
+pass for the pick when no odds exist, with a far larger margin than Dixon–Coles had. That
+reading came after the data was seen, so it would be a new decision, not a pass.
+
 ## The match-of-the-week score: Dixon–Coles (owner, 2026-10-09)
 
 **Pre-registered before any run.** The pick (`engine/prediction.py`) treats home and

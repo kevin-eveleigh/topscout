@@ -147,3 +147,12 @@ def test_components_follow_scoritos_breakdown(session):
     rows = [a for a in inputs.appearances if a.player_id == striker]
     assert rows and all(sum(v for _, v in a.components) == a.points for a in rows)
     assert any(dict(a.components).get("attack", 0) > 0 for a in rows)
+
+
+def test_expected_goals_only_for_matches_before_the_cutoff(session):
+    w = world(session)
+    pw.add_xg(session, w, range(1, 7))
+    inputs = build_inputs(session, w.season, CUTOFF, (4,))
+    with_xg = {f.round_number for f in inputs.fixtures if f.home_xg is not None}
+    assert with_xg == {1, 2, 3}  # rounds 4-6 have xG in the table, but after the cutoff
+    assert all(a.xg is not None and a.xa is not None for a in inputs.appearances)

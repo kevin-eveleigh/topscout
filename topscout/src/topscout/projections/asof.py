@@ -64,6 +64,9 @@ class FixtureRow:
     # Only for matches played before the cutoff; None otherwise.
     home_score: int | None
     away_score: int | None
+    # FotMob's expected goals, only for matches played before the cutoff (ideas 8, 9).
+    home_xg: float | None = None
+    away_xg: float | None = None
 
     @property
     def played(self) -> bool:
@@ -82,6 +85,9 @@ class AppearanceRow:
     points: int
     # Points per component (see COMPONENTS); empty when Scorito gave no breakdown.
     components: tuple[tuple[str, int], ...]
+    # FotMob's expected goals and assists; None where FotMob has no row for him.
+    xg: float | None = None
+    xa: float | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +146,7 @@ class FoldInputs:
             "as_of": self.as_of.isoformat(),
             "listings": len(self.listings),
             "fixtures_played": sum(f.played for f in self.fixtures),
+            "fixtures_xg": sum(f.home_xg is not None for f in self.fixtures),
             "appearances": len(self.appearances),
             "signals": len(self.signals),
             "lineup_entries": len(self.lineups),
@@ -206,7 +213,7 @@ def build_inputs(
         open_listings.append(Listing(player_id, now.club_id, now.position, now.price, since))
     listings = tuple(open_listings)
 
-    F, R = m.Fixture, m.Round
+    F, R, X = m.Fixture, m.Round, m.FixtureXg
     played = and_(F.status == "played", F.kickoff_at < as_of)
     fixtures = tuple(
         FixtureRow(
@@ -218,6 +225,8 @@ def build_inputs(
             away_club_id=r.away_club_id,
             home_score=r.home_score if r.is_played else None,
             away_score=r.away_score if r.is_played else None,
+            home_xg=_f(r.home_xg) if r.is_played else None,
+            away_xg=_f(r.away_xg) if r.is_played else None,
         )
         for r in session.execute(
             select(
@@ -229,23 +238,27 @@ def build_inputs(
                 F.away_club_id,
                 F.home_score,
                 F.away_score,
+                X.home_xg,
+                X.away_xg,
                 played.label("is_played"),
             )
             .outerjoin(R, R.id == F.round_id)
+            .outerjoin(X, X.fixture_id == F.id)
             .where(F.season_id.in_(seasons), or_(F.season_id == season.id, played))
             .order_by(F.kickoff_at, F.id)
         )
     )
 
-    A, B = m.Appearance, m.PointsBreakdown
+    A, B, AX = m.Appearance, m.PointsBreakdown, m.AppearanceXg
     breakdown: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     rows = session.execute(
-        select(A, F.season_id, F.kickoff_at)
+        select(A, F.season_id, F.kickoff_at, AX.xg, AX.xa)
         .join(F, F.id == A.fixture_id)
+        .outerjoin(AX, and_(AX.fixture_id == A.fixture_id, AX.player_id == A.player_id))
         .where(F.season_id.in_(seasons), played)
         .order_by(F.kickoff_at, A.fixture_id, A.player_id)
     ).all()
-    ids = [a.id for a, _, _ in rows]
+    ids = [r[0].id for r in rows]
     for i in range(0, len(ids), 20000):
         for appearance_id, points_type, points in session.execute(
             select(B.appearance_id, B.points_type, B.points).where(
@@ -264,8 +277,10 @@ def build_inputs(
             started=a.started,
             points=a.points_total or 0,
             components=tuple(sorted(breakdown[a.id].items())) if a.id in breakdown else (),
+            xg=_f(xg),
+            xa=_f(xa),
         )
-        for a, season_id, kickoff in rows
+        for a, season_id, kickoff, xg, xa in rows
     )
 
     S = m.AvailabilitySignal

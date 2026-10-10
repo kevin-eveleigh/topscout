@@ -269,3 +269,48 @@ def test_fitted_factors_move_the_chances_their_way(session, world):
     got = by_player(model.project(inputs, model.Params(calibration="situations-2024-25.json")))
     assert all(0 <= p.p_start <= p.p_play <= 1 for p in got.values())
     assert all("uncalibrated" in p.components for p in got.values())
+
+
+# --- ideas 8 and 9: FotMob's expected goals -----------------------------------------------
+
+
+def test_without_the_ideas_xg_changes_nothing(session, world):
+    from topscout.projections import live
+
+    before = build_inputs(session, world.season, CUTOFF, (7,))
+    pw.add_xg(session, world, range(1, 7))
+    after = build_inputs(session, world.season, CUTOFF, (7,))
+    assert sum(f.home_xg is not None for f in after.fixtures) == 18
+    assert all(a.xg is not None for a in after.appearances)
+    xp = lambda inputs: [(p.player_id, p.xp) for p in model.project(inputs)]  # noqa: E731
+    assert xp(before) == xp(after)
+    # Its arrival alone doesn't rebuild a live run; an idea that reads it does.
+    off = model.Params()
+    assert live.fingerprint(before, off) == live.fingerprint(after, off)
+    on = model.Params(xg_weight=0.5)
+    assert live.fingerprint(before, on) != live.fingerprint(after, on)
+
+
+def test_idea_8_rates_clubs_by_their_chances(session, world):
+    pw.add_xg(session, world, range(1, 7), flip=True)  # the chances say the opposite
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    strongest = world.clubs[0].id
+
+    def attack(w: float) -> float:
+        ratings = model.fit_ratings(list(inputs.fixtures), CUTOFF, model.Params(xg_weight=w),
+                                    world.season.id)  # fmt: skip
+        return ratings.attack[strongest]
+
+    assert attack(1.0) < attack(0.5) < attack(0.0)
+
+
+def test_idea_9_credits_chances_that_were_missed(session, world):
+    pw.add_xg(session, world, range(1, 7))
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    unlucky = world.players[(0, 10)].id  # 0.6 xG a match, never scores
+
+    def per_start_attack(v: float) -> float:
+        got = by_player(model.project(inputs, model.Params(attack_xg_weight=v)))
+        return got[unlucky].components["per_start"][0]
+
+    assert per_start_attack(1.0) > per_start_attack(0.5) > per_start_attack(0.0)

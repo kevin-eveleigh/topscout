@@ -55,13 +55,20 @@ def targets(session: Session, now: datetime) -> tuple[m.Season, tuple[int, ...]]
 
 def fingerprint(inputs: FoldInputs, params: model.Params) -> str:
     """What the model reads, with the date instead of the moment (odds only for the
-    variant that reads them: a fresh quote alone must not rebuild a run), plus the model
-    and its parameters, so a deploy that changes them rebuilds."""
+    variant that reads them: a fresh quote alone must not rebuild a run; xG likewise),
+    plus the model and its parameters, so a deploy that changes them rebuilds."""
     data = asdict(inputs)
     data["as_of"] = inputs.as_of.date().isoformat()
     data["model"] = [model.MODEL, params.as_dict()]
     if params.variant != "odds":
         data.pop("odds")
+    # FotMob's xG only for the ideas that read it: its arrival alone must not rebuild.
+    if not params.xg_weight:
+        for f in data["fixtures"]:
+            f.pop("home_xg"), f.pop("away_xg")
+    if not params.attack_xg_weight:
+        for a in data["appearances"]:
+            a.pop("xg"), a.pop("xa")
     blob = json.dumps(data, sort_keys=True, default=str, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -80,6 +87,7 @@ def latest(session: Session, season_id: int | None = None) -> m.ProjectionRun | 
 _checked: dict[int, str] = {}
 _WATCHED = (
     m.MarketListing, m.Fixture, m.Appearance, m.AvailabilitySignal, m.Lineup, m.OddsQuote,
+    m.FixtureXg, m.AppearanceXg,
 )  # fmt: skip
 
 

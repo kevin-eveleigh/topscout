@@ -75,6 +75,12 @@ class Params:
     # Club strengths.
     rating_half_life_days: float = 120.0
     rating_ridge: float = 4.0
+    # Expected goals from FotMob (ideas 8 and 9, docs/backtest.md; 0 = v1 without them).
+    # Idea 8: the ratings fit reads (1 - w) x goals + w x xG per side of a match.
+    xg_weight: float = 0.0
+    # Idea 9: an appearance's attack points count as (1 - v) x actual + v x expected
+    # (c_goal x xG + c_assist x xA, fitted per position on this cutoff's data).
+    attack_xg_weight: float = 0.0
     # Live-only adjustments (pre-registered, not gate-validated).
     doubtful_default: float = 0.5
     doubtful_horizon_days: int = 10
@@ -131,6 +137,28 @@ def _wls(x: list[float], y: list[float], w: list[float]) -> tuple[float, float] 
     return ym - b * xm, b
 
 
+def _attack_coefficients(pool: dict, by_player: dict) -> dict[str, tuple[float, float]]:
+    """Per position, Scorito attack points per xG and per xA: least squares through the
+    origin over this cutoff's appearances with FotMob numbers (idea 9)."""
+    xtx: dict[str, np.ndarray] = {}
+    xty: dict[str, np.ndarray] = {}
+    for pid in sorted(pool):
+        pos = pool[pid].position
+        for fid in sorted(by_player.get(pid, {})):
+            a = by_player[pid][fid]
+            if a.minutes <= 0 or a.xg is None or a.xa is None:
+                continue
+            x = np.array([a.xg, a.xa])
+            xtx[pos] = xtx.get(pos, np.zeros((2, 2))) + np.outer(x, x)
+            xty[pos] = xty.get(pos, np.zeros(2)) + x * _parts(a)["attack"]
+    out = {}
+    for pos in sorted(xtx):
+        if np.linalg.det(xtx[pos]) > 1e-9:
+            c = np.linalg.solve(xtx[pos], xty[pos])
+            out[pos] = (float(c[0]), float(c[1]))
+    return out
+
+
 def _price_m(price: int) -> float:
     return price / 1_000_000
 
@@ -169,13 +197,18 @@ def fit_ratings(fixtures: list[FixtureRow], as_of: datetime, params: Params, cur
         if f.season_id != current:
             w *= params.prior_season_weight
         h, a = idx[f.home_club_id], idx[f.away_club_id]
-        for scorer, conceder, is_home, g in ((h, a, 1.0, f.home_score), (a, h, 0.0, f.away_score)):
+        gh, ga = float(f.home_score), float(f.away_score)
+        if params.xg_weight and f.home_xg is not None and f.away_xg is not None:
+            w_xg = params.xg_weight
+            gh = (1 - w_xg) * gh + w_xg * f.home_xg
+            ga = (1 - w_xg) * ga + w_xg * f.away_xg
+        for scorer, conceder, is_home, g in ((h, a, 1.0, gh), (a, h, 0.0, ga)):
             x = np.zeros(n_par)
             x[0], x[1] = 1.0, is_home
             x[2 + scorer] = 1.0
             x[2 + k + conceder] = -1.0
             rows.append(x)
-            goals.append(float(g))
+            goals.append(g)
             weights.append(w)
     X, y, w = np.array(rows), np.array(goals), np.array(weights)
     ridge = np.zeros(n_par)
@@ -485,6 +518,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
         return ps, min(pb, 1.0 - ps)
 
     # 3. Points per start / per sub appearance, by component, shrunk to a price prior.
+    expected_attack = _attack_coefficients(pool, by_player) if params.attack_xg_weight else {}
     sums: dict[tuple[int, bool], dict[str, float]] = {}
     counts: dict[tuple[int, bool], float] = defaultdict(float)
     minutes: dict[tuple[int, bool], float] = defaultdict(float)
@@ -496,7 +530,13 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             w = 1.0 if a.season_id == current else params.prior_season_weight
             key = (pid, a.started)
             acc = sums.setdefault(key, dict.fromkeys(PARTS, 0.0))
-            for part, v in _parts(a).items():
+            parts = _parts(a)
+            coef = expected_attack.get(pool[pid].position)
+            if coef and a.xg is not None and a.xa is not None:
+                expected = coef[0] * a.xg + coef[1] * a.xa
+                vw = params.attack_xg_weight
+                parts["attack"] = (1 - vw) * parts["attack"] + vw * expected
+            for part, v in parts.items():
                 acc[part] += w * v
             counts[key] += w
             minutes[key] += w * a.minutes

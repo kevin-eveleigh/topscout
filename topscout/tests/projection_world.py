@@ -161,3 +161,24 @@ def add_appearances(session, world: World, fixture, club_i: int, gf: int, ga: in
         session.flush()
         for t, pts in breakdown.items():
             session.add(m.PointsBreakdown(appearance_id=a.id, points_type=t, points=pts))
+
+
+def add_xg(session, world: World, rounds, *, flip: bool = False) -> None:
+    """FotMob rows for played rounds: each side's xG is its score (or, `flip`, the other
+    side's); the scorer (slot 9) gets 0.8 xG per goal, the other forward (slot 10, who
+    never scores) 0.6 a match, everyone 0.05 xA."""
+    index = {c.id: i for i, c in enumerate(world.clubs)}
+    for n in rounds:
+        for f in world.fixtures[n]:
+            hx, ax = (f.away_score, f.home_score) if flip else (f.home_score, f.away_score)
+            session.add(m.FixtureXg(fixture_id=f.id, fotmob_match_id=f.id, home_xg=hx,
+                                    away_xg=ax, provenance="fotmob"))  # fmt: skip
+            for club_id, gf in ((f.home_club_id, f.home_score), (f.away_club_id, f.away_score)):
+                for slot in STARTERS:
+                    player = world.players[(index[club_id], slot)]
+                    session.add(m.AppearanceXg(
+                        fixture_id=f.id, club_id=club_id, fotmob_player_id=player.id,
+                        name=player.name, player_id=player.id, minutes=90,
+                        xg={9: 0.8 * gf, 10: 0.6}.get(slot, 0.0), xa=0.05, provenance="fotmob",
+                    ))  # fmt: skip
+    session.flush()
