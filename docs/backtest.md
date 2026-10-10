@@ -278,6 +278,60 @@ shadowed idea 1's fade; since idea 7 went live the same day, the shadow is v1
 (`{"calibration": ""}`). `uv run topscout backtest live` scores the last live and shadow
 run before each played round's deadline on start log loss and the top-60 mean.
 
+### Ideas 8 and 9: expected goals from FotMob (owner, 2026-10-10)
+
+The Laravel model used FootyStats xG and dropped it at the season switch: season totals
+of a new season mean little, and FootyStats published none for weeks. FootyStats only
+ever gives season totals as of today (one end-of-season 2025-26 snapshot survives in the
+import), which no fold can use without leaking. FotMob publishes **per match** what Opta
+measures: each team's xG, and each player's xG, xA and minutes, for 2024-25, 2025-26 and
+2026-27 (24 of 24 sampled matches, 2026-10-10). Per-match numbers sit beside goals in the
+same time-weighted fits, so the season switch gets the same treatment goals already get
+(the prior season counts 0.5, ratings halve every 120 days); nothing is tuned for it.
+
+Pre-registered (2026-10-10, before any FotMob data was stored or any fit was run):
+
+- **Data.** FotMob's league pages give its match ids; each match's details give team xG
+  and player xG, xA and minutes, stored per fixture and per player-fixture (provenance
+  `fotmob`). A FotMob match is our fixture with the same two clubs within four days;
+  a FotMob player is ours by name among his club's players that day. **Before any idea
+  runs**, coverage is measured and reported: the share of fixtures with team xG, and of
+  appearances with minutes that got a player row. Matching is fixed first if under 95%.
+- **Leakage.** A match's xG exists from the final whistle; a fold reads only matches
+  played before its deadline, like goals. The payloads are fetched now, after the folds,
+  with the same standing as the Scorito backfill of results. FotMob may revise a
+  match's xG later (Opta model updates): a small, disclosed risk.
+- **Idea 8, club strengths from xG.** The ratings fit (`model.fit_ratings`) reads, per
+  side of a match, (1 − w) × goals + w × xG instead of goals; goals alone where a match
+  has no xG. One number w, everywhere the ratings are used: the fixture multipliers of
+  every projection, and the match of the week when no odds exist.
+  - **Fit** w on 2024-25 rounds 6–34: ratings as of each round's deadline, the log
+    likelihood of that round's actual scores (independent Poisson, as the fit assumes);
+    the best of w = 0, 0.1, ..., 1.0.
+  - **Low-noise check** (deciding): out of sample, on every played match of 2025-26
+    and 2026-27 so far, as of its round's deadline, the log likelihood of the actual
+    scores is higher than with w = 0.
+  - Reported, not deciding: match-of-the-week points on those matches, as for
+    Dixon–Coles.
+- **Idea 9, attack points from xG and xA.** In a player's points per start and per sub
+  appearance (step 3 of the model), each appearance's attack points (Scorito types 2, 3,
+  4 and 14) count as (1 − v) × the actual points + v × the expected points, where the
+  expected points are c_goal × xG + c_assist × xA, c fitted per position by least squares
+  through the origin on the appearances before the cutoff (as the price priors are).
+  Appearances without FotMob numbers keep their actual points.
+  - **Fit** v on 2024-25 rounds 6–34: as of each deadline, the squared error between a
+    player's projected attack points per appearance of his role (started or came on)
+    and the attack points he scored, over every player who played; the best of v = 0,
+    0.25, 0.5, 0.75, 1.
+  - Reported, not deciding: the same squared error on 2025-26.
+- **Judged** on the gate's 29 folds against **today's live model** (v1 + idea 7, not
+  bare v1), the usual rule: the top-60 mean is higher; the start log loss is no worse
+  (neither idea touches the start chance, so it should not move); and idea 8 also needs
+  its low-noise check. The winners are then gated **once, together**, against live
+  re-run on today's data: they pass at a total ≥ live's. If w or v comes out at 0, that
+  idea has lost before it is judged.
+- Losers are recorded here, as for ideas 1–6.
+
 ## The match-of-the-week score: Dixon–Coles (owner, 2026-10-09)
 
 **Pre-registered before any run.** The pick (`engine/prediction.py`) treats home and
