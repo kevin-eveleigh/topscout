@@ -319,6 +319,22 @@ class AvailabilityOut(BaseModel):
     changed_at: datetime
 
 
+class PastAdvicePlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    role: str  # xi | bench
+    captain: bool
+    points: float | None  # what he counted; None while his club still has to play
+
+
+class PastAdvice(BaseModel):
+    players: list[PastAdvicePlayer]
+    prediction: Prediction | None
+    score: list[int] | None  # the match of the week's result, once played
+
+
 class RoundResult(BaseModel):
     round: int
     status: str
@@ -327,6 +343,7 @@ class RoundResult(BaseModel):
     prediction_points: int | None
     recommended_points: float | None
     recommended_prediction_points: int | None
+    advice: PastAdvice | None = None
 
 
 class Week(BaseModel):

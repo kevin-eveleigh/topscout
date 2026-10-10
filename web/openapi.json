@@ -656,6 +656,105 @@
     "title": "NewToken",
     "type": "object"
    },
+   "PastAdvice": {
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PastAdvicePlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Prediction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "score": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     }
+    },
+    "required": [
+     "players",
+     "prediction",
+     "score"
+    ],
+    "title": "PastAdvice",
+    "type": "object"
+   },
+   "PastAdvicePlayer": {
+    "properties": {
+     "captain": {
+      "title": "Captain",
+      "type": "boolean"
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "role",
+     "captain",
+     "points"
+    ],
+    "title": "PastAdvicePlayer",
+    "type": "object"
+   },
    "PlayerLine": {
     "properties": {
      "availability": {
@@ -972,6 +1071,16 @@
    },
    "RoundResult": {
     "properties": {
+     "advice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PastAdvice"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "points_actual": {
       "anyOf": [
        {

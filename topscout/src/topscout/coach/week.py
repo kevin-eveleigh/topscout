@@ -13,8 +13,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import explain, teams
-from topscout.coach.recommend import latest
+from topscout.coach import explain, results, teams
+from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
 
 AVAILABILITY_WINDOW = timedelta(days=7)
@@ -323,12 +323,60 @@ def _last_result(session, team, now) -> dict | None:
     if sel is None:
         return None
     num = lambda v: float(v) if v is not None else None  # noqa: E731
+    rnd = session.get(m.Round, sel.round_id)
     return {
-        "round": session.get(m.Round, sel.round_id).number,
+        "round": rnd.number,
         "status": sel.status,
         "unconfirmed": sel.unconfirmed,
         "points_actual": num(sel.points_actual),
         "prediction_points": sel.prediction_points,
         "recommended_points": num(sel.recommended_points),
         "recommended_prediction_points": sel.recommended_prediction_points,
+        "advice": _past_advice(session, team, sel, rnd),
+    }
+
+
+def _past_advice(
+    session: Session, team: m.Team, sel: m.RoundSelection, rnd: m.Round
+) -> dict | None:
+    """The advice a past round is judged against, player by player on the official points:
+    what each counted (the bench at its weight, the captain at his factor), or None while
+    his club still has a match to play."""
+    rec = session.get(m.Recommendation, sel.recommendation_id) if sel.recommendation_id else None
+    if rec is None or rec.status != "ok":
+        return None
+    rules = teams.ruleset_for(session, rnd.season_id)
+    factor = rules.captain_factor_for(rnd.number)
+    pts = results.round_points(session, rnd)
+    ids = [*rec.starters, *rec.bench]
+    meta = _names(session, ids, rnd.deadline_at, team.season_id)
+    club_of = {
+        p: lst.club_id
+        for p, lst in teams.listings_for(session, team.season_id, ids, rnd.deadline_at).items()
+    }
+    fixtures = session.scalars(select(m.Fixture).where(m.Fixture.round_id == rnd.id)).all()
+    pending = {
+        c for f in fixtures if f.status != "played" for c in (f.home_club_id, f.away_club_id)
+    }
+
+    def line(pid: int, role: str) -> dict:
+        captain = pid == rec.captain_player_id
+        weight = rules.bench_weight if role == "bench" else factor if captain else 1
+        raw = pts.get(pid)
+        if raw is None and club_of.get(pid) not in pending:
+            raw = 0  # his club played (or had no match) and he did not score
+        points = None if raw is None else float(raw * weight)
+        return {"player_id": pid, **meta[pid], "role": role, "captain": captain, "points": points}
+
+    pos = {"GK": 0, "DEF": 1, "MID": 2, "FWD": 3}
+    players = [line(p, "xi") for p in rec.starters] + [line(p, "bench") for p in rec.bench]
+    players.sort(
+        key=lambda x: (x["role"] != "xi", pos.get(x["position"], 9), -(x["points"] or 0), x["name"])
+    )
+    motw = match_of_the_week(session, rnd)
+    played = motw is not None and motw.status == "played" and motw.home_score is not None
+    return {
+        "players": players,
+        "prediction": _prediction(session, rec.prediction),
+        "score": [motw.home_score, motw.away_score] if played else None,
     }

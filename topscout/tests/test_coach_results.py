@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from topscout.coach import recommend, results, selection, sync, teams
+from topscout.coach import recommend, results, selection, sync, teams, week
 from topscout.core import models as m
 
 import coach_world as cw
@@ -65,6 +65,15 @@ def test_submission_and_recommendation_are_scored_on_official_points(session):
     rec_expected += pts.get(rec.captain_player_id, 0)
     assert sel.recommended_points == rec_expected
     assert sel.recommendation_id == rec.id
+    # The advice, player by player: what each counted adds up to its score.
+    advice = week._past_advice(session, team, sel, world.rounds[5])
+    lines = advice["players"]
+    assert {p["player_id"] for p in lines} == {*rec.starters, *rec.bench}
+    assert sum(p["points"] for p in lines) == rec_expected
+    (captain,) = [p for p in lines if p["captain"]]
+    assert captain["points"] == 2 * pts.get(rec.captain_player_id, 0)
+    assert [p["role"] for p in lines] == ["xi"] * len(rec.starters) + ["bench"] * len(rec.bench)
+    assert advice["score"] == [motw.home_score, motw.away_score]
 
 
 def test_without_a_post_deadline_sync_the_round_is_unconfirmed(session):
@@ -86,6 +95,20 @@ def test_a_round_still_being_played_is_scored_but_not_final(session):
     results.score_recent(session, pw.deadline(5) + timedelta(hours=2))
     sel = session.scalar(select(m.RoundSelection))
     assert sel.status == "submitted" and sel.points_actual == 0 and sel.scored_at is None
+
+
+def test_past_advice_waits_for_the_matches_still_to_play(session):
+    world = cw.build(session)
+    user = cw.user(session)
+    run, now = cw.run_before(session, world, 5)
+    selection.set_squad(session, user.id, cw.squad_ids(world), now)
+    team = teams.team_for(session, user.id, world.season.id)
+    recommend.recommend(session, team, world.rounds[5], run, now)
+    results.score_recent(session, pw.deadline(5) + timedelta(hours=2))
+    sel = session.scalar(select(m.RoundSelection))
+    advice = week._past_advice(session, team, sel, world.rounds[5])
+    assert advice["players"] and all(p["points"] is None for p in advice["players"])
+    assert advice["score"] is None
 
 
 def test_the_prediction_scores_toto_and_exact():

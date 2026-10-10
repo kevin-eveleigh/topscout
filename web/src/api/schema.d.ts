@@ -592,6 +592,31 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** PastAdvice */
+        PastAdvice: {
+            /** Players */
+            players: components["schemas"]["PastAdvicePlayer"][];
+            prediction: components["schemas"]["Prediction"] | null;
+            /** Score */
+            score: number[] | null;
+        };
+        /** PastAdvicePlayer */
+        PastAdvicePlayer: {
+            /** Captain */
+            captain: boolean;
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Points */
+            points: number | null;
+            /** Position */
+            position: string;
+            /** Role */
+            role: string;
+        };
         /** PlayerLine */
         PlayerLine: {
             /** Availability */
@@ -699,6 +724,7 @@ export interface components {
         };
         /** RoundResult */
         RoundResult: {
+            advice?: components["schemas"]["PastAdvice"] | null;
             /** Points Actual */
             points_actual: number | null;
             /** Prediction Points */

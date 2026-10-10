@@ -605,7 +605,43 @@ function LastRound({ week }: { week: Week }) {
         Ronde {last.round}: het advies scoorde <b style={{ color: "var(--fg)" }}>{num(last.recommended_points, 0)}</b> punten{pred}
         {last.status !== "scored" && " (nog niet alle wedstrijden gespeeld)"}
       </p>
+      {last.advice && <PastAdviceList advice={last.advice} />}
     </section>
+  );
+}
+
+type PastAdvice = NonNullable<NonNullable<Week["last_round"]>["advice"]>;
+
+/** The advice that round, folded: each player with what he counted (the captain's
+ * multiplied, the bench's halved). */
+function PastAdviceList({ advice }: { advice: PastAdvice }) {
+  const row = (p: PastAdvice["players"][number]) => (
+    <tr key={p.player_id}>
+      <td>
+        {p.name}
+        {p.club && <span className="club-label">{p.club}</span>}
+        {p.captain && <span className="cap" aria-label="kapitein">C</span>}
+      </td>
+      <td className="r num">{p.points === null ? "–" : num(p.points, p.points % 1 ? 1 : 0)}</td>
+    </tr>
+  );
+  const pred = advice.prediction;
+  return (
+    <details className="howto">
+      <summary>Bekijk het advies</summary>
+      <div className="calc">
+        <table><tbody>{advice.players.filter((p) => p.role === "xi").map(row)}</tbody></table>
+        <h4>Bank <span className="faint">telt 50%</span></h4>
+        <table><tbody>{advice.players.filter((p) => p.role === "bench").map(row)}</tbody></table>
+        {pred && (
+          <p className="faint" style={{ marginTop: 8 }}>
+            Voorspelling {pred.home_club}–{pred.away_club} {pred.home}-{pred.away}
+            {advice.score && `, uitslag ${advice.score[0]}-${advice.score[1]}`}
+          </p>
+        )}
+        {advice.players.some((p) => p.points === null) && <p className="faint">– nog niet gespeeld</p>}
+      </div>
+    </details>
   );
 }
 
