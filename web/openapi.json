@@ -447,6 +447,20 @@
     "title": "FixtureLine",
     "type": "object"
    },
+   "GoldenSubsIn": {
+    "properties": {
+     "used": {
+      "minimum": 0.0,
+      "title": "Used",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "used"
+    ],
+    "title": "GoldenSubsIn",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -606,6 +620,10 @@
       "title": "Telegram Linked",
       "type": "boolean"
      },
+     "telegram_prompt_dismissed": {
+      "title": "Telegram Prompt Dismissed",
+      "type": "boolean"
+     },
      "user_id": {
       "title": "User Id",
       "type": "integer"
@@ -617,6 +635,7 @@
      "name",
      "is_owner",
      "telegram_linked",
+     "telegram_prompt_dismissed",
      "has_team",
      "last_synced_at",
      "league"
@@ -1547,6 +1566,10 @@
       "title": "Bonus",
       "type": "integer"
      },
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
      "exact": {
       "title": "Exact",
       "type": "boolean"
@@ -1558,6 +1581,11 @@
       "title": "Options",
       "type": "array"
      },
+     "recomputing": {
+      "default": false,
+      "title": "Recomputing",
+      "type": "boolean"
+     },
      "subs_left": {
       "title": "Subs Left",
       "type": "integer"
@@ -1568,6 +1596,7 @@
      }
     },
     "required": [
+     "count",
      "subs_left",
      "subs_used_known",
      "bonus",
@@ -2203,6 +2232,21 @@
     ]
    }
   },
+  "/api/settings/telegram/dismiss": {
+   "post": {
+    "description": "Hide \"Koppel Telegram\" on the week page; linking stays in Instellingen.",
+    "operationId": "dismiss_telegram_prompt_api_settings_telegram_dismiss_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Dismiss Telegram Prompt",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
   "/api/sync": {
    "post": {
     "operationId": "sync_team_api_sync_post",
@@ -2239,6 +2283,48 @@
      }
     },
     "summary": "Sync Team",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/golden-subs": {
+   "put": {
+    "description": "How many golden subs the user used this half (each one forfeits its bonus). The\nadvice re-solves for the subs left.",
+    "operationId": "set_golden_subs_api_team_golden_subs_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GoldenSubsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Week"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Golden Subs",
     "tags": [
      "coach"
     ]

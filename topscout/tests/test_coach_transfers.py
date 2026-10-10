@@ -112,3 +112,59 @@ def test_the_advice_rides_along_with_the_recommendation(session):
     world, team, run, now = setup(session)
     rec = recommend.recommend(session, team, world.rounds[5], run, now)
     assert rec.detail["transfer"]["subs_left"] == 2
+
+
+def test_one_sub_said_used_leaves_one_and_only_plans_that_fit(session):
+    world, team, run, now = setup(session)
+    roster = teams.current_roster(session, team.id)
+    team.golden_subs_used, team.golden_subs_used_round = 1, 5
+    assert teams.golden_subs_used(session, team, roster, 6) == 1
+    advice = transfers.advise(session, team, world.rounds[5], run)
+    assert advice["subs_left"] == 1 and advice["subs_used_known"]
+    assert all(len(o["swaps"]) <= 1 for o in advice["options"])
+    # Advice stored with two subs left shows no plans until the re-solve.
+    squad, other = cw.squad_ids(world), world.players[(1, 9)].id
+    one = {
+        "status": "optimal",
+        "gain_points": 20.0,
+        "swaps": [{"round": 6, "out": squad[0], "in": other}],
+    }
+    two = {
+        "status": "optimal",
+        "gain_points": 40.0,
+        "swaps": [
+            {"round": 6, "out": squad[0], "in": other},
+            {"round": 7, "out": squad[1], "in": other},
+        ],
+    }
+    stored = {"subs_left": 2, "subs_used_known": False, "bonus": 250, **two, "options": [two, one]}
+    shown = week._current_subs(
+        session,
+        team,
+        roster,
+        world.rounds[5],
+        week._transfer(session, stored, now, world.season.id),
+    )
+    assert shown["count"] == 2 and shown["subs_left"] == 1 and shown["subs_used_known"]
+    assert shown["recomputing"] and shown["options"] == []
+    stored = {**stored, "subs_left": 1, **one, "options": [one]}
+    shown = week._current_subs(
+        session,
+        team,
+        roster,
+        world.rounds[5],
+        week._transfer(session, stored, now, world.season.id),
+    )
+    assert not shown["recomputing"] and [o["gain_points"] for o in shown["options"]] == [20.0]
+
+
+def test_a_sync_showing_more_used_wins_and_a_count_from_another_half_is_ignored(session):
+    _, team, _, _ = setup(session)
+    roster = teams.current_roster(session, team.id)
+    team.golden_subs_used, team.golden_subs_used_round = 0, 5
+    roster.golden_subs_used = 1
+    assert teams.golden_subs_used(session, team, roster, 6) == 1
+    roster.golden_subs_used = None
+    half = teams.ruleset_for(session, team.season_id).half_for(5)
+    team.golden_subs_used_round = half.last_round + 1
+    assert teams.golden_subs_used(session, team, roster, 6) is None

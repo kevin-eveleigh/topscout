@@ -51,6 +51,7 @@ class Me(BaseModel):
     name: str | None
     is_owner: bool
     telegram_linked: bool
+    telegram_prompt_dismissed: bool
     has_team: bool
     last_synced_at: datetime | None
     league: str | None
@@ -71,6 +72,7 @@ def me(user: Viewer = Depends(current_user)) -> Me:
         )
         has_roster = team is not None and teams.current_roster(session, team.id) is not None
         link = session.get(m.TelegramLink, user.id)
+        account = session.get(m.AppUser, user.id)
         league = session.scalar(
             select(m.League)
             .join(m.LeagueMember, m.LeagueMember.league_id == m.League.id)
@@ -84,6 +86,7 @@ def me(user: Viewer = Depends(current_user)) -> Me:
             name=user.display_name,
             is_owner=user.is_owner,
             telegram_linked=bool(link and link.chat_id and not link.blocked_at),
+            telegram_prompt_dismissed=account.telegram_prompt_dismissed_at is not None,
             has_team=has_roster,
             last_synced_at=team.last_synced_at if team else None,
             league=league.name if league else None,
@@ -272,10 +275,12 @@ class TransferOption(BaseModel):
 
 
 class TransferOut(BaseModel):
+    count: int  # golden subs this half
     subs_left: int
     subs_used_known: bool
     bonus: int
     exact: bool  # whether "keep" is proven, when there are no options
+    recomputing: bool = False  # solved for another count of subs used: re-solve queued
     options: list[TransferOption]  # best first; empty: keep the bonuses
 
 
@@ -501,6 +506,36 @@ def set_squad(body: SquadIn, user: Viewer = Depends(current_user)) -> Week:
         raise HTTPException(422, str(exc)) from exc
 
 
+class GoldenSubsIn(BaseModel):
+    used: int = Field(ge=0)
+
+
+@router.put("/team/golden-subs", response_model=Week)
+def set_golden_subs(body: GoldenSubsIn, user: Viewer = Depends(current_user)) -> Week:
+    """How many golden subs the user used this half (each one forfeits its bonus). The
+    advice re-solves for the subs left."""
+    now = _now()
+    with session_scope() as session:
+        rnd = teams.next_round(session, now)
+        team = (
+            session.scalar(
+                select(m.Team).where(m.Team.user_id == user.id, m.Team.season_id == rnd.season_id)
+            )
+            if rnd
+            else None
+        )
+        if team is None:
+            raise HTTPException(404, "Geen team voor deze speelronde.")
+        count = teams.ruleset_for(session, team.season_id).half_for(rnd.number).golden_subs.count
+        if body.used > count:
+            raise HTTPException(422, f"Je hebt maar {count} gouden wissels per helft.")
+        team.golden_subs_used = body.used
+        team.golden_subs_used_round = rnd.number
+        queue_recommendation(session, team.id)
+        session.flush()
+        return Week(**week_view(session, user.id, now))
+
+
 # --- settings ------------------------------------------------------------------------------
 
 
@@ -590,6 +625,14 @@ def link_telegram(user: Viewer = Depends(current_user)) -> TelegramLinkOut:
     with session_scope() as session:
         code, expires = telegram.new_link_code(session, user.id, _now())
     return TelegramLinkOut(url=f"https://t.me/{bot}?start={code}", expires_at=expires)
+
+
+@router.post("/settings/telegram/dismiss", status_code=204)
+def dismiss_telegram_prompt(user: Viewer = Depends(current_user)) -> Response:
+    """Hide "Koppel Telegram" on the week page; linking stays in Instellingen."""
+    with session_scope() as session:
+        session.get(m.AppUser, user.id).telegram_prompt_dismissed_at = _now()
+    return Response(status_code=204)
 
 
 @router.delete("/settings/telegram", status_code=204)

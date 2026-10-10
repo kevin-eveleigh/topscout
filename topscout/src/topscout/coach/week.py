@@ -104,6 +104,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
     )
     rec = latest(session, team.id, rnd.id) if rnd else None
     if rec is not None:
+        transfer = _transfer(session, rec.detail.get("transfer"), now, team.season_id)
         run = session.get(m.ProjectionRun, rec.checked_run_id) if rec.checked_run_id else None
         role = {**dict.fromkeys(rec.starters, "xi"), **dict.fromkeys(rec.bench, "bench"),
                 **dict.fromkeys(rec.tribune, "tribune")}  # fmt: skip
@@ -140,7 +141,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
             or sel.seen_recommendation_id != rec.id,
             "players": sorted(lines, key=_order),
             "prediction": _prediction(session, rec.prediction),
-            "transfer": _transfer(session, rec.detail.get("transfer"), now, team.season_id),
+            "transfer": _current_subs(session, team, roster, rnd, transfer),
         }
     if sel is not None and sel.status != "recommended":
         slots = dict(
@@ -201,6 +202,27 @@ def _fixture_line(fixtures, f: dict, club: str | None) -> dict:
         "attack": mult[0],
         "clean_sheet": mult[1],
         "result": mult[3],
+    }
+
+
+def _current_subs(
+    session: Session, team: m.Team, roster: m.TeamRoster, rnd: m.Round, transfer: dict | None
+) -> dict | None:
+    """The stored advice against the subs used now: a count the user just gave shows at
+    once, and advice solved for a different count shows no plans until the re-solve."""
+    if transfer is None:
+        return None
+    count = teams.ruleset_for(session, team.season_id).half_for(rnd.number).golden_subs.count
+    used = teams.golden_subs_used(session, team, roster, rnd.number)
+    left = max(0, count - (used or 0))
+    stale = transfer["subs_left"] != left
+    return {
+        **transfer,
+        "count": count,
+        "subs_left": left,
+        "subs_used_known": used is not None,
+        "recomputing": stale,
+        "options": [] if stale else transfer["options"],
     }
 
 

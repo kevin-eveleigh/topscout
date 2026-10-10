@@ -43,6 +43,21 @@ def ruleset_for(session: Session, season_id: int) -> Ruleset:
     return load_ruleset(session.get(m.Season, season_id).slug)
 
 
+def golden_subs_used(
+    session: Session, team: m.Team, roster: m.TeamRoster, round_no: int
+) -> int | None:
+    """Golden subs used in this round's half: what the user said (in this half) or what
+    their last sync showed, whichever is more, since within a half they only go up.
+    None when neither is known."""
+    said = team.golden_subs_used
+    if said is not None and team.golden_subs_used_round is not None:
+        half = ruleset_for(session, team.season_id).half_for(round_no)
+        if not half.contains(team.golden_subs_used_round):
+            said = None
+    known = [n for n in (said, roster.golden_subs_used) if n is not None]
+    return max(known) if known else None
+
+
 def team_for(session: Session, user_id: int, season_id: int) -> m.Team:
     team = session.scalar(
         select(m.Team).where(m.Team.user_id == user_id, m.Team.season_id == season_id)

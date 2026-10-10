@@ -641,6 +641,8 @@ class AppUser(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_login_at: Mapped[datetime | None]
     disabled_at: Mapped[datetime | None]
+    # "Koppel Telegram" on the week page, waved away: it stays in Instellingen.
+    telegram_prompt_dismissed_at: Mapped[datetime | None]
 
 
 class LoginToken(Base):
@@ -714,6 +716,10 @@ class Team(Base):
     name: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_synced_at: Mapped[datetime | None]
+    # How many golden subs the user says they used, and a round of the half they said it
+    # in: it counts for that half only (each half has its own subs).
+    golden_subs_used: Mapped[int | None] = mapped_column(SmallInteger)
+    golden_subs_used_round: Mapped[int | None] = mapped_column(SmallInteger)
     __table_args__ = (UniqueConstraint("user_id", "season_id"),)
 
 

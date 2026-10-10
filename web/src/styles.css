@@ -126,6 +126,9 @@ h2 { font-size: 20px; margin: 0 0 6px; }
 .btn.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--line); font-weight: 550; }
 .btn.danger { background: var(--card); color: var(--red); border: 1px solid var(--line); }
 .stack > * + * { margin-top: 10px; }
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn { flex: 1; }
+.btn-row .btn.secondary { flex: 0 0 auto; width: auto; padding: 0 16px; }
 
 label { display: block; font-weight: 550; margin-bottom: 6px; }
 input[type="email"], input[type="search"], textarea {

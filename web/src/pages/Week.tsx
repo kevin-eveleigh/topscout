@@ -1,9 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { PlayerLine, Week } from "../api/client";
-import { api } from "../api/client";
-import { useWeek } from "../api/hooks";
+import { api, unwrap } from "../api/client";
+import { useLinkTelegram, useMe, useWeek } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 
@@ -39,6 +40,7 @@ export function WeekPage() {
     <>
       {week.isError && <p className="faint">Niet bijgewerkt: je ziet de laatst geladen gegevens.</p>}
       <Deadline week={data} />
+      <TelegramPrompt />
       {!data.has_team ? (
         <NoTeam />
       ) : (
@@ -92,6 +94,36 @@ function Deadline({ week }: { week: Week }) {
         <div className="moved">Verschoven, was {when(week.deadline_moved_from)}</div>
       )}
     </header>
+  );
+}
+
+/** Not linked to Telegram yet: link it here, or wave it away (it stays in Instellingen). */
+function TelegramPrompt() {
+  const me = useMe();
+  const qc = useQueryClient();
+  const link = useLinkTelegram();
+  const dismiss = useMutation({
+    mutationFn: async () => {
+      await api.POST("/api/settings/telegram/dismiss");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+  if (!me.data || me.data.telegram_linked || me.data.telegram_prompt_dismissed) return null;
+  return (
+    <section className="panel stack" style={{ marginTop: 16 }}>
+      <p className="muted" style={{ margin: 0 }}>
+        Herinneringen en blessurenieuws via Telegram? Koppelen opent de TopScout-bot; tik daar op Start.
+      </p>
+      <div className="btn-row">
+        <button className="btn" disabled={link.isPending} onClick={() => link.mutate()}>
+          Koppel Telegram
+        </button>
+        <button className="btn secondary" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+          Niet nu
+        </button>
+      </div>
+      {link.error && <p className="notice error" role="alert">{link.error.message}</p>}
+    </section>
   );
 }
 
@@ -474,6 +506,36 @@ function rounds(o: Transfer["options"][number]): string {
   return `ronde ${rs.join(" en ")}`;
 }
 
+/** How many golden subs the user used this half: saved on the team, and the advice
+ * re-solves for the ones left (each unused one keeps its bonus). */
+function SubsUsed({ t }: { t: Transfer }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: async (used: number) =>
+      unwrap(await api.PUT("/api/team/golden-subs", { body: { used } })),
+    onSuccess: (week) => qc.setQueryData(["week"], week),
+  });
+  const used = t.subs_used_known ? t.count - t.subs_left : null;
+  return (
+    <div className="sub">
+      <div className="chips" role="group" aria-label="Gouden wissels al gebruikt" style={{ margin: 0, alignItems: "center" }}>
+        <span>Al gebruikt</span>
+        {Array.from({ length: t.count + 1 }, (_, n) => (
+          <button key={n} className="chip" aria-pressed={used === n} disabled={set.isPending}
+                  onClick={() => set.mutate(n)}>
+            {n === 0 ? "geen" : n}
+          </button>
+        ))}
+      </div>
+      <small className="faint" style={{ display: "block", marginTop: 6 }}>
+        {used === null && `Nog niet doorgegeven: uitgaande van ${t.count} ongebruikte. `}
+        {t.subs_left > 0 && `Ongebruikt houden levert ${t.subs_left * t.bonus} bonuspunten op.`}
+      </small>
+      {set.error && <p className="notice error" role="alert">{set.error.message}</p>}
+    </div>
+  );
+}
+
 function GoldenSubs({ week }: { week: Week }) {
   const t = week.recommendation!.transfer!;
   const notes = notesOnce(t.options);
@@ -483,6 +545,10 @@ function GoldenSubs({ week }: { week: Week }) {
       <div className="panel">
         {t.subs_left === 0 ? (
           <span className="muted">Je hebt geen gouden wissels meer deze helft.</span>
+        ) : t.recomputing ? (
+          <span className="muted" aria-busy="true">
+            Advies wordt herberekend voor {t.subs_left === 1 ? "je laatste wissel" : `je ${t.subs_left} wissels`}…
+          </span>
         ) : t.options.length === 0 ? (
           <span className="muted">
             Houden: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.
@@ -517,12 +583,8 @@ function GoldenSubs({ week }: { week: Week }) {
             </div>
           </>
         )}
+        <SubsUsed t={t} />
       </div>
-      {!t.subs_used_known && (
-        <p className="faint" style={{ margin: "6px 0 0" }}>
-          Uitgaande van {t.subs_left} ongebruikte wissels. Sync vanaf Scorito om dat te controleren.
-        </p>
-      )}
     </section>
   );
 }

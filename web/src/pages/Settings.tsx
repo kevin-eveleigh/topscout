@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import type { SettingsOut } from "../api/client";
 import { api, unwrap } from "../api/client";
-import { useLogout, useMe, useSettings } from "../api/hooks";
+import { useLinkTelegram, useLogout, useMe, useSettings } from "../api/hooks";
 import { fragmentBookmarklet, postBookmarklet } from "../bookmarklet";
 
 const PREFS: [keyof SettingsOut["prefs"], string, string][] = [
@@ -43,12 +43,7 @@ export function Settings() {
       unwrap(await api.PUT("/api/settings/prefs", { body: prefs })),
     onSuccess: (data) => qc.setQueryData(["settings"], data),
   });
-  const linkTelegram = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/settings/telegram")),
-    onSuccess: (link) => {
-      window.location.href = link.url;
-    },
-  });
+  const linkTelegram = useLinkTelegram();
   const unlinkTelegram = useMutation({
     mutationFn: async () => {
       await api.DELETE("/api/settings/telegram");

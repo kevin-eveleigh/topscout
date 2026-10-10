@@ -43,3 +43,12 @@ export function useLogout() {
     onSuccess: () => qc.clear(),
   });
 }
+
+export function useLinkTelegram() {
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/settings/telegram")),
+    onSuccess: (link) => {
+      window.location.href = link.url;
+    },
+  });
+}

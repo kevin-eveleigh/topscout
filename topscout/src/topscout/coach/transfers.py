@@ -5,8 +5,8 @@ The engine's `transfer` model runs on the latest projection run over the rest of
 half-season (the horizon live runs already cover), with the golden subs the user has
 left. Each swap costs exactly the forfeited bonus, so any swap it proposes gains more
 than 250 over keeping the squad. Players who left the market can go but never come
-back. How many subs a user has used comes from their Scorito sync; without one, none
-are assumed used, and the advice says so.
+back. How many subs a user has used comes from their Scorito sync or what they told
+the week page; without either, none are assumed used, and the advice says so.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -
     ]
     if not horizon:
         return None
-    used = roster.golden_subs_used
+    used = teams.golden_subs_used(session, team, roster, rnd.number)
     left = max(0, half.golden_subs.count - (used or 0))
     base = {
         "subs_left": left,

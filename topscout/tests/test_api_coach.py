@@ -188,6 +188,25 @@ def test_settings_prefs_and_the_telegram_link(client, world, monkeypatch):
     assert link["url"].startswith("https://t.me/TopScoutBot?start=")
 
 
+def test_the_telegram_prompt_can_be_dismissed(client, world):
+    sign_in(client)
+    assert client.get("/api/me").json()["telegram_prompt_dismissed"] is False
+    assert client.post("/api/settings/telegram/dismiss").status_code == 204
+    assert client.get("/api/me").json()["telegram_prompt_dismissed"] is True
+
+
+def test_the_golden_subs_a_user_says_they_used(client, world):
+    uid = sign_in(client)
+    assert client.put("/api/team/golden-subs", json={"used": 1}).status_code == 404  # no team
+    client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})
+    assert client.put("/api/team/golden-subs", json={"used": 3}).status_code == 422
+    assert client.put("/api/team/golden-subs", json={"used": -1}).status_code == 422
+    assert client.put("/api/team/golden-subs", json={"used": 1}).status_code == 200
+    with session_scope() as s:
+        team = s.scalar(select(m.Team).where(m.Team.user_id == uid))
+        assert (team.golden_subs_used, team.golden_subs_used_round) == (1, 5)
+
+
 def test_me_shows_the_owners_invite_code(client, world):
     uid = sign_in(client, "owner@example.nl")
     with session_scope() as s:

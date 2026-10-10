@@ -216,6 +216,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/telegram/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Telegram Prompt
+         * @description Hide "Koppel Telegram" on the week page; linking stays in Instellingen.
+         */
+        post: operations["dismiss_telegram_prompt_api_settings_telegram_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -227,6 +247,27 @@ export interface paths {
         put?: never;
         /** Sync Team */
         post: operations["sync_team_api_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team/golden-subs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Golden Subs
+         * @description How many golden subs the user used this half (each one forfeits its bonus). The
+         *     advice re-solves for the subs left.
+         */
+        put: operations["set_golden_subs_api_team_golden_subs_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -486,6 +527,11 @@ export interface components {
             /** Result */
             result?: number | null;
         };
+        /** GoldenSubsIn */
+        GoldenSubsIn: {
+            /** Used */
+            used: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -536,6 +582,8 @@ export interface components {
             name: string | null;
             /** Telegram Linked */
             telegram_linked: boolean;
+            /** Telegram Prompt Dismissed */
+            telegram_prompt_dismissed: boolean;
             /** User Id */
             user_id: number;
         };
@@ -847,10 +895,17 @@ export interface components {
         TransferOut: {
             /** Bonus */
             bonus: number;
+            /** Count */
+            count: number;
             /** Exact */
             exact: boolean;
             /** Options */
             options: components["schemas"]["TransferOption"][];
+            /**
+             * Recomputing
+             * @default false
+             */
+            recomputing: boolean;
             /** Subs Left */
             subs_left: number;
             /** Subs Used Known */
@@ -1258,6 +1313,24 @@ export interface operations {
             };
         };
     };
+    dismiss_telegram_prompt_api_settings_telegram_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     sync_team_api_sync_post: {
         parameters: {
             query?: never;
@@ -1278,6 +1351,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_golden_subs_api_team_golden_subs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoldenSubsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
                 };
             };
             /** @description Validation Error */
