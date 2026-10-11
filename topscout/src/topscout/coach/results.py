@@ -53,9 +53,12 @@ def lineup_points(
 
 
 def prediction_score(
-    pred: dict | None, fixture: m.Fixture | None, toto: int, extra: int
+    pred: dict | None, fixture: m.Fixture | None, toto: int, extra: int, *, live: bool = False
 ) -> int | None:
-    if not pred or fixture is None or fixture.status != "played" or fixture.home_score is None:
+    """The prediction's points on the final score; with `live`, on the score so far too
+    (what it would get if the match ended now)."""
+    statuses = ("played", "live") if live else ("played",)
+    if not pred or fixture is None or fixture.status not in statuses or fixture.home_score is None:
         return None
     h, a = int(pred["home"]), int(pred["away"])
     actual = (fixture.home_score, fixture.away_score)

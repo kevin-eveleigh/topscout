@@ -594,9 +594,16 @@ export interface components {
         };
         /** PastAdvice */
         PastAdvice: {
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
             /** Players */
             players: components["schemas"]["PastAdvicePlayer"][];
             prediction: components["schemas"]["Prediction"] | null;
+            /** Prediction Points */
+            prediction_points?: number | null;
             /** Score */
             score: number[] | null;
         };

@@ -332,7 +332,9 @@ class PastAdvicePlayer(BaseModel):
 class PastAdvice(BaseModel):
     players: list[PastAdvicePlayer]
     prediction: Prediction | None
-    score: list[int] | None  # the match of the week's result, once played
+    score: list[int] | None  # the match of the week's score: final, or so far while live
+    live: bool = False  # the score is so far, not final
+    prediction_points: int | None = None  # on that score: so far while live
 
 
 class RoundResult(BaseModel):

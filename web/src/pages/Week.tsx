@@ -612,7 +612,9 @@ function LastRound({ week }: { week: Week }) {
   const last = week.last_round;
   if (!last || last.recommended_points === null) return null;
   const done = last.status === "scored";
-  const total = last.recommended_points + (last.recommended_prediction_points ?? 0);
+  // The prediction counts on the score so far while its match is on.
+  const predictionPoints = last.advice ? (last.advice.prediction_points ?? null) : last.recommended_prediction_points;
+  const total = last.recommended_points + (predictionPoints ?? 0);
   return (
     <section>
       <h3 className="section-title">{done ? "Vorige ronde" : "Huidige ronde"}</h3>
@@ -621,7 +623,7 @@ function LastRound({ week }: { week: Week }) {
         {!done && " (nog niet alle wedstrijden gespeeld)"}
       </p>
       {last.advice && (
-        <PastAdviceList advice={last.advice} predictionPoints={last.recommended_prediction_points} total={total} />
+        <PastAdviceList advice={last.advice} total={total} />
       )}
     </section>
   );
@@ -633,8 +635,8 @@ const points = (v: number | null) => (v === null ? "–" : num(v, v % 1 ? 1 : 0)
 
 /** The advice that round, folded, as one table: each player with what he counted (the
  * captain's multiplied, the bench's halved), the prediction, and the total. */
-function PastAdviceList({ advice, predictionPoints, total }: {
-  advice: PastAdvice; predictionPoints: number | null; total: number;
+function PastAdviceList({ advice, total }: {
+  advice: PastAdvice; total: number;
 }) {
   const row = (p: PastAdvice["players"][number]) => (
     <tr key={p.player_id}>
@@ -647,7 +649,7 @@ function PastAdviceList({ advice, predictionPoints, total }: {
     </tr>
   );
   const pred = advice.prediction;
-  const predPoints = advice.score ? predictionPoints : null;
+  const predPoints = advice.prediction_points ?? null;
   const pending = advice.players.some((p) => p.points === null) || (!!pred && predPoints === null);
   return (
     <details className="howto">
@@ -664,7 +666,11 @@ function PastAdviceList({ advice, predictionPoints, total }: {
                 <tr>
                   <td>
                     {pred.home_club}–{pred.away_club} <b>{pred.home}-{pred.away}</b>
-                    {advice.score && <span className="faint"> · uitslag {advice.score[0]}-{advice.score[1]}</span>}
+                    {advice.score && (
+                      <span className="faint">
+                        {" "}· {advice.live ? "nu" : "uitslag"} {advice.score[0]}-{advice.score[1]}
+                      </span>
+                    )}
                   </td>
                   <td className="r num">{points(predPoints)}</td>
                 </tr>

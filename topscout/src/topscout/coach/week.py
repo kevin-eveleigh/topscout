@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from engine.prediction import points as prediction_points_for
 from topscout.coach import explain, results, teams
 from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
@@ -373,10 +374,15 @@ def _past_advice(
     players.sort(
         key=lambda x: (x["role"] != "xi", pos.get(x["position"], 9), -(x["points"] or 0), x["name"])
     )
+    # The prediction on the score so far while the match is on: it becomes the final
+    # points once Scorito closes the match (which can take a day).
     motw = match_of_the_week(session, rnd)
-    played = motw is not None and motw.status == "played" and motw.home_score is not None
+    toto, extra = prediction_points_for(rules)
+    scored = motw is not None and motw.status in ("live", "played") and motw.home_score is not None
     return {
         "players": players,
         "prediction": _prediction(session, rec.prediction),
-        "score": [motw.home_score, motw.away_score] if played else None,
+        "score": [motw.home_score, motw.away_score] if scored else None,
+        "live": scored and motw.status != "played",
+        "prediction_points": results.prediction_score(rec.prediction, motw, toto, extra, live=True),
     }

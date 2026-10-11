@@ -108,7 +108,33 @@ def test_past_advice_waits_for_the_matches_still_to_play(session):
     sel = session.scalar(select(m.RoundSelection))
     advice = week._past_advice(session, team, sel, world.rounds[5])
     assert advice["players"] and all(p["points"] is None for p in advice["players"])
-    assert advice["score"] is None
+    assert advice["score"] is None and advice["prediction_points"] is None
+
+
+def test_the_past_prediction_scores_on_the_live_score(session):
+    world = cw.build(session)
+    user = cw.user(session)
+    run, now = cw.run_before(session, world, 5)
+    selection.set_squad(session, user.id, cw.squad_ids(world), now)
+    team = teams.team_for(session, user.id, world.season.id)
+    motw = world.fixtures[5][0]
+    motw.scorito_match_id = 91
+    world.rounds[5].scorito_match_of_week_id = 91
+    rec = recommend.recommend(session, team, world.rounds[5], run, now)
+    results.score_recent(session, pw.deadline(5) + timedelta(hours=2))
+    sel = session.scalar(select(m.RoundSelection))
+    toto, extra = results.prediction_points_for(teams.ruleset_for(session, world.season.id))
+    home, away = rec.prediction["home"], rec.prediction["away"]
+
+    motw.status, motw.home_score, motw.away_score = "live", home, away  # exact, so far
+    advice = week._past_advice(session, team, sel, world.rounds[5])
+    assert advice["live"] and advice["score"] == [home, away]
+    assert advice["prediction_points"] == toto + extra
+    assert sel.recommended_prediction_points is None  # nothing stored until it is played
+
+    motw.status = "played"
+    advice = week._past_advice(session, team, sel, world.rounds[5])
+    assert not advice["live"] and advice["prediction_points"] == toto + extra
 
 
 def test_the_prediction_scores_toto_and_exact():
