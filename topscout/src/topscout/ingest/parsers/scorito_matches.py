@@ -12,10 +12,8 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import bindparam, select, update
@@ -53,20 +51,12 @@ def fixture_status(status: Any, phase: Any) -> str:
     return "live" if status == 1 else "scheduled"
 
 
-# Scorito sometimes leaves a finished match live for days with its clock at 90+ (FEY-AZ,
-# 2026-10-10: still live at "90 + 4'" 18 hours after kickoff). Past 90 minutes and
-# three hours after kickoff it has ended: the score stands.
-ENDED_AFTER = timedelta(hours=3)
-
-
-def ended(minute: Any, kickoff: datetime, observed: datetime) -> bool:
-    played = re.match(r"\s*(\d+)", str(minute or ""))
-    return played is not None and int(played.group(1)) >= 90 and observed >= kickoff + ENDED_AFTER
-
-
 class Matches(Parser):
     adapter = scorito.MATCHES
-    version = 2  # 2: a match stuck live long after full time is played
+    # 3: back to Scorito's own status. Version 2 called a match left live long after
+    # full time played, but its lineups were unfinished too (every player 0 minutes),
+    # and the model read FEY-AZ and AJA-NEC (2026-10-10) as their starters dropped.
+    version = 3
     followups = (scorito.MATCH_OVERVIEW,)
     followup_keys = ROUND_KEYS
     # New kickoffs: re-check them against sportsgambler's latest calendar.
@@ -90,7 +80,6 @@ class Matches(Parser):
                     "status": fixture_status(match.get("Status"), match.get("MatchPhaseType")),
                     "home_score": match.get("HomeScore"),
                     "away_score": match.get("AwayScore"),
-                    "minute": match.get("PlayMinute"),
                 }
             )
         return rows
@@ -116,10 +105,7 @@ class Matches(Parser):
                 "home_club_id": home,
                 "away_club_id": away,
                 "kickoff_at": f["kickoff_at"],
-                "status": "played"
-                if f["status"] == "live"
-                and ended(f.get("minute"), f["kickoff_at"], ctx.observed_at)
-                else f["status"],
+                "status": f["status"],
                 "home_score": f["home_score"],
                 "away_score": f["away_score"],
                 **ctx.stamp(),

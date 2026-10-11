@@ -248,29 +248,25 @@ def test_unknown_source_is_refused(session):
         service.reparse(session, "nope")
 
 
-def test_a_match_scorito_leaves_live_long_after_full_time_is_played(session):
+def test_a_match_scorito_leaves_live_stays_live(session):
+    """Scorito left FEY-AZ live at 90 + 4' for a day with its lineups unfinished (every
+    player 0 minutes): calling it played made the model read its starters as dropped."""
     ingest(session, *SCORITO_ROUND7[:9])  # up to the round's matches
     data = json.loads(body("matches_7346"))
     stuck = data["Content"][0]
     stuck.update(Status=1, MatchPhaseType=3, PlayMinute="90 + 4'")
     kickoff = datetime.fromisoformat(stuck["MatchDate"]).replace(tzinfo=UTC)
-
-    def status_seen_at(at: datetime) -> str:
-        stored = service.store(
-            session, load("matches_7346", fetched_at=at, content=json.dumps(data).encode()), "test"
-        )
-        service.parse(session, stored.raw_payload_id, followups=False)
-        fixture = session.scalar(
-            select(m.Fixture).where(m.Fixture.scorito_match_id == stuck["MatchId"])
-        )
-        session.refresh(fixture)
-        return fixture.status
-
-    assert status_seen_at(kickoff + timedelta(hours=1, minutes=55)) == "live"  # stoppage time
-    stuck["PlayMinute"] = "67'"
-    assert status_seen_at(kickoff + timedelta(hours=18)) == "live"  # suspended, not over
-    stuck["PlayMinute"] = "90 + 4'"
-    assert status_seen_at(kickoff + timedelta(hours=18)) == "played"
+    content = json.dumps(data).encode()
+    stored = service.store(
+        session,
+        load("matches_7346", fetched_at=kickoff + timedelta(hours=18), content=content),
+        "test",
+    )
+    service.parse(session, stored.raw_payload_id, followups=False)
+    fixture = session.scalar(
+        select(m.Fixture).where(m.Fixture.scorito_match_id == stuck["MatchId"])
+    )
+    assert fixture.status == "live"
 
 
 def test_match_overview_stats(session):
