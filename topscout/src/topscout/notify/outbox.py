@@ -2,8 +2,9 @@
 only once, rendered and sent when due on the `alerts` queue (D6).
 
 - Keys carry what makes a message unique: a reminder's (round, deadline), an
-  availability change's id, an owner alert's summary. Enqueueing the same key again is a
-  no-op, which is how "exactly one alert per change" holds under retries and restarts.
+  availability change's id, an owner alert's summary, and the channel (an email's key
+  ends in `:email`). Enqueueing the same key again is a no-op, which is how "exactly one
+  alert per change" holds under retries and restarts.
 - A reminder whose deadline moved is cancelled, never sent: the sender re-checks the
   round's deadline against the one in the row's context.
 - Text is rendered at send time, so the T-30 alert reads the freshest lineups.
@@ -36,6 +37,7 @@ def enqueue(
     due_at: datetime,
     now: datetime,
     context: dict[str, Any] | None = None,
+    channel: str = "telegram",
 ) -> bool:
     """Add a message unless its key exists. True when it was added."""
     stmt = (
@@ -47,7 +49,7 @@ def enqueue(
             due_at=due_at,
             created_at=now,
             context=context or {},
-            channel="telegram",
+            channel=channel,
             attempts=0,
         )
         .on_conflict_do_nothing(index_elements=["key"])

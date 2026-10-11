@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     # Magic links go out through Resend. Without a key the link is only logged (dev).
     resend_api_key: str = ""
     mail_from: str = "TopScout <inloggen@topscout.keyup.nl>"
+    # Reminders by email (next to Telegram), from the same verified domain.
+    reminder_mail_from: str = "TopScout <herinneringen@topscout.keyup.nl>"
     login_link_ttl_s: int = 15 * 60
     # A personal invite from the admin page waits in someone's inbox for days, not minutes.
     invite_link_ttl_s: int = 7 * 24 * 3600

@@ -52,3 +52,18 @@ export function useLinkTelegram() {
     },
   });
 }
+
+/** Email reminders on or off, keeping the other preferences as they are. */
+export function useEmailReminders() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (email: boolean) => {
+      const current = unwrap(await api.GET("/api/settings"));
+      return unwrap(await api.PUT("/api/settings/prefs", { body: { ...current.prefs, email } }));
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(["settings"], data);
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}

@@ -17,6 +17,7 @@ from topscout.notify.plan import AMS, FINAL_CALL
 from topscout.notify.telegram import esc
 from topscout.settings import settings
 
+SCORITO_URL = "https://www.scorito.com/"
 DAYS = ("ma", "di", "wo", "do", "vr", "za", "zo")
 MONTHS = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 STATUS = {"out": "valt af", "doubtful": "twijfelachtig", "available": "weer fit"}
@@ -107,6 +108,11 @@ def lineup_lines(session: Session, rec: m.Recommendation | None, now: datetime) 
     return out
 
 
+def lineup_buttons() -> list:
+    """Before a deadline: the way to Scorito first (black in a mail), then ours."""
+    return [[("Open Scorito", SCORITO_URL, "dark")], [("Open TopScout", app_url("/"))]]
+
+
 def nudge(session, row, rnd, now):
     team = _team(session, row.user_id, rnd.season_id)
     if team is None:
@@ -117,7 +123,7 @@ def nudge(session, row, rnd, now):
     if rec is not None and rec.status == "ok":
         lines += ["", *lineup_lines(session, rec, now)]
     lines += ["", "Zet je opstelling in Scorito."]
-    return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
+    return "\n".join(lines), lineup_buttons()
 
 
 def _call(c: lineups.PlayerCall) -> str:
@@ -177,7 +183,7 @@ def final_call(session, row, rnd, now):
         for c in later:
             lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}")
     lines += ["", *_advice_lines(session, rec)]
-    return "\n".join(lines), [[("Open TopScout", app_url("/"))]]
+    return "\n".join(lines), lineup_buttons()
 
 
 def moved(session, row, rnd, now):

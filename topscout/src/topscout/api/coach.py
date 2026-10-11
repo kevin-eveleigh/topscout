@@ -52,6 +52,7 @@ class Me(BaseModel):
     is_owner: bool
     telegram_linked: bool
     telegram_prompt_dismissed: bool
+    email_reminders: bool
     has_team: bool
     last_synced_at: datetime | None
     league: str | None
@@ -73,6 +74,7 @@ def me(user: Viewer = Depends(current_user)) -> Me:
         has_roster = team is not None and teams.current_roster(session, team.id) is not None
         link = session.get(m.TelegramLink, user.id)
         account = session.get(m.AppUser, user.id)
+        pref = session.get(m.NotificationPref, user.id)
         league = session.scalar(
             select(m.League)
             .join(m.LeagueMember, m.LeagueMember.league_id == m.League.id)
@@ -87,6 +89,7 @@ def me(user: Viewer = Depends(current_user)) -> Me:
             is_owner=user.is_owner,
             telegram_linked=bool(link and link.chat_id and not link.blocked_at),
             telegram_prompt_dismissed=account.telegram_prompt_dismissed_at is not None,
+            email_reminders=bool(pref and pref.email),
             has_team=has_roster,
             last_synced_at=team.last_synced_at if team else None,
             league=league.name if league else None,
@@ -563,6 +566,7 @@ class Prefs(BaseModel):
     final_call: bool = True
     availability: bool = True
     deadline_moves: bool = True
+    email: bool = False  # the messages above by email too (Telegram: once linked)
 
 
 class SettingsOut(BaseModel):
@@ -582,7 +586,7 @@ def get_settings(user: Viewer = Depends(current_user)) -> SettingsOut:
 def _settings(session: Session, user_id: int) -> SettingsOut:
     link = session.get(m.TelegramLink, user_id)
     pref = session.get(m.NotificationPref, user_id) or m.NotificationPref(
-        nudge=True, final_call=True, availability=True, deadline_moves=True
+        nudge=True, final_call=True, availability=True, deadline_moves=True, email=False
     )
     return SettingsOut(
         telegram_linked=bool(link and link.chat_id and not link.blocked_at),
@@ -594,6 +598,7 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
             final_call=pref.final_call,
             availability=pref.availability,
             deadline_moves=pref.deadline_moves,
+            email=pref.email,
         ),
     )
 

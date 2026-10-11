@@ -49,28 +49,35 @@ def _key_time(at: datetime) -> str:
     return at.astimezone(AMS).isoformat(timespec="minutes")
 
 
-def audience(session: Session, season_id: int, pref: str) -> list[int]:
-    """Users with a roster this season and a linked Telegram chat who want this kind of
-    message. Only reachable users get a row: a message planned for someone who links
-    Telegram later is planned then, not cancelled now and lost to its key."""
+def audience(session: Session, season_id: int, pref: str) -> list[tuple[int, str]]:
+    """(user, channel) for users with a roster this season who want this kind of message,
+    once per channel that reaches them: Telegram when linked (and not blocked), email
+    when switched on. Only reachable users get a row: a message planned for someone who
+    links Telegram later is planned then, not cancelled now and lost to its key."""
     P, T = m.NotificationPref, m.TelegramLink
-    return list(
-        session.scalars(
-            select(m.Team.user_id)
-            .join(m.AppUser, m.AppUser.id == m.Team.user_id)
-            .join(T, T.user_id == m.Team.user_id)
-            .outerjoin(P, P.user_id == m.Team.user_id)
-            .where(
-                T.chat_id.is_not(None),
-                T.blocked_at.is_(None),
-                m.Team.season_id == season_id,
-                m.AppUser.disabled_at.is_(None),
-                select(m.TeamRoster.id).where(m.TeamRoster.team_id == m.Team.id).exists(),
-                (getattr(P, pref).is_(None)) | (getattr(P, pref).is_(True)),
-            )
-            .order_by(m.Team.user_id)
+    rows = session.execute(
+        select(m.Team.user_id, T.chat_id.is_not(None) & T.blocked_at.is_(None), P.email)
+        .join(m.AppUser, m.AppUser.id == m.Team.user_id)
+        .outerjoin(T, T.user_id == m.Team.user_id)
+        .outerjoin(P, P.user_id == m.Team.user_id)
+        .where(
+            m.Team.season_id == season_id,
+            m.AppUser.disabled_at.is_(None),
+            select(m.TeamRoster.id).where(m.TeamRoster.team_id == m.Team.id).exists(),
+            (getattr(P, pref).is_(None)) | (getattr(P, pref).is_(True)),
         )
-    )
+        .order_by(m.Team.user_id)
+    ).all()
+    out = []
+    for user_id, telegram, email in rows:
+        out += [(user_id, "telegram")] if telegram else []
+        out += [(user_id, "email")] if email else []
+    return out
+
+
+def channel_key(key: str, channel: str) -> str:
+    """Telegram keeps the keys it had before email existed; an email's ends in `:email`."""
+    return key if channel == "telegram" else f"{key}:{channel}"
 
 
 def plan_reminders(session: Session, now: datetime) -> int:
@@ -104,9 +111,11 @@ def plan_reminders(session: Session, now: datetime) -> int:
             )
             if due < now - timedelta(hours=1) or now > late_limit:
                 continue
-            for user_id in audience(session, rnd.season_id, pref):
-                key = f"{kind}:{user_id}:{rnd.id}:{_key_time(deadline)}"
-                added += outbox.enqueue(session, key, kind, user_id, max(due, now), now, context)
+            for user_id, channel in audience(session, rnd.season_id, pref):
+                key = channel_key(f"{kind}:{user_id}:{rnd.id}:{_key_time(deadline)}", channel)
+                added += outbox.enqueue(
+                    session, key, kind, user_id, max(due, now), now, context, channel
+                )
     return added
 
 
@@ -124,9 +133,9 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
             continue  # superseded by a later move, or already past
         context = {"round_id": rnd.id, "round": rnd.number, "deadline": rnd.deadline_at.isoformat(),
                    "previous": change.previous_at.isoformat()}  # fmt: skip
-        for user_id in audience(session, rnd.season_id, "deadline_moves"):
-            key = f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}"
-            added += outbox.enqueue(session, key, "moved", user_id, now, now, context)
+        for user_id, channel in audience(session, rnd.season_id, "deadline_moves"):
+            key = channel_key(f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}", channel)
+            added += outbox.enqueue(session, key, "moved", user_id, now, now, context, channel)
     return added
 
 
@@ -218,12 +227,15 @@ def fan_out_availability(session: Session, now: datetime) -> int:
     season = teams.current_season(session, now)
     added = 0
     owners = _owners(session, season.id) if season else {}
-    wanting = set(audience(session, season.id, "availability")) if season else set()
+    wanting = audience(session, season.id, "availability") if season else []
     for change in pending:
-        for user_id in sorted(owners.get(change.player_id, set()) & wanting):
-            key = f"avail:{change.id}:{user_id}"
+        holders = owners.get(change.player_id, set())
+        for user_id, channel in wanting:
+            if user_id not in holders:
+                continue
+            key = channel_key(f"avail:{change.id}:{user_id}", channel)
             context = {"change_id": change.id, "player_id": change.player_id}
-            added += outbox.enqueue(session, key, "avail", user_id, now, now, context)
+            added += outbox.enqueue(session, key, "avail", user_id, now, now, context, channel)
         change.fanned_out_at = now
     return added
 
@@ -251,6 +263,15 @@ def _owners(session: Session, season_id: int) -> dict[int, set[int]]:
 
 
 # --- the owner's ops alerts ----------------------------------------------------------------
+
+
+def email_of(session: Session, user_id: int | None) -> str | None:
+    """Where a user's email reminders go, while they are switched on."""
+    pref = session.get(m.NotificationPref, user_id) if user_id else None
+    user = session.get(m.AppUser, user_id) if user_id else None
+    if pref is None or not pref.email or user is None or user.disabled_at is not None:
+        return None
+    return user.email
 
 
 def telegram_chat(session: Session, user_id: int) -> int | None:

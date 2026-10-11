@@ -568,6 +568,8 @@ export interface components {
         Me: {
             /** Email */
             email: string;
+            /** Email Reminders */
+            email_reminders: boolean;
             /** Has Team */
             has_team: boolean;
             /** Invite Code */
@@ -689,6 +691,11 @@ export interface components {
              * @default true
              */
             deadline_moves: boolean;
+            /**
+             * Email
+             * @default false
+             */
+            email: boolean;
             /**
              * Final Call
              * @default true

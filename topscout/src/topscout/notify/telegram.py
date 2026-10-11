@@ -102,7 +102,8 @@ def chat_of(session: Session, user_id: int | None) -> int | None:
 
 
 def _markup(buttons: list | None) -> dict | None:
-    """Rows of (label, url | "cb:<data>") into an inline keyboard."""
+    """Rows of (label, url | "cb:<data>") into an inline keyboard. A style after them
+    (a mail's black button) means nothing here."""
     if not buttons:
         return None
     rows = []
@@ -110,7 +111,7 @@ def _markup(buttons: list | None) -> dict | None:
         rows.append([
             {"text": label, "callback_data": target[3:]} if target.startswith("cb:")
             else {"text": label, "url": target}
-            for label, target in row
+            for label, target, *_ in row
         ])  # fmt: skip
     return {"inline_keyboard": rows}
 

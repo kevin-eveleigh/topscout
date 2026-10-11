@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy import func, select
 
+from topscout import mail
 from topscout.coach import recommend, results, teams
 from topscout.core import alerts, jobs
 from topscout.core.db import session_scope
@@ -403,6 +404,11 @@ def tick(now: datetime) -> dict[str, int]:
     with session_scope() as session:
 
         def deliver(row, text, buttons):
+            if row.channel == "email":
+                to = plan.email_of(session, row.user_id)
+                if to is None:
+                    return "cancel:no_channel"
+                return mail.deliver(mail.reminder_mail(to, text, buttons))
             chat = telegram.chat_of(session, row.user_id)
             if chat is None:
                 return "cancel:no_channel"

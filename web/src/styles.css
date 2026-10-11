@@ -129,6 +129,10 @@ h2 { font-size: 20px; margin: 0 0 6px; }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn { flex: 1; }
 .btn-row .btn.secondary { flex: 0 0 auto; width: auto; padding: 0 16px; }
+.linklike {
+  align-self: flex-start; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 14px;
+  color: var(--muted); text-decoration: underline; cursor: pointer;
+}
 
 label { display: block; font-weight: 550; margin-bottom: 6px; }
 input[type="email"], input[type="search"], textarea {

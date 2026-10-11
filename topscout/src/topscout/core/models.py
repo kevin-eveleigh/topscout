@@ -886,6 +886,8 @@ class NotificationPref(Base):
     final_call: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     availability: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     deadline_moves: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    # The channels: Telegram once linked, email when switched on here (off by default).
+    email: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class TelegramLink(Base):

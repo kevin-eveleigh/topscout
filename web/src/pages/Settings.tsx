@@ -82,8 +82,8 @@ export function Settings() {
         ) : (
           <div className="stack">
             <p className="muted" style={{ margin: 0 }}>
-              Herinneringen en blessurenieuws komen via Telegram. Koppelen opent de TopScout-bot; tik
-              daar op Start.
+              Herinneringen en blessurenieuws via Telegram. Koppelen opent de TopScout-bot; tik daar
+              op Start.
             </p>
             <button className="btn" disabled={linkTelegram.isPending} onClick={() => linkTelegram.mutate()}>
               Koppel Telegram
@@ -94,8 +94,29 @@ export function Settings() {
       </section>
 
       {s && (
+        <section className="setting" aria-labelledby="em">
+          <h3 id="em" className="section-title">E-mail</h3>
+          <label className="switch">
+            <span>
+              Herinneringen per e-mail
+              <small className="faint" style={{ display: "block", fontWeight: 400 }}>
+                Naar {me.data?.email}. Kan ook naast Telegram.
+              </small>
+            </span>
+            <input type="checkbox" role="switch" checked={s.prefs.email}
+                   onChange={(e) => setPrefs.mutate({ ...s.prefs, email: e.target.checked })} />
+          </label>
+        </section>
+      )}
+
+      {s && (
         <section className="setting" aria-labelledby="notif">
           <h3 id="notif" className="section-title">Berichten</h3>
+          <p className="faint" style={{ margin: "0 0 6px" }}>
+            {s.telegram_linked || s.prefs.email
+              ? `Via ${[s.telegram_linked && "Telegram", s.prefs.email && "e-mail"].filter(Boolean).join(" en ")}.`
+              : "Koppel Telegram of zet e-mail aan om ze te krijgen."}
+          </p>
           {PREFS.map(([key, title, hint]) => (
             <label key={key} className="switch">
               <span>

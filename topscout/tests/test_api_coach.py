@@ -178,8 +178,11 @@ def test_settings_prefs_and_the_telegram_link(client, world, monkeypatch):
     sign_in(client)
     s = client.get("/api/settings").json()
     assert s["prefs"]["nudge"] and not s["telegram_linked"] and not s["has_import_token"]
+    assert s["prefs"]["email"] is False and client.get("/api/me").json()["email_reminders"] is False
     s = client.put("/api/settings/prefs", json={**s["prefs"], "nudge": False}).json()
     assert s["prefs"]["nudge"] is False
+    s = client.put("/api/settings/prefs", json={**s["prefs"], "email": True}).json()
+    assert s["prefs"]["email"] is True and client.get("/api/me").json()["email_reminders"] is True
     assert client.post("/api/settings/telegram").status_code == 503  # no bot configured
     from topscout.settings import settings
 

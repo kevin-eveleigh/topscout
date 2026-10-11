@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from topscout import mail
 from topscout.coach import selection
 from topscout.core import alerts
 from topscout.core import models as m
@@ -24,8 +25,10 @@ import projection_world as pw
 @pytest.fixture(autouse=True)
 def clean_sent():
     telegram.sent.clear()
+    mail.outbox.clear()
     yield
     telegram.sent.clear()
+    mail.outbox.clear()
 
 
 def linked_user(session, world, email="vriend@example.nl", chat=1001, owner=False):
@@ -382,3 +385,90 @@ def test_advies_shows_the_whole_lineup(session):
     for pid in [*rec.starters, *rec.bench, *rec.tribune]:
         assert session.get(m.Player, pid).name in text
     assert all(f"{pos}:" in text for pos in ("GK", "DEF", "MID", "FWD"))
+
+
+# --- email ---------------------------------------------------------------------------------------
+
+
+def email_user(session, world, email="mail@example.nl", telegram_chat=None):
+    user = cw.user(session, email)
+    if telegram_chat:
+        session.add(
+            m.TelegramLink(user_id=user.id, chat_id=telegram_chat, linked_at=pw.SEASON_START)
+        )
+    session.get(m.NotificationPref, user.id).email = True
+    selection.set_squad(session, user.id, cw.squad_ids(world), pw.SEASON_START)
+    session.commit()
+    return user
+
+
+def mails(to="mail@example.nl") -> list[mail.Mail]:
+    return [x for x in mail.outbox if x.to == to]
+
+
+def test_email_reminders_reach_users_without_telegram(session):
+    world = cw.build(session)
+    email_user(session, world)
+    deadline = world.rounds[5].deadline_at
+    tasks.tick(deadline - timedelta(days=3))
+    assert sorted(k.split(":", 1)[0] for k, _, _ in rows()) == ["final", "nudge"]
+    assert all(k.endswith(":email") for k, _, _ in rows())
+    tasks.tick(datetime(2026, 9, 4, 12, 0, tzinfo=UTC))  # 14:00 local
+    tasks.tick(deadline - timedelta(minutes=30))
+    nudge, final = mails()
+    assert nudge.subject.startswith("Speelronde 5: deadline") and "<b>" not in nudge.text
+    assert "Open TopScout" in nudge.html and "/instellingen" in nudge.html
+    scorito = nudge.html.index("https://www.scorito.com/")
+    assert "background:#111111" in nudge.html[scorito:] and scorito < nudge.html.index(
+        "Open TopScout"
+    )
+    assert "Open Scorito: https://www.scorito.com/" in nudge.text
+    assert final.subject.startswith("Nog 30 minuten")  # the clock icon is left out
+    assert final.html.index("https://www.scorito.com/") < final.html.index("Open TopScout")
+    assert final.sender == "TopScout <herinneringen@topscout.keyup.nl>"
+    assert texts() == []  # no Telegram
+
+
+def test_both_channels_get_each_message_once(session):
+    world = cw.build(session)
+    email_user(session, world, telegram_chat=2002)
+    deadline = world.rounds[5].deadline_at
+    tasks.tick(deadline - timedelta(days=3))
+    tasks.tick(datetime(2026, 9, 4, 12, 0, tzinfo=UTC))
+    tasks.tick(datetime(2026, 9, 4, 12, 5, tzinfo=UTC))
+    assert len(texts(2002)) == 1 and len(mails()) == 1
+    keyboard = telegram.message(2002, "x", telegram.sent[0].buttons)["reply_markup"]
+    assert keyboard["inline_keyboard"] == [
+        [{"text": "Open Scorito", "url": "https://www.scorito.com/"}],
+        [{"text": "Open TopScout", "url": "https://topscout.keyup.nl/"}],
+    ]
+    round5 = [(k, sent) for k, sent, _ in rows("nudge") if f":{world.rounds[5].id}:" in k]
+    assert len(round5) == 2 and all(sent for _, sent in round5)
+    assert sorted(k.endswith(":email") for k, _ in round5) == [False, True]
+
+
+def test_email_switched_off_after_planning_sends_nothing(session):
+    world = cw.build(session)
+    user = email_user(session, world)
+    deadline = world.rounds[5].deadline_at
+    tasks.tick(deadline - timedelta(days=3))
+    with session_scope() as s:
+        s.get(m.NotificationPref, user.id).email = False
+    tasks.tick(datetime(2026, 9, 4, 12, 0, tzinfo=UTC))
+    assert mails() == []
+    assert "no_channel" in {reason for _, _, reason in rows("nudge")}
+
+
+def test_availability_news_by_email(session):
+    world = cw.build(session)
+    email_user(session, world)
+    owned = cw.squad_ids(world)[0]
+    t0 = world.rounds[5].deadline_at - timedelta(days=6)
+    signal(session, world, owned, "doubtful", "fcupdate", t0 - timedelta(days=1), "injury")
+    tasks.tick(t0)  # seeds
+    signal(
+        session, world, owned, "out", "blessuresenschorsingen", t0 + timedelta(minutes=5), "injury"
+    )
+    tasks.tick(t0 + timedelta(minutes=10))
+    [news] = [x for x in mails() if "valt af" in x.subject]
+    assert news.subject.startswith(world.players[(0, 0)].name)

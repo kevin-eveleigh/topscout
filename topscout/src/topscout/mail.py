@@ -1,5 +1,5 @@
-"""Transactional email through Resend (the owner's choice, 2026-09-24): magic links and the
-owner's invites.
+"""Transactional email through Resend (the owner's choice, 2026-09-24): magic links, the
+owner's invites, and reminders for users who switched them on by email.
 
 Without `TOPSCOUT_RESEND_API_KEY` nothing is sent and the link is logged instead
 (development). Tests read `outbox`.
@@ -8,8 +8,9 @@ Without `TOPSCOUT_RESEND_API_KEY` nothing is sent and the link is logged instead
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 
 import httpx
 
@@ -25,6 +26,7 @@ class Mail:
     subject: str
     text: str
     html: str
+    sender: str | None = None  # settings().mail_from when None
 
 
 outbox: list[Mail] = []  # every mail composed in this process (tests read it)
@@ -71,19 +73,58 @@ def invite_mail(to: str, url: str, league: str) -> Mail:
     return Mail(to, "Je bent uitgenodigd voor TopScout", text, html)
 
 
-def send(mail: Mail, client: httpx.Client | None = None) -> bool:
+TAG = re.compile(r"<[^>]+>")
+BUTTON = {"accent": "#1f7a3a", "dark": "#111111"}
+EMOJI = re.compile(r"^[^\w<]+")  # an icon in front of a message's first line
+
+
+def reminder_mail(to: str, text: str, buttons: list | None) -> Mail:
+    """A notification as mail: the text the Telegram bot sends (its small HTML: <b>, <i>,
+    escaped text), the first line as the subject, link buttons as buttons."""
+    plain = unescape(TAG.sub("", text))
+    subject = EMOJI.sub("", plain.split("\n", 1)[0]).strip()[:120] or "TopScout"
+    # A button is (label, url), or (label, url, "dark") for a black one.
+    links = [
+        (label, url, BUTTON[style[0] if style else "accent"])
+        for row in buttons or []
+        for label, url, *style in row
+        if not url.startswith("cb:")
+    ]
+    off = settings().public_url.rstrip("/") + "/instellingen"
+    footer = "Je krijgt deze mail omdat je herinneringen per e-mail aanzette. Uitzetten kan bij"
+    body = plain + "".join(f"\n\n{label}: {url}" for label, url, _ in links)
+    html = (
+        '<div style="font:16px/1.5 system-ui,sans-serif;max-width:36rem">'
+        f"<p>{text.replace(chr(10), '<br>')}</p>"
+        + "".join(
+            f'<p><a href="{escape(url)}" style="display:inline-block;padding:10px 18px;'
+            f'border-radius:8px;background:{color};color:#fff;text-decoration:none">'
+            f"{escape(label)}</a></p>"
+            for label, url, color in links
+        )
+        + f'<p style="color:#5d665b;font-size:13px">{footer} '
+        f'<a href="{escape(off)}" style="color:#5d665b">Instellingen</a>.</p></div>'
+    )
+    return Mail(
+        to, subject, f"{body}\n\n{footer} Instellingen: {off}\n", html,
+        sender=settings().reminder_mail_from,
+    )  # fmt: skip
+
+
+def deliver(mail: Mail, client: httpx.Client | None = None) -> str | None:
+    """Send; None on success (or when no key is set, as in development), else the error."""
     outbox.append(mail)
     key = settings().resend_api_key
     if not key:
         log.warning("no Resend key: mail to %s not sent (%s)\n%s", mail.to, mail.subject, mail.text)
-        return False
+        return None
     http = client or httpx
     try:
         res = http.post(
             RESEND_URL,
             headers={"Authorization": f"Bearer {key}"},
             json={
-                "from": settings().mail_from,
+                "from": mail.sender or settings().mail_from,
                 "to": [mail.to],
                 "subject": mail.subject,
                 "text": mail.text,
@@ -91,8 +132,19 @@ def send(mail: Mail, client: httpx.Client | None = None) -> bool:
             },
             timeout=15,
         )
-        res.raise_for_status()
-        return True
     except httpx.HTTPError as exc:
-        log.error("Resend refused the mail to %s: %s", mail.to, exc)
+        return f"network: {exc}"
+    if res.status_code == 429:
+        return "rate limited"
+    if res.status_code >= 400:
+        return f"resend {res.status_code}: {res.text[:200]}"
+    return None
+
+
+def send(mail: Mail, client: httpx.Client | None = None) -> bool:
+    """True when sent (login links and invites: the caller only needs yes or no)."""
+    error = deliver(mail, client)
+    if error is not None:
+        log.error("Resend refused the mail to %s: %s", mail.to, error)
         return False
+    return bool(settings().resend_api_key)

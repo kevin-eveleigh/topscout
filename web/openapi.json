@@ -563,6 +563,10 @@
       "title": "Email",
       "type": "string"
      },
+     "email_reminders": {
+      "title": "Email Reminders",
+      "type": "boolean"
+     },
      "has_team": {
       "title": "Has Team",
       "type": "boolean"
@@ -636,6 +640,7 @@
      "is_owner",
      "telegram_linked",
      "telegram_prompt_dismissed",
+     "email_reminders",
      "has_team",
      "last_synced_at",
      "league"
@@ -968,6 +973,11 @@
      "deadline_moves": {
       "default": true,
       "title": "Deadline Moves",
+      "type": "boolean"
+     },
+     "email": {
+      "default": false,
+      "title": "Email",
       "type": "boolean"
      },
      "final_call": {

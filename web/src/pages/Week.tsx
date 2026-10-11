@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import type { PlayerLine, Week } from "../api/client";
 import { api, unwrap } from "../api/client";
-import { useLinkTelegram, useMe, useWeek } from "../api/hooks";
+import { useEmailReminders, useLinkTelegram, useMe, useWeek } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 
@@ -43,7 +43,7 @@ export function WeekPage() {
     <>
       {week.isError && <p className="faint">Niet bijgewerkt: je ziet de laatst geladen gegevens.</p>}
       <Deadline week={data} />
-      <TelegramPrompt />
+      <RemindersPrompt />
       {!data.has_team ? (
         <NoTeam />
       ) : (
@@ -100,32 +100,40 @@ function Deadline({ week }: { week: Week }) {
   );
 }
 
-/** Not linked to Telegram yet: link it here, or wave it away (it stays in Instellingen). */
-function TelegramPrompt() {
+/** No reminders yet: link Telegram, switch on email, or wave it away (both stay in
+ * Instellingen). */
+function RemindersPrompt() {
   const me = useMe();
   const qc = useQueryClient();
   const link = useLinkTelegram();
+  const email = useEmailReminders();
   const dismiss = useMutation({
     mutationFn: async () => {
       await api.POST("/api/settings/telegram/dismiss");
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
   });
-  if (!me.data || me.data.telegram_linked || me.data.telegram_prompt_dismissed) return null;
+  const d = me.data;
+  if (!d || d.telegram_linked || d.email_reminders || d.telegram_prompt_dismissed) return null;
+  const error = link.error ?? email.error;
   return (
     <section className="panel stack" style={{ marginTop: 16 }}>
       <p className="muted" style={{ margin: 0 }}>
-        Herinneringen en blessurenieuws via Telegram? Koppelen opent de TopScout-bot; tik daar op Start.
+        Herinneringen en blessurenieuws via Telegram of e-mail? Telegram koppelen opent de
+        TopScout-bot; tik daar op Start.
       </p>
       <div className="btn-row">
         <button className="btn" disabled={link.isPending} onClick={() => link.mutate()}>
           Koppel Telegram
         </button>
-        <button className="btn secondary" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
-          Niet nu
+        <button className="btn secondary" disabled={email.isPending} onClick={() => email.mutate(true)}>
+          Per e-mail
         </button>
       </div>
-      {link.error && <p className="notice error" role="alert">{link.error.message}</p>}
+      <button className="linklike" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+        Niet nu
+      </button>
+      {error && <p className="notice error" role="alert">{error.message}</p>}
     </section>
   );
 }
