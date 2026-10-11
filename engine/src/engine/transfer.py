@@ -159,6 +159,10 @@ def transfer(
         plan_units += units
         prev = now
     plan_units -= penalty * len(swaps)
+    if raw.status != "optimal" and plan_units < keep_units:
+        # A solve cut short can stop on a plan worse than keeping the roster, which is
+        # always allowed: keep it then (unproven, as the status says).
+        return TransferPlan((), keep_units, keep_units, ruleset.scale, info)
     return TransferPlan(tuple(swaps), plan_units, keep_units, ruleset.scale, info)
 
 
@@ -175,14 +179,20 @@ def transfer_options(
     """Up to `n` plans, best first. The first is `transfer`'s answer (no swaps means
     keep the roster); the others follow only while they beat keeping it, the bonuses
     included. Takes `transfer`'s keyword arguments; `next_time_limit` replaces its
-    `time_limit` after the first solve (each cut makes the next solve harder)."""
+    `time_limit` after the first solve (each cut makes the next solve harder). A first
+    solve cut short before it found a plan better than keeping is asked again."""
     roster, rounds = list(roster), list(rounds)
-    found = [transfer(pool, ruleset, roster, rounds, **kw)]
+    first = transfer(pool, ruleset, roster, rounds, **kw)
+    if not first.swaps and first.info.status == "optimal":
+        return [first]  # keeping is proven best
     if next_time_limit is not None:
         kw["time_limit"] = next_time_limit
-    while found[0].swaps and len(found) < n:
+    # A keep the first solve could not prove is asked again, with the longer limit.
+    found = [first] if first.swaps else []
+    while len(found) < n:
         plan = transfer(pool, ruleset, roster, rounds, exclude=[p.swaps for p in found], **kw)
         if not plan.swaps or plan.gain_units <= 0:
             break
         found.append(plan)
-    return found
+    # Solves cut short can come back out of order.
+    return sorted(found, key=lambda p: -p.gain_units) or [first]

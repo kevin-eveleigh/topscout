@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections import Counter
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from engine import _mip
 from engine.draft import round_draft
 from engine.scoring import squad_value
 from engine.transfer import transfer, transfer_options
@@ -119,3 +122,49 @@ def test_no_swap_when_the_bonus_outweighs_any_gain(rules, data):
         return
     plan = transfer(pool, rules, roster.squad, ROUNDS, t_max=2, unused_bonus=10**6, budget=budget)
     assert plan.swaps == () and plan.gain_units == 0
+
+
+REAL_SOLVE = _mip.Mip.solve
+
+
+def _cut_short_on(values, calls):
+    """Mip.solve whose first call stops at its time limit on the plan `values`."""
+
+    def solve(self, *, time_limit=None, start=None):
+        calls.append(time_limit)
+        raw = REAL_SOLVE(self, time_limit=time_limit, start=start)
+        if len(calls) > 1:
+            return raw
+        return dataclasses.replace(raw, status="time_limit", values=values)
+
+    return solve
+
+
+@settings(max_examples=10)
+@given(data=st.data())
+def test_a_solve_cut_short_never_advises_worse_than_keeping(rules, data):
+    """2026-10-11: a best-plan solve stopped at its time limit on a plan 502 points worse
+    than keeping, while the next solves found +244. A cut-short plan worse than keeping
+    is keep, and that unproven keep is asked again with the longer limit."""
+    pool, budget, roster = data.draw(scenarios(rules))
+    if roster is None:
+        return
+    seen = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            _mip.Mip, "solve", lambda self, **kw: seen.append(REAL_SOLVE(self, **kw)) or seen[-1]
+        )
+        free = transfer(pool, rules, roster.squad, ROUNDS, t_max=1, unused_bonus=0, budget=budget)
+    if not free.swaps:
+        return
+    # The same plan with every swap forfeiting a huge bonus: far worse than keeping.
+    calls = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_mip.Mip, "solve", _cut_short_on(seen[-1].values, calls))
+        plans = transfer_options(
+            pool, rules, roster.squad, ROUNDS, n=3, t_max=1, unused_bonus=10**6, budget=budget,
+            time_limit=1, next_time_limit=60,
+        )  # fmt: skip
+    assert calls == [1, 60]  # the unproven keep was asked again, with the longer limit
+    assert [p.swaps for p in plans] == [()]
+    assert plans[0].gain_units == 0 and plans[0].info.status == "time_limit"
