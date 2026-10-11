@@ -250,7 +250,11 @@ function Percent({ v }: { v: number }) {
  * the result can go; "Hoe is dit berekend?" opens the tables behind every number. */
 function PlayerDetail({ p }: { p: PlayerLine }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), []);
+  useEffect(() => {
+    // A block body: scrollIntoView returns a promise in newer browsers, and an effect
+    // that returns one makes React call it as a cleanup when the detail closes.
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
   const b = p.breakdown;
   const f = (p.fixtures ?? [])[0];
   const head = (
