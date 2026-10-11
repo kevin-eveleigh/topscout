@@ -605,7 +605,7 @@ function LastRound({ week }: { week: Week }) {
         Ronde {last.round}: het advies scoorde <b style={{ color: "var(--fg)" }}>{num(last.recommended_points, 0)}</b> punten{pred}
         {last.status !== "scored" && " (nog niet alle wedstrijden gespeeld)"}
       </p>
-      {last.advice && <PastAdviceList advice={last.advice} />}
+      {last.advice && <PastAdviceList advice={last.advice} predictionPoints={last.recommended_prediction_points} />}
     </section>
   );
 }
@@ -614,7 +614,7 @@ type PastAdvice = NonNullable<NonNullable<Week["last_round"]>["advice"]>;
 
 /** The advice that round, folded: each player with what he counted (the captain's
  * multiplied, the bench's halved). */
-function PastAdviceList({ advice }: { advice: PastAdvice }) {
+function PastAdviceList({ advice, predictionPoints }: { advice: PastAdvice; predictionPoints: number | null }) {
   const row = (p: PastAdvice["players"][number]) => (
     <tr key={p.player_id}>
       <td>
@@ -633,13 +633,20 @@ function PastAdviceList({ advice }: { advice: PastAdvice }) {
         <table><tbody>{advice.players.filter((p) => p.role === "xi").map(row)}</tbody></table>
         <h4>Bank <span className="faint">telt 50%</span></h4>
         <table><tbody>{advice.players.filter((p) => p.role === "bench").map(row)}</tbody></table>
+        {advice.players.some((p) => p.points === null) && (
+          <p className="faint">– zijn club moet nog spelen</p>
+        )}
         {pred && (
-          <p className="faint" style={{ marginTop: 8 }}>
-            Voorspelling {pred.home_club}–{pred.away_club} {pred.home}-{pred.away}
-            {advice.score && `, uitslag ${advice.score[0]}-${advice.score[1]}`}
+          <p style={{ marginTop: 10 }}>
+            Voorspelling {pred.home_club}–{pred.away_club} <b>{pred.home}-{pred.away}</b>
+            {advice.score && (
+              <span className="faint">
+                {" "}· uitslag {advice.score[0]}-{advice.score[1]}
+                {predictionPoints !== null && ` · ${predictionPoints} punten`}
+              </span>
+            )}
           </p>
         )}
-        {advice.players.some((p) => p.points === null) && <p className="faint">– nog niet gespeeld</p>}
       </div>
     </details>
   );
