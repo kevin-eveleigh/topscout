@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { PlayerLine, Week } from "../api/client";
@@ -17,6 +17,9 @@ export function WeekPage() {
   const waiting = !!data?.has_team && !data.recommendation;
   useEffect(() => setComputing(waiting), [waiting]);
   const rec = data?.recommendation;
+  // The player open on the pitch: tapped there, or the captain's name below it.
+  const [selected, setSelected] = useState<number | null>(null);
+  const pick = (id: number) => setSelected((s) => (s === id ? null : id));
   useEffect(() => {
     // Opening the page counts as seeing this advice ("changed since you last looked").
     if (rec && rec.changed_since_seen) {
@@ -48,7 +51,7 @@ export function WeekPage() {
           <News week={data} />
           {rec ? (
             rec.status === "ok" ? (
-              <Advice players={rec.players} />
+              <Advice players={rec.players} round={data.round} selected={selected} onPick={pick} />
             ) : (
               <p className="notice warn" role="status">
                 Met je huidige selectie is geen geldige opstelling mogelijk (bijvoorbeeld te weinig
@@ -60,7 +63,7 @@ export function WeekPage() {
               Advies wordt berekend…
             </p>
           )}
-          {rec?.status === "ok" && <CaptainAndPrediction week={data} />}
+          {rec?.status === "ok" && <CaptainAndPrediction week={data} selected={selected} onPick={pick} />}
           {rec?.transfer && <GoldenSubs week={data} />}
           <LastRound week={data} />
           <Footer week={data} />
@@ -246,12 +249,14 @@ function Percent({ v }: { v: number }) {
 /** Variant B (owner, 2026-09-25): the chances, what each outcome is worth, and how wide
  * the result can go; "Hoe is dit berekend?" opens the tables behind every number. */
 function PlayerDetail({ p }: { p: PlayerLine }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), []);
   const b = p.breakdown;
   const f = (p.fixtures ?? [])[0];
   const head = (
     <div className="detail-head">
       <b>{p.name}{p.captain && <span className="cap" aria-label="kapitein">C</span>}</b>
-      <span className="xp-big num">{num(p.xp)}</span>
+      <span><span className="xp-label">Verwachte punten:</span> <span className="xp-big num">{num(p.xp)}</span></span>
     </div>
   );
   const sub = (
@@ -261,14 +266,14 @@ function PlayerDetail({ p }: { p: PlayerLine }) {
     </div>
   );
   if (!b) {
-    return <div className="detail pitch-detail" aria-live="polite">{head}{sub}</div>;
+    return <div ref={ref} className="detail pitch-detail" aria-live="polite">{head}{sub}</div>;
   }
   const none = Math.max(0, 1 - b.start_chance - b.sub_chance);
   const vsNormal = b.normal_start ? b.pts_start / b.normal_start - 1 : 0;
   const tone = vsNormal <= -0.1 ? "down" : vsNormal >= 0.1 ? "up" : "flat";
   const seg = (v: number) => ({ width: `${Math.max(v * 100, v > 0 ? 6 : 0)}%` });
   return (
-    <div className="detail pitch-detail" aria-live="polite">
+    <div ref={ref} className="detail pitch-detail" aria-live="polite">
       {head}
       {sub}
       <div className="probbar" role="img"
@@ -404,8 +409,9 @@ const LINES = ["FWD", "MID", "DEF", "GK"] as const;
 
 /** The advice on a pitch: the XI in formation (forwards at the top), the bench and the
  * tribune below. Tap a player for the why. */
-function Advice({ players }: { players: PlayerLine[] }) {
-  const [selected, setSelected] = useState<number | null>(null);
+function Advice({ players, round, selected, onPick: pick }: {
+  players: PlayerLine[]; round: number | null; selected: number | null; onPick: (id: number) => void;
+}) {
   const xi = players.filter((p) => p.role === "xi");
   const bench = players.filter((p) => p.role === "bench");
   const tribune = players.filter((p) => p.role === "tribune");
@@ -413,11 +419,10 @@ function Advice({ players }: { players: PlayerLine[] }) {
     xi.filter((p) => p.position === pos).sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0));
   const formation = ["DEF", "MID", "FWD"].map((pos) => byLine(pos).length).join("-");
   const chosen = players.find((p) => p.player_id === selected);
-  const pick = (id: number) => setSelected(selected === id ? null : id);
   return (
     <section>
       <div className="pitch-head">
-        <h3 className="section-title" style={{ margin: 0 }}>Advies</h3>
+        <h3 className="section-title" style={{ margin: 0 }}>Advies opstelling{round !== null && ` ronde ${round}`}</h3>
         <span className="faint">Formatie {formation}</span>
       </div>
       <div className="pitch">
@@ -429,7 +434,7 @@ function Advice({ players }: { players: PlayerLine[] }) {
           </div>
         ))}
       </div>
-      {chosen && <PlayerDetail p={chosen} />}
+      {chosen && <PlayerDetail key={chosen.player_id} p={chosen} />}
       <div className="dugout">
         <div className="dugout-title">Bank <span>telt 50%</span></div>
         <div className="pitch-line">
@@ -444,11 +449,16 @@ function Advice({ players }: { players: PlayerLine[] }) {
           ))}
         </div>
       </div>
+      <p className="faint" style={{ margin: "8px 0 0" }}>
+        Toont de verwachte punten per speler, klik op een speler voor meer informatie.
+      </p>
     </section>
   );
 }
 
-function CaptainAndPrediction({ week }: { week: Week }) {
+function CaptainAndPrediction({ week, selected, onPick }: {
+  week: Week; selected: number | null; onPick: (id: number) => void;
+}) {
   const rec = week.recommendation!;
   const captain = rec.players.find((p) => p.captain);
   const pred = rec.prediction;
@@ -458,10 +468,15 @@ function CaptainAndPrediction({ week }: { week: Week }) {
       <div className="panel">
         <div className="split">
           <div className="big">
-            {captain?.name ?? "–"}
+            {captain ? (
+              <button className="name-btn" aria-expanded={selected === captain.player_id}
+                      onClick={() => onPick(captain.player_id)}>
+                {captain.name}
+              </button>
+            ) : "–"}
             <span className="muted" style={{ display: "block", fontSize: 13, fontWeight: 400 }}>kapitein ×{rec.captain_factor ?? week.captain_factor}</span>
           </div>
-          <div className="muted"><b className="num" style={{ color: "var(--fg)", fontSize: 18 }}>{num(rec.expected_points)}</b> verwacht</div>
+          <div className="muted">Totaal verwacht: <b className="num" style={{ color: "var(--fg)", fontSize: 18 }}>{num(rec.expected_points)}</b></div>
         </div>
         {pred && (
           <div className="sub">
@@ -544,7 +559,7 @@ function GoldenSubs({ week }: { week: Week }) {
       <h3 className="section-title">Gouden wissels · nog {t.subs_left}</h3>
       <div className="panel">
         {t.subs_left === 0 ? (
-          <span className="muted">Je hebt geen gouden wissels meer deze helft.</span>
+          <span className="muted">Je hebt geen gouden wissels meer deze seizoenshelft.</span>
         ) : t.recomputing ? (
           <span className="muted" aria-busy="true">
             Advies wordt herberekend voor {t.subs_left === 1 ? "je laatste wissel" : `je ${t.subs_left} wissels`}…
@@ -578,7 +593,7 @@ function GoldenSubs({ week }: { week: Week }) {
               </div>
             ))}
             <div className="sub">
-              Punten boven het houden van de bonus ({t.bonus} per ongebruikte wissel), tot het einde van de helft.
+              Punten boven het houden van de bonus ({t.bonus} per ongebruikte wissel), tot het einde van de seizoenshelft.
               {t.options.some((o) => !o.exact) && " (Benadering: een berekening liep tegen zijn tijdslimiet.)"}
             </div>
           </>
@@ -592,29 +607,31 @@ function GoldenSubs({ week }: { week: Week }) {
 function LastRound({ week }: { week: Week }) {
   const last = week.last_round;
   if (!last || last.recommended_points === null) return null;
-  const pred =
-    last.recommended_prediction_points === null
-      ? ""
-      : last.recommended_prediction_points > 0
-        ? ` · voorspelling goed (${last.recommended_prediction_points})`
-        : " · voorspelling fout";
+  const done = last.status === "scored";
+  const total = last.recommended_points + (last.recommended_prediction_points ?? 0);
   return (
     <section>
-      <h3 className="section-title">Vorige ronde</h3>
+      <h3 className="section-title">{done ? "Vorige ronde" : "Huidige ronde"}</h3>
       <p className="muted" style={{ margin: 0 }}>
-        Ronde {last.round}: het advies scoorde <b style={{ color: "var(--fg)" }}>{num(last.recommended_points, 0)}</b> punten{pred}
-        {last.status !== "scored" && " (nog niet alle wedstrijden gespeeld)"}
+        Ronde {last.round}: het advies scoorde <b style={{ color: "var(--fg)" }}>{num(total, total % 1 ? 1 : 0)}</b> punten
+        {!done && " (nog niet alle wedstrijden gespeeld)"}
       </p>
-      {last.advice && <PastAdviceList advice={last.advice} predictionPoints={last.recommended_prediction_points} />}
+      {last.advice && (
+        <PastAdviceList advice={last.advice} predictionPoints={last.recommended_prediction_points} total={total} />
+      )}
     </section>
   );
 }
 
 type PastAdvice = NonNullable<NonNullable<Week["last_round"]>["advice"]>;
 
-/** The advice that round, folded: each player with what he counted (the captain's
- * multiplied, the bench's halved). */
-function PastAdviceList({ advice, predictionPoints }: { advice: PastAdvice; predictionPoints: number | null }) {
+const points = (v: number | null) => (v === null ? "–" : num(v, v % 1 ? 1 : 0));
+
+/** The advice that round, folded, as one table: each player with what he counted (the
+ * captain's multiplied, the bench's halved), the prediction, and the total. */
+function PastAdviceList({ advice, predictionPoints, total }: {
+  advice: PastAdvice; predictionPoints: number | null; total: number;
+}) {
   const row = (p: PastAdvice["players"][number]) => (
     <tr key={p.player_id}>
       <td>
@@ -622,31 +639,37 @@ function PastAdviceList({ advice, predictionPoints }: { advice: PastAdvice; pred
         {p.club && <span className="club-label">{p.club}</span>}
         {p.captain && <span className="cap" aria-label="kapitein">C</span>}
       </td>
-      <td className="r num">{p.points === null ? "–" : num(p.points, p.points % 1 ? 1 : 0)}</td>
+      <td className="r num">{points(p.points)}</td>
     </tr>
   );
   const pred = advice.prediction;
+  const predPoints = advice.score ? predictionPoints : null;
+  const pending = advice.players.some((p) => p.points === null) || (!!pred && predPoints === null);
   return (
     <details className="howto">
       <summary>Bekijk het advies</summary>
       <div className="calc">
-        <table><tbody>{advice.players.filter((p) => p.role === "xi").map(row)}</tbody></table>
-        <h4>Bank <span className="faint">telt 50%</span></h4>
-        <table><tbody>{advice.players.filter((p) => p.role === "bench").map(row)}</tbody></table>
-        {advice.players.some((p) => p.points === null) && (
-          <p className="faint">– zijn club moet nog spelen</p>
-        )}
-        {pred && (
-          <p style={{ marginTop: 10 }}>
-            Voorspelling {pred.home_club}–{pred.away_club} <b>{pred.home}-{pred.away}</b>
-            {advice.score && (
-              <span className="faint">
-                {" "}· uitslag {advice.score[0]}-{advice.score[1]}
-                {predictionPoints !== null && ` · ${predictionPoints} punten`}
-              </span>
+        <table>
+          <tbody>
+            {advice.players.filter((p) => p.role === "xi").map(row)}
+            <tr className="group"><th colSpan={2}>Bank <span className="faint">telt 50%</span></th></tr>
+            {advice.players.filter((p) => p.role === "bench").map(row)}
+            {pred && (
+              <>
+                <tr className="group"><th colSpan={2}>Voorspelling</th></tr>
+                <tr>
+                  <td>
+                    {pred.home_club}–{pred.away_club} <b>{pred.home}-{pred.away}</b>
+                    {advice.score && <span className="faint"> · uitslag {advice.score[0]}-{advice.score[1]}</span>}
+                  </td>
+                  <td className="r num">{points(predPoints)}</td>
+                </tr>
+              </>
             )}
-          </p>
-        )}
+            <tr className="total"><td>Totaal</td><td className="r num"><b>{points(total)}</b></td></tr>
+          </tbody>
+        </table>
+        {pending && <p className="faint" style={{ marginTop: 6 }}>– wedstrijd moet nog gespeeld worden</p>}
       </div>
     </details>
   );

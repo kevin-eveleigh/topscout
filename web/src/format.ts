@@ -73,7 +73,7 @@ export function assumption(
   if (a.status === "doubtful") return "Twijfelachtig: alleen de komende dagen met minder speelkans gerekend.";
   if (a.status !== "out") return null;
   const what = (a.reason && ABSENT[a.reason]) ?? "Afwezig";
-  if (!a.expected_return) return `${what}, geen hersteldatum: we gaan uit van afwezig tot het einde van de helft.`;
+  if (!a.expected_return) return `${what}, geen hersteldatum: we gaan uit van afwezig tot het einde van de seizoenshelft.`;
   const date = day.format(new Date(a.expected_return)).replace(".", "");
   return new Date(a.expected_return) > now
     ? `${what}, verwacht terug ${date}: tot dan gerekend als afwezig.`

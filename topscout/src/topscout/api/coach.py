@@ -545,7 +545,7 @@ def set_golden_subs(body: GoldenSubsIn, user: Viewer = Depends(current_user)) ->
             raise HTTPException(404, "Geen team voor deze speelronde.")
         count = teams.ruleset_for(session, team.season_id).half_for(rnd.number).golden_subs.count
         if body.used > count:
-            raise HTTPException(422, f"Je hebt maar {count} gouden wissels per helft.")
+            raise HTTPException(422, f"Je hebt maar {count} gouden wissels per seizoenshelft.")
         team.golden_subs_used = body.used
         team.golden_subs_used_round = rnd.number
         queue_recommendation(session, team.id)

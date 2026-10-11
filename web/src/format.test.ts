@@ -24,7 +24,7 @@ describe("formatting", () => {
     const now = new Date("2026-10-06T12:00:00Z");
     const out = { status: "out", reason: "injury", expected_return: null };
     expect(assumption(out, now)).toBe(
-      "Geblesseerd, geen hersteldatum: we gaan uit van afwezig tot het einde van de helft.",
+      "Geblesseerd, geen hersteldatum: we gaan uit van afwezig tot het einde van de seizoenshelft.",
     );
     expect(assumption({ ...out, reason: "suspension", expected_return: "2026-11-10" }, now)).toBe(
       "Geschorst, verwacht terug 10 nov: tot dan gerekend als afwezig.",
