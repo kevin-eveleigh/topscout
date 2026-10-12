@@ -103,6 +103,32 @@ def test_results_follow_the_matches(tmp_path):
     ]  # fmt: skip
 
 
+def test_a_finished_match_gets_its_lineups_and_points_once_more_after_it(tmp_path):
+    """2026-10-10: FOR-TWE's lineups were taken at kickoff + 2 h, still live with every
+    player at 0 minutes, and the next fetch was a day away."""
+    state = known_state(tmp_path)
+    state.learn(load("round_matches_7346"))
+    state.learn(load("matches_7346"))  # every match of round 7 played
+    match_id = ROUND7_MATCHES[0]
+    kickoff, finished = state.kickoff(match_id)
+    assert finished
+    # Both were last fetched around the final whistle, before Scorito processed it.
+    overview = scorito.match_overview(SEASON, 7346, match_id)
+    points = scorito.points(SEASON, 7346)
+    for key in (overview.key, points.key):
+        state.fetched[key] = (kickoff + timedelta(hours=2)).isoformat()
+
+    def due_at(at):
+        return {d.request.key: d.why for d in plan(state, SEASON, at)}
+
+    assert overview.key not in due_at(kickoff + timedelta(hours=2, minutes=30))
+    after = due_at(kickoff + timedelta(hours=3))
+    assert after[overview.key] == "lineups (after the match)"
+    assert after[points.key] == "points (after the match)"
+    state.fetched[overview.key] = (kickoff + timedelta(hours=3)).isoformat()
+    assert overview.key not in due_at(kickoff + timedelta(hours=6))  # then daily again
+
+
 # --- whole runs ---------------------------------------------------------------------------
 
 

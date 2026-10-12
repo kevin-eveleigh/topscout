@@ -11,6 +11,10 @@ endpoint has a TTL, tightened only near a deadline and while a round is being pl
 - Results for the round being played and the two before it; a settled round is fetched
   once more, then never, except for stragglers: a match played weeks or months late is
   followed until it has been played, then fetched once with its round's points.
+- After each finished match, its lineups and the round's points once more from 3 h
+  after kickoff: a copy taken around the final whistle has every player at 0 minutes
+  and 0 points (Scorito fills them in when it processes the match), and the regular
+  refetch is a day (lineups) or 6 h (points) away.
 
 launchd wakes the agent every 5 minutes; most runs find nothing due.
 """
@@ -35,6 +39,9 @@ RESULTS_WINDOW = 2  # completed rounds whose results we still refresh
 # Scorito corrects points until the round's DefinitiveCalculationDate; one more fetch
 # after it (with this margin) makes the stored points final.
 SETTLE = 2 * H
+# A match is surely over and processed by then (2026-10-10: FOR-TWE's lineups taken at
+# kickoff + 2 h still said "live, minute 94", with every player at 0 minutes).
+AFTER_MATCH = 3 * H
 
 
 @dataclass(frozen=True)
@@ -139,6 +146,8 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
             if settled:
                 once_after(overview, r.definitive_at + SETTLE, "final lineups")
             elif finished:
+                once_after(overview, kickoff + AFTER_MATCH, "lineups (after the match)")
+                once_after(points, kickoff + AFTER_MATCH, "points (after the match)")
                 add(overview, D, "lineups")
             else:
                 add(overview, 3 * H, "lineups (live)")

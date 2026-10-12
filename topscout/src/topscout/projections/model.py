@@ -433,11 +433,17 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
     pool: dict[int, Listing] = {x.player_id: x for x in inputs.listings}
 
     fixtures = {f.id: f for f in inputs.fixtures}
+    # A played match whose lineups aren't in yet says nothing about who plays: Scorito
+    # fills the minutes when it processes a match, hours after the result (2026-10-11:
+    # every starter of FOR-TWE read as unused until then). Never the case in 2024-25 or
+    # 2025-26, so no backtest moves.
+    lineups_in = {(a.fixture_id, a.club_id) for a in inputs.appearances if a.minutes > 0}
     club_matches: dict[int, list[FixtureRow]] = defaultdict(list)  # played, newest first
     for f in sorted(inputs.fixtures, key=lambda f: (f.kickoff_at, f.id), reverse=True):
         if f.played:
-            club_matches[f.home_club_id].append(f)
-            club_matches[f.away_club_id].append(f)
+            for club in (f.home_club_id, f.away_club_id):
+                if (f.id, club) in lineups_in:
+                    club_matches[club].append(f)
     by_player: dict[int, dict[int, AppearanceRow]] = defaultdict(dict)
     for a in inputs.appearances:
         by_player[a.player_id][a.fixture_id] = a

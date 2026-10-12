@@ -117,6 +117,28 @@ def test_a_statement_made_before_a_match_he_played_counts_no_more(session, world
     assert got[starter.id].xp > 0 and "availability" not in got[starter.id].components
 
 
+def test_a_played_match_without_its_minutes_yet_says_nothing_about_who_plays(session, world):
+    """2026-10-11: Scorito marked FOR-TWE played while its lineups still had every player
+    at 0 minutes, and its starters read as unused (Ihattaren 516 -> 197)."""
+    inputs = build_inputs(session, world.season, CUTOFF, (7,))
+    club = world.clubs[0].id
+    played = [f for f in inputs.fixtures if f.played and club in (f.home_club_id, f.away_club_id)]
+    last = max(played, key=lambda f: f.kickoff_at)
+    mine = [a for a in inputs.appearances if a.fixture_id == last.id and a.club_id == club]
+    assert mine
+    zeroed = dataclasses.replace(inputs, appearances=tuple(
+        dataclasses.replace(a, minutes=0) if a in mine else a for a in inputs.appearances
+    ))  # fmt: skip
+    without = dataclasses.replace(
+        inputs, appearances=tuple(a for a in inputs.appearances if a not in mine)
+    )
+    starter = world.players[(0, 2)].id
+    got = {name: by_player(model.project(x))[starter] for name, x in
+           (("zeroed", zeroed), ("without", without), ("full", inputs))}  # fmt: skip
+    assert got["zeroed"].p_start == got["without"].p_start > 0.9  # as if not in yet
+    assert abs(got["zeroed"].p_start - got["full"].p_start) < 0.05
+
+
 def _lineup(session, fixture, kind, entries, at):
     lu = m.Lineup(fixture_id=fixture.id, source="sportsgambler", kind=kind, observed_at=at,
                   last_seen_at=at, content_hash=f"{fixture.id}{kind}{at}",
