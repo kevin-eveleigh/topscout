@@ -12,8 +12,10 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import bindparam, select, update
@@ -51,12 +53,25 @@ def fixture_status(status: Any, phase: Any) -> str:
     return "live" if status == 1 else "scheduled"
 
 
+# Scorito sometimes leaves a finished match live for days with its clock at 90+ (round 8,
+# 2026-10: FEY-AZ, AJA-NEC and TEL-ADO still live a day after the round). Past 90
+# minutes and three hours after kickoff it has ended: the score stands. Its lineups may
+# still have every player at 0 minutes until Scorito processes it; the model leaves
+# such a match out of who plays, and the agent keeps fetching its lineups and points.
+ENDED_AFTER = timedelta(hours=3)
+
+
+def ended(minute: Any, kickoff: datetime, observed: datetime) -> bool:
+    played = re.match(r"\s*(\d+)", str(minute or ""))
+    return played is not None and int(played.group(1)) >= 90 and observed >= kickoff + ENDED_AFTER
+
+
 class Matches(Parser):
     adapter = scorito.MATCHES
-    # 3: back to Scorito's own status. Version 2 called a match left live long after
-    # full time played, but its lineups were unfinished too (every player 0 minutes),
-    # and the model read FEY-AZ and AJA-NEC (2026-10-10) as their starters dropped.
-    version = 3
+    # 2: a match stuck live long after full time is played. 3: reverted, as its
+    # lineups (every player 0 minutes) made the model read its starters as dropped.
+    # 4: again, now that the model leaves a match without minutes out (e7f0193).
+    version = 4
     followups = (scorito.MATCH_OVERVIEW,)
     followup_keys = ROUND_KEYS
     # New kickoffs: re-check them against sportsgambler's latest calendar.
@@ -80,6 +95,7 @@ class Matches(Parser):
                     "status": fixture_status(match.get("Status"), match.get("MatchPhaseType")),
                     "home_score": match.get("HomeScore"),
                     "away_score": match.get("AwayScore"),
+                    "minute": match.get("PlayMinute"),
                 }
             )
         return rows
@@ -105,7 +121,10 @@ class Matches(Parser):
                 "home_club_id": home,
                 "away_club_id": away,
                 "kickoff_at": f["kickoff_at"],
-                "status": f["status"],
+                "status": "played"
+                if f["status"] == "live"
+                and ended(f.get("minute"), f["kickoff_at"], ctx.observed_at)
+                else f["status"],
                 "home_score": f["home_score"],
                 "away_score": f["away_score"],
                 **ctx.stamp(),
