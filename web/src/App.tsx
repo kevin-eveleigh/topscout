@@ -12,7 +12,7 @@ import { Verify } from "./pages/Verify";
 import { WeekPage } from "./pages/Week";
 
 const ICON = {
-  width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+  width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
   strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true,
 } as const;
 
