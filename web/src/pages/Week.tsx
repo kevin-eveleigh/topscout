@@ -168,7 +168,7 @@ function News({ week }: { week: Week }) {
             a.status !== "available" && a.reason ? REASON[a.reason] ?? null : null,
             a.status !== "available" && a.expected_return
               ? `terug rond ${new Date(a.expected_return).toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}`
-              : null,
+              : a.status === "out" ? "terugkeer nog onbekend" : null,
             `sinds ${stamp(a.changed_at)}`,
           ].filter(Boolean);
           return (
