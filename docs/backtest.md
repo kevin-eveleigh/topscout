@@ -282,19 +282,21 @@ A played match where a side has nobody with minutes yet is left out of the start
 scores (`left_out`), as the model leaves it out (4fa17b6). At our last fetch, 2026-10-12
 around 14:00 UTC (one to two days after kickoff), Scorito still had FEY–AZ, AJA–NEC and
 TEL–ADO live at 90+ minutes with every player at 0 minutes, though their points were in.
-We have no later look: from 2026-10-13 Cloudflare blocked the laptop agent on
-football.scorito.com. The first scoring read all their starters as unused: start log loss 0.446 live against 0.416 for
+We had no later look until 2026-10-16: Scorito had moved that API to
+sports-football.scorito.com and blocked the old host for everyone. The first scoring read all their starters as unused: start log loss 0.446 live against 0.416 for
 the shadow, which looked like a clear loss for the factors and wasn't.
 
 | Round | Player-rounds (left out) | Start log loss live / shadow | Top-60 mean live / shadow | Role log loss live / shadow |
 |---|---|---|---|---|
-| 8 (2026-10-16) | 320 (166) | **0.253** / 0.265 | 56.70 / **58.97** | 0.525 / **0.522** |
+| 8, three matches waiting (2026-10-16 09:30) | 320 (166) | **0.253** / 0.265 | 56.70 / **58.97** | 0.525 / **0.522** |
+| 8, complete (2026-10-16 12:00) | 486 (0) | **0.288** / 0.301 | 56.70 / **58.97** | 0.579 / **0.566** |
 
 Round 8 is split: the factors know better who starts (−4.5% start log loss), while v1's
 top 60 scored 2.3 points more each. One round is noise for the top-60 mean (one player's
 haul moves it by a point), so the factors stay live (the owner's principle: a better start
-chance is worth showing). The three matches count once we fetch their minutes (the agent
-was blocked from 2026-10-13); rescore then, and judge over several rounds before switching anything.
+chance is worth showing). With the three matches in (the agent fetches them from Scorito's
+renamed host, sports-football.scorito.com, since 2026-10-16) the split holds; judge over
+several rounds before switching anything.
 
 ### Ideas 8 and 9: expected goals from FotMob (owner, 2026-10-10)
 
