@@ -2,9 +2,11 @@
 fetch, so a round's match list learned this run is used this run), upload each payload,
 and stop at the request cap. launchd starts a run every 30 minutes.
 
-On a Cloudflare challenge the agent backs off for 6 hours instead of retrying: this is
-the only IP that fetches Scorito (D17), and hammering it would get it blocked.
-It reports the block to the server (`/ingest/blocked`), which alerts the owner.
+On a Cloudflare challenge or block page the agent leaves that host alone for 6 hours
+instead of retrying: this is the only IP that fetches Scorito (D17). The other hosts go
+on (2026-10-13: football.scorito.com blocked us, and one global backoff also stopped the
+prices and points from footballmanager-query.scorito.com for days). It reports the block
+to the server (`/ingest/blocked`), which alerts the owner.
 """
 
 from __future__ import annotations
@@ -76,10 +78,8 @@ def run_once(
     summary = Summary()
     state = config.state()
     now = clock()
-    if state.blocked_until and now < state.blocked_until:
-        summary.stopped = f"backing off until {state.blocked_until:%Y-%m-%d %H:%M} UTC"
-        log.warning(summary.stopped)
-        return summary
+    for host, until in state.blocked_hosts(now).items():
+        log.warning("backing off %s until %s UTC", host, f"{until:%Y-%m-%d %H:%M}")
     token = token or keychain.get(config.account)
     if not token:
         raise SystemExit(f"no ingest token for {config.account}: run `topscout agent set-token`")
@@ -93,10 +93,17 @@ def run_once(
             return summary
         attempted: set[str] = set()
         while summary.fetched < config.max_requests:
+            blocked = state.blocked_hosts(clock())
             due = [
-                d for d in planner(state, config.season, clock()) if d.request.key not in attempted
+                d
+                for d in planner(state, config.season, clock())
+                if d.request.key not in attempted and d.request.host not in blocked
             ]
             if not due:
+                if blocked and not summary.fetched and summary.stopped is None:
+                    summary.stopped = "backing off " + ", ".join(
+                        f"{h} until {u:%Y-%m-%d %H:%M} UTC" for h, u in sorted(blocked.items())
+                    )
                 break
             job = due[0]
             attempted.add(job.request.key)
@@ -105,14 +112,14 @@ def run_once(
             try:
                 fetched = base.fetch(job.request, http)
             except base.Blocked as exc:
-                state.blocked_until = clock() + BACKOFF_WHEN_BLOCKED
+                until = clock() + BACKOFF_WHEN_BLOCKED
+                state.blocked[job.request.host] = until
                 state.last_error = str(exc)
                 summary.stopped = f"blocked: {exc}"
-                log.error("Scorito challenged this IP (%s); backing off 6 h", exc)
-                uploader.report_blocked(
-                    job.request.adapter, job.request.host, str(exc), state.blocked_until
-                )
-                break
+                log.error("Scorito blocked this IP (%s); leaving %s alone for 6 h", exc,
+                          job.request.host)  # fmt: skip
+                uploader.report_blocked(job.request.adapter, job.request.host, str(exc), until)
+                continue
             except base.NotFound:
                 state.fetched[job.request.key] = clock().isoformat()  # ask again after the TTL
                 continue

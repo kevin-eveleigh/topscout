@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -132,7 +133,8 @@ def test_a_finished_match_gets_its_lineups_and_points_once_more_after_it(tmp_pat
 # --- whole runs ---------------------------------------------------------------------------
 
 
-def scorito_standin(requests_seen: list[str], *, block: bool = False):
+def scorito_standin(requests_seen: list[str], *, block: bool | set[str] = False):
+    """Serves the legacy payloads; `block` blocks every host (True) or the given ones."""
     routes = [
         (r"/marketstructure/312$", "market_structure"),
         (r"/gamePhase/312$", "game_phases"),
@@ -150,7 +152,7 @@ def scorito_standin(requests_seen: list[str], *, block: bool = False):
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests_seen.append(str(request.url))
-        if block:
+        if block is True or (block and request.url.host in block):
             return httpx.Response(403, text="<html>Just a moment...</html>",
                                   headers={"content-type": "text/html"})  # fmt: skip
         for pattern, name in routes:
@@ -234,7 +236,7 @@ def test_a_bot_challenge_backs_off(tmp_path, token):
     )
     assert summary.stopped.startswith("blocked") and len(seen) == 1
     state = State.load(tmp_path / "state.json")
-    assert state.blocked_until == NOW + timedelta(hours=6)
+    assert state.blocked == {"platform.scorito.com": NOW + timedelta(hours=6)}
     later = run_once(
         config(tmp_path),
         token=token,
@@ -279,6 +281,51 @@ def test_a_block_alerts_the_owner_and_the_next_payload_from_that_host_resolves_i
     assert alerts.open_alerts(session, "agent_blocked") == []
 
 
+def test_a_block_on_one_host_leaves_the_others_fetching(tmp_path, token, session):
+    """2026-10-13 on: football.scorito.com blocked us, and one global backoff also kept
+    the prices and points (footballmanager-query.scorito.com) away for days."""
+    seen: list[str] = []
+    football = scorito.FOOTBALL.removeprefix("https://")
+    summary = run_once(
+        config(tmp_path, max_requests=200),
+        token=token,
+        scorito_http=scorito_standin(seen, block={football}),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    state = State.load(tmp_path / "state.json")
+    assert state.blocked == {football: NOW + timedelta(hours=6)}
+    assert sum(football in u for u in seen) == 1  # asked once, then left alone
+    got = {r.source for r in session.scalars(select(m.RawPayload))}
+    assert {"scorito.market_structure", "scorito.prices", "scorito.points"} <= got
+    assert not any(s in got for s in ("scorito.teams", "scorito.team_players"))
+    assert summary.stopped.startswith("blocked")
+
+    # An hour on, the other hosts are polled as their TTLs say; football stays alone.
+    later: list[str] = []
+    run_once(
+        config(tmp_path, max_requests=200),
+        token=token,
+        scorito_http=scorito_standin(later, block={football}),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW + timedelta(hours=1),
+        sleep=lambda s: None,
+    )
+    assert not any(football in u for u in later)
+
+
+def test_the_old_global_backoff_carries_over_to_its_host(tmp_path):
+    (tmp_path / "state.json").write_text(json.dumps({
+        "blocked_until": "2026-10-16T12:08:56+00:00",
+        "last_error": "scorito.teams: HTTP 403 challenge from football.scorito.com",
+    }))  # fmt: skip
+    state = State.load(tmp_path / "state.json")
+    assert state.blocked == {"football.scorito.com": datetime(2026, 10, 16, 12, 8, 56, tzinfo=UTC)}
+    state.save()
+    assert "blocked_until" not in json.loads((tmp_path / "state.json").read_text())
+
+
 def test_a_failed_block_report_never_stops_the_backoff(tmp_path, token):
     down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
     summary = run_once(
@@ -290,7 +337,9 @@ def test_a_failed_block_report_never_stops_the_backoff(tmp_path, token):
         sleep=lambda s: None,
     )
     assert summary.stopped.startswith("blocked")
-    assert State.load(tmp_path / "state.json").blocked_until == NOW + timedelta(hours=6)
+    assert State.load(tmp_path / "state.json").blocked == {
+        "platform.scorito.com": NOW + timedelta(hours=6)
+    }
 
 
 def test_a_server_outage_spools_and_nothing_is_fetched_twice(tmp_path, token, session):

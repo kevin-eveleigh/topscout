@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -37,7 +38,9 @@ class State:
     rounds: list[RoundInfo] = field(default_factory=list)
     round_matches: dict[int, list[int]] = field(default_factory=dict)
     kickoffs: dict[int, tuple[datetime | None, bool]] = field(default_factory=dict)
-    blocked_until: datetime | None = None
+    # Host -> until when we leave it alone: a block on one Scorito host (2026-10-13:
+    # football.scorito.com) must not stop the others (prices, points, deadlines).
+    blocked: dict[str, datetime] = field(default_factory=dict)
     last_run: datetime | None = None
     last_upload: datetime | None = None
     last_error: str | None = None
@@ -46,6 +49,9 @@ class State:
 
     def last_fetch(self, key: str) -> datetime | None:
         return utc(self.fetched.get(key))
+
+    def blocked_hosts(self, now: datetime) -> dict[str, datetime]:
+        return {h: until for h, until in self.blocked.items() if now < until}
 
     def kickoff(self, match_id: int) -> tuple[datetime | None, bool]:
         return self.kickoffs.get(match_id, (None, False))
@@ -81,7 +87,7 @@ class State:
             ],
             "round_matches": {str(k): v for k, v in self.round_matches.items()},
             "kickoffs": {str(k): [_iso(t), done] for k, (t, done) in self.kickoffs.items()},
-            "blocked_until": _iso(self.blocked_until),
+            "blocked": {h: _iso(until) for h, until in self.blocked.items()},
             "last_run": _iso(self.last_run),
             "last_upload": _iso(self.last_upload),
             "last_error": self.last_error,
@@ -117,8 +123,19 @@ class State:
             kickoffs={
                 int(k): (utc(t), bool(done)) for k, (t, done) in data.get("kickoffs", {}).items()
             },
-            blocked_until=utc(data.get("blocked_until")),
+            blocked=_blocked(data),
             last_run=utc(data.get("last_run")),
             last_upload=utc(data.get("last_upload")),
             last_error=data.get("last_error"),
         )
+
+
+def _blocked(data: dict[str, Any]) -> dict[str, datetime]:
+    out = {h: utc(t) for h, t in (data.get("blocked") or {}).items() if t}
+    # Before 2026-10-16 one `blocked_until` stopped everything; it belongs to the host
+    # the last error names ("... challenge from football.scorito.com").
+    legacy = utc(data.get("blocked_until"))
+    host = re.search(r"from (\S+)$", data.get("last_error") or "")
+    if legacy and host and host.group(1) not in out:
+        out[host.group(1)] = legacy
+    return out
