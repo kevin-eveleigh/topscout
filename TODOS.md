@@ -93,8 +93,11 @@ as a live shadow. Left:
   385 h (a deadline change 16 days late). Fix: replay at `fetched_at`, and re-apply a
   payload that came back after the one it replaced (A, B, A again: A at B's last
   sighting, the earliest we know it was back), with tests for that order.
-- **Injury pages are stored on almost every fetch.** blessuresenschorsingen changes
-  between most 30-minute fetches, about 160 kB compressed each: some 3 GB a year (25 GB
-  free on 2026-09-25). Strip the volatile markup before hashing, or prune old payloads
-  once their parse is settled.
+- **Pruning old injury pages, if storage ever needs it.** Since 2026-10-16
+  blessuresenschorsingen is hashed over its injury cards (`ingest/sources/fingerprint.py`):
+  a load that differs only in widgets, relative times or the days-out counter is a
+  duplicate. On 2026-10-16's 30 stored copies that is 13, with no change in the cards
+  lost: from about 3 GB a year to about 1.3 GB. The raw history stays for analysis and
+  backtests; pruning (old payloads whose parse is settled) waits until the disk asks
+  for it.
 

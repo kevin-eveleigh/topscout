@@ -15,6 +15,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from topscout.ingest.sources import fingerprint
+
 USER_AGENT = "TopScout/0.1 (+https://topscout.keyup.nl; private fantasy tool)"
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 
@@ -82,7 +84,9 @@ class Fetched:
 
     @property
     def content_hash(self) -> str:
-        return sha256(self.body)
+        """Over the body, or over the part a noisy source's information is in
+        (`fingerprint`): a load that differs only in noise is a duplicate."""
+        return fingerprint.content_hash(self.adapter, self.body)
 
     @property
     def params_hash(self) -> str:

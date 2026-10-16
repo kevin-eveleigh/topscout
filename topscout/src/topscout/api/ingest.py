@@ -37,7 +37,8 @@ from topscout.core import alerts, jobs, tokens
 from topscout.core.db import session_scope
 from topscout.ingest import service
 from topscout.ingest.sources import HOSTS
-from topscout.ingest.sources.base import Fetched, sha256
+from topscout.ingest.sources.base import Fetched
+from topscout.ingest.sources.fingerprint import content_hash
 from topscout.settings import settings
 
 log = logging.getLogger(__name__)
@@ -193,7 +194,7 @@ async def ingest(
     parts = urlsplit(upload.endpoint)
     if parts.scheme != "https" or parts.netloc not in hosts:
         raise HTTPException(422, f"endpoint host not allowed for {upload.adapter}")
-    if upload.content_hash and upload.content_hash != sha256(body):
+    if upload.content_hash and upload.content_hash != content_hash(upload.adapter, body):
         raise HTTPException(422, "content_hash does not match the body")
     fetched_at = upload.fetched_at
     if fetched_at.tzinfo is None:
