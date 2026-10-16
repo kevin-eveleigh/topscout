@@ -220,11 +220,11 @@ def test_each_scorito_host_has_its_own_staleness(client, token, session):
     session.commit()
     result = {f.key: f for f in freshness.check(session, t0 + timedelta(hours=1))}
     assert not result["agent"].stale
-    assert result["agent:football.scorito.com"].stale
+    assert result["agent:sports-football.scorito.com"].stale
     assert result["agent:footballmanager-query.scorito.com"].stale
     open_ = {a.key: a for a in alerts.open_alerts(session, "stale")}
-    assert open_["agent:football.scorito.com"].severity == "critical"
-    assert "football.scorito.com" in open_["agent:football.scorito.com"].summary
+    assert open_["agent:sports-football.scorito.com"].severity == "critical"
+    assert "sports-football.scorito.com" in open_["agent:sports-football.scorito.com"].summary
 
 
 def report(client, token, **override):

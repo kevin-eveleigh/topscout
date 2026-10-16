@@ -17,8 +17,14 @@ from topscout.ingest.sources.base import Request
 
 PLATFORM = "https://platform.scorito.com"
 MANAGER = "https://footballmanager-query.scorito.com"
-FOOTBALL = "https://football.scorito.com"
-HOSTS = frozenset(h.removeprefix("https://") for h in (PLATFORM, MANAGER, FOOTBALL))
+# Scorito renamed football.scorito.com/footballGeneric/v2.0 to sports-football.scorito.com/v1
+# (same JSON). The old host has served Cloudflare's block page to everyone since
+# 2026-10-13; payloads stored from it stay valid, so it stays an allowed host.
+FOOTBALL = "https://sports-football.scorito.com"
+LEGACY_FOOTBALL = "https://football.scorito.com"
+HOSTS = frozenset(
+    h.removeprefix("https://") for h in (PLATFORM, MANAGER, FOOTBALL, LEGACY_FOOTBALL)
+)
 
 MARKET_STRUCTURE = "scorito.market_structure"
 GAME_PHASES = "scorito.game_phases"
@@ -77,13 +83,11 @@ def round_matches(s: Season, round_id: int) -> Request:
 
 
 def teams(s: Season) -> Request:
-    return Request(TEAMS, f"{FOOTBALL}/footballGeneric/v2.0/teams/event/{s.event_id}", s.ids)
+    return Request(TEAMS, f"{FOOTBALL}/v1/teams/event/{s.event_id}", s.ids)
 
 
 def team_players(s: Season) -> Request:
-    return Request(
-        TEAM_PLAYERS, f"{FOOTBALL}/footballGeneric/v2.0/teamplayer/event/{s.event_id}", s.ids
-    )
+    return Request(TEAM_PLAYERS, f"{FOOTBALL}/v1/teamplayer/event/{s.event_id}", s.ids)
 
 
 def prices(s: Season) -> Request:
@@ -95,7 +99,7 @@ def matches(s: Season, round_id: int, match_ids: list[int]) -> Request:
     query = "&".join(f"matchIds={i}" for i in ids)
     return Request(
         MATCHES,
-        f"{FOOTBALL}/footballGeneric/v2.0/matches?{query}",
+        f"{FOOTBALL}/v1/matches?{query}",
         {**s.ids, "market_round_id": round_id, "match_ids": ids},
     )
 
@@ -103,7 +107,7 @@ def matches(s: Season, round_id: int, match_ids: list[int]) -> Request:
 def match_overview(s: Season, round_id: int, match_id: int) -> Request:
     return Request(
         MATCH_OVERVIEW,
-        f"{FOOTBALL}/footballGeneric/v2.0/matchoverview/{match_id}",
+        f"{FOOTBALL}/v1/matchoverview/{match_id}",
         {**s.ids, "market_round_id": round_id, "match_id": match_id},
     )
 
@@ -117,9 +121,11 @@ def points(s: Season, round_id: int) -> Request:
 
 
 def availability(s: Season, round_id: int) -> Request:
+    """Not polled since 2026-10-16: it answered 404 for every round from 2026-09-23 on
+    (the injury sites carry availability), and it stays on the old host's path."""
     return Request(
         AVAILABILITY,
-        f"{FOOTBALL}/footballGeneric/v2.0/playeravailability/{s.market_id}/{round_id}",
+        f"{LEGACY_FOOTBALL}/footballGeneric/v2.0/playeravailability/{s.market_id}/{round_id}",
         {**s.ids, "market_round_id": round_id},
     )
 

@@ -4,7 +4,7 @@ Scorito's terms likely forbid automated extraction, so volume stays modest: each
 endpoint has a TTL, tightened only near a deadline and while a round is being played.
 
 - Last 48 h before a deadline: prices every 3 h, the calendar every 2 h.
-- Last 2 h: the calendar, the round's kickoffs and availability every 30 min (a
+- Last 2 h: the calendar and the round's kickoffs every 30 min (a
   postponed first match moves the deadline).
 - From 50 minutes before the first kickoff: that match's overview every 10 minutes,
   because Scorito publishes the lineups 30-45 minutes ahead.
@@ -105,8 +105,8 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
         add(scorito.round_matches(season, r.id), D, "fixtures")
 
     if nxt is not None:
-        add(scorito.availability(season, nxt.id), 30 * M if final else 2 * H if near else 12 * H,
-            "availability")  # fmt: skip
+        # Scorito's playeravailability is not polled: it answered 404 for every round
+        # from 2026-09-23 to 2026-10-16, about 37 wasted requests a round.
         ids = state.round_matches.get(nxt.id)
         if ids:
             add(scorito.matches(season, nxt.id, ids), 30 * M if final else 3 * H if near else D,

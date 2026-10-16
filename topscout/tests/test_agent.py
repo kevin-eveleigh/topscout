@@ -57,7 +57,8 @@ def test_the_plan_puts_what_matters_now_first(tmp_path):
     first_rounds = [d.request.params["market_round_id"] for d in due[5:15]]
     assert first_rounds[:2] == [7347, 7347]  # round 8, the next deadline
     assert 7346 in first_rounds  # round 7, being scored
-    assert names.index(scorito.AVAILABILITY) < names.index("scorito.round_enriched", 16)
+    # playeravailability answered 404 for every round: not polled since 2026-10-16.
+    assert scorito.AVAILABILITY not in names
     # The weekly sweep covers every round, once.
     assert names.count(scorito.ROUND_ENRICHED) == 34 and names.count(scorito.ROUND_MATCHES) == 34
     assert len({d.request.key for d in due}) == len(due)
@@ -69,14 +70,14 @@ def test_ttls_and_the_deadline_cadence(tmp_path):
         state.fetched[d.request.key] = NOW.isoformat()
     assert plan(state, SEASON, NOW + timedelta(hours=1)) == []
     later = adapters(plan(state, SEASON, NOW + timedelta(hours=13)))
-    assert set(later) == {scorito.MARKET_STRUCTURE, scorito.PRICES, scorito.AVAILABILITY}
+    assert set(later) == {scorito.MARKET_STRUCTURE, scorito.PRICES}
 
     # Within 48 h of round 8's deadline, prices every 3 h and the calendar every 2 h.
     near = datetime(2026, 10, 8, 18, tzinfo=UTC)
     for d in plan(state, SEASON, near):
         state.fetched[d.request.key] = near.isoformat()
     soon = adapters(plan(state, SEASON, near + timedelta(hours=3)))
-    assert {scorito.MARKET_STRUCTURE, scorito.PRICES, scorito.AVAILABILITY} <= set(soon)
+    assert {scorito.MARKET_STRUCTURE, scorito.PRICES} <= set(soon)
     assert scorito.TEAM_PLAYERS not in soon
 
 
@@ -199,13 +200,13 @@ def test_a_run_uploads_through_ingest_and_the_worker_parses_it(tmp_path, token, 
     )
     assert summary.stopped is None, summary
     # Structure, phases, teams, players, prices, 2 enriched, 1 round-match list, the round's
-    # matches, 9 overviews, its points and availability: everything the stand-in serves.
-    assert summary.fetched == 20 and summary.uploaded == {"stored": 20}
+    # matches, 9 overviews and its points: everything the stand-in serves but availability.
+    assert summary.fetched == 19 and summary.uploaded == {"stored": 19}
     assert len(seen) == len(set(seen))  # nothing asked twice in a run
 
-    assert run_parse_jobs(session) == 20
+    assert run_parse_jobs(session) == 19
     raws = session.scalars(select(m.RawPayload)).all()
-    assert len(raws) == 20 and all(r.fetched_by == "agent:laptop" for r in raws)
+    assert len(raws) == 19 and all(r.fetched_by == "agent:laptop" for r in raws)
     assert all(r.parsed_at and r.parse_error is None for r in raws), [
         (r.source, r.parse_error) for r in raws if r.parse_error
     ]
@@ -407,3 +408,22 @@ def test_a_backfill_fetches_a_finished_season_once(tmp_path):
         scorito.MATCH_OVERVIEW,
         scorito.POINTS,
     }
+
+
+def test_the_football_endpoints_use_scoritos_new_host():
+    """2026-10-16: football.scorito.com/footballGeneric/v2.0 became
+    sports-football.scorito.com/v1 (same JSON); the old host blocks everyone."""
+    urls = [
+        scorito.teams(SEASON).url,
+        scorito.team_players(SEASON).url,
+        scorito.matches(SEASON, 7347, [64720, 64569]).url,
+        scorito.match_overview(SEASON, 7347, 64720).url,
+    ]
+    assert urls == [
+        "https://sports-football.scorito.com/v1/teams/event/806",
+        "https://sports-football.scorito.com/v1/teamplayer/event/806",
+        "https://sports-football.scorito.com/v1/matches?matchIds=64569&matchIds=64720",
+        "https://sports-football.scorito.com/v1/matchoverview/64720",
+    ]
+    assert "sports-football.scorito.com" in scorito.HOSTS
+    assert "football.scorito.com" in scorito.HOSTS  # stored payloads stay valid
