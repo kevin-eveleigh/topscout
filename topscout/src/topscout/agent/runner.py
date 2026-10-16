@@ -56,6 +56,11 @@ class Config:
 @dataclass
 class Summary:
     fetched: int = 0
+    # Every Scorito request counts toward the cap and waits its turn, a 404 or a failed one
+    # too (until 2026-10-16 they did neither, and no log line said they happened).
+    asked: int = 0
+    not_found: int = 0
+    failed: int = 0
     uploaded: dict[str, int] = field(default_factory=dict)
     spool_sent: int = 0
     spool_left: int = 0
@@ -92,7 +97,7 @@ def run_once(
             summary.stopped = "server unavailable: spool not empty"
             return summary
         attempted: set[str] = set()
-        while summary.fetched < config.max_requests:
+        while summary.asked < config.max_requests:
             blocked = state.blocked_hosts(clock())
             due = [
                 d
@@ -100,15 +105,16 @@ def run_once(
                 if d.request.key not in attempted and d.request.host not in blocked
             ]
             if not due:
-                if blocked and not summary.fetched and summary.stopped is None:
+                if blocked and not summary.asked and summary.stopped is None:
                     summary.stopped = "backing off " + ", ".join(
                         f"{h} until {u:%Y-%m-%d %H:%M} UTC" for h, u in sorted(blocked.items())
                     )
                 break
             job = due[0]
             attempted.add(job.request.key)
-            if summary.fetched:
+            if summary.asked:
                 sleep(random.uniform(*config.delay))
+            summary.asked += 1
             try:
                 fetched = base.fetch(job.request, http)
             except base.Blocked as exc:
@@ -122,9 +128,13 @@ def run_once(
                 continue
             except base.NotFound:
                 state.fetched[job.request.key] = clock().isoformat()  # ask again after the TTL
+                summary.not_found += 1
+                log.info("%s %s (%s): 404, asking again after its TTL", job.request.adapter,
+                         job.request.params.get("market_round_id", ""), job.why)  # fmt: skip
                 continue
             except base.FetchError as exc:
                 state.last_error = str(exc)
+                summary.failed += 1
                 log.warning("fetch failed (%s): %s", job.why, exc)
                 continue
             summary.fetched += 1

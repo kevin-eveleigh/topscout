@@ -37,8 +37,9 @@ as a live shadow. Left:
   20% started and 50% came on (like the ~25% start rate measured for returners); nobody
   listed: 49% started. Confirmed lineups 98% right, predicted 86%. Confirmed lineups
   appeared 10–40 min before kickoff (median 25), so the T-30 alert often comes before
-  them; it did not at the one deadline match measured. Unmatched names: Dele Thomas
-  (N.E.C.), Ramazan Bayram (Fortuna Sittard, both sources). Neither source lists anyone
+  them; it did not at the one deadline match measured. Unmatched names (fixed 2026-10-16):
+  "Dele Thomas" is N.E.C.'s Ayodele Thomas (a new matching rule); Ramazan Bayram (Fortuna
+  Sittard) is off Scorito's market since 2026-08-10, listed apart in the audit. Neither source lists anyone
   from Telstar.
 - **Weigh the injury sources by their track record** once the audit has a few rounds of
   accuracy. For now blessuresenschorsingen leads and fcupdate fills
@@ -52,9 +53,6 @@ as a live shadow. Left:
   the golden-sub advice sells him. With Pepi back after 5 weeks, selling him lost ~118
   points instead of gaining 93. The card now says what it assumes; the fix is a
   data-fitted default length per reason, from the live signal history (round 8 on).
-- **Double rounds and postponements in the explanation.** The player detail explains the
-  first fixture of a round; a player with two matches shows only the first in full.
-
 ## Draft (slice 8, December)
 
 - **Expected goals for the second-half projections** (owner, 2026-10-10). The winter

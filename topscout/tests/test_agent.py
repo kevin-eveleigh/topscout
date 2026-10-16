@@ -134,8 +134,11 @@ def test_a_finished_match_gets_its_lineups_and_points_once_more_after_it(tmp_pat
 # --- whole runs ---------------------------------------------------------------------------
 
 
-def scorito_standin(requests_seen: list[str], *, block: bool | set[str] = False):
-    """Serves the legacy payloads; `block` blocks every host (True) or the given ones."""
+def scorito_standin(
+    requests_seen: list[str], *, block: bool | set[str] = False, missing: str | None = None
+):
+    """Serves the legacy payloads; `block` blocks every host (True) or the given ones, and
+    paths matching `missing` answer 404."""
     routes = [
         (r"/marketstructure/312$", "market_structure"),
         (r"/gamePhase/312$", "game_phases"),
@@ -157,6 +160,8 @@ def scorito_standin(requests_seen: list[str], *, block: bool | set[str] = False)
             return httpx.Response(403, text="<html>Just a moment...</html>",
                                   headers={"content-type": "text/html"})  # fmt: skip
         for pattern, name in routes:
+            if missing and re.search(missing, request.url.path):
+                break
             if re.search(pattern, request.url.path):
                 return httpx.Response(
                     200, content=body(name), headers={"content-type": "application/json"}
@@ -175,7 +180,8 @@ def token(session):
 
 
 def config(tmp_path, **kw) -> Config:
-    return Config(server="http://testserver", state_dir=tmp_path, delay=(0, 0), **kw)
+    kw.setdefault("delay", (0, 0))
+    return Config(server="http://testserver", state_dir=tmp_path, **kw)
 
 
 def uploader(tmp_path, token, http=None) -> Uploader:
@@ -408,6 +414,35 @@ def test_a_backfill_fetches_a_finished_season_once(tmp_path):
         scorito.MATCH_OVERVIEW,
         scorito.POINTS,
     }
+
+
+def test_a_404_is_logged_counted_and_waits_its_turn_like_any_request(tmp_path, token, caplog):
+    """Until 2026-10-16 a 404 left no log line, skipped the wait before the next request
+    and didn't count toward the cap (playeravailability: ~37 a round, all unseen)."""
+    sleeps: list[float] = []
+    caplog.set_level("INFO", logger="topscout.agent.runner")
+    summary = run_once(
+        config(tmp_path, max_requests=200, delay=(2.0, 2.0)),
+        token=token,
+        scorito_http=scorito_standin([], missing=r"/matchplayerpoints/"),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW,
+        sleep=sleeps.append,
+    )
+    # The stand-in serves round 7 only, so other rounds answer 404 too.
+    assert summary.not_found >= 1 and summary.asked == summary.fetched + summary.not_found
+    assert sleeps.count(2.0) == summary.asked - 1  # a wait before every request but the first
+    assert any("scorito.points" in r.message and "404" in r.message for r in caplog.records)
+
+    capped = run_once(
+        config(tmp_path / "capped", max_requests=3),
+        token=token,
+        scorito_http=scorito_standin([], block=True),
+        uploader=uploader(tmp_path / "capped", token),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert capped.asked <= 3
 
 
 def test_the_football_endpoints_use_scoritos_new_host():

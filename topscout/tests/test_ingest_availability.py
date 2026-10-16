@@ -12,7 +12,13 @@ from sqlalchemy import func, select
 from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.parsers.availability import Blessures, FcUpdate, Players, normalize
+from topscout.ingest.parsers.availability import (
+    Blessures,
+    FcUpdate,
+    Players,
+    match_name,
+    normalize,
+)
 
 from payloads import body, ingest, load
 
@@ -77,6 +83,17 @@ def test_name_matching_is_conservative(session):
     marquez = players.match("Iván Márquez Álvarez", fortuna)
     assert marquez is not None and players.match("Ivan Márquez", fortuna) == marquez
     assert normalize("Álex Pozo") == "alex pozo" and normalize("M. Šín") == "m sin"
+
+
+def test_a_short_first_name_that_ends_the_market_name_matches():
+    """blessuresenschorsingen lists N.E.C.'s Ayodele Thomas as "Dele Thomas" (2026-10)."""
+    rows = [(1, ["ayodele", "thomas"], 6), (2, ["nigel", "thomas"], 9), (3, ["dele", "alli"], 6)]
+    assert match_name(rows, "Dele Thomas", 6) == 1
+    assert match_name(rows, "Dele Thomas", None) == 1
+    assert match_name(rows, "Gel Thomas", 9) == 2  # "Nigel": the rule is generic
+    assert match_name(rows, "El Thomas", 6) is None  # two letters is too short to trust
+    # Two players it could be: no guess.
+    assert match_name([*rows, (4, ["kodele", "thomas"], 6)], "Dele Thomas", 6) is None
 
 
 def test_availability_is_a_change_stream(session):

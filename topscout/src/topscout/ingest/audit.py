@@ -2,8 +2,9 @@
 played. Deterministic and repeatable: `topscout audit signals --since r8`.
 
 - **Sources:** payloads, parse errors and the parser version per source.
-- **Coverage (now):** names no market player matches, players only one source lists,
-  and clubs a source lists nobody from.
+- **Coverage (now):** names no market player matches (apart from players Scorito took
+  off the market, listed on their own: nobody can pick them), players only one source
+  lists, and clubs a source lists nobody from.
 - **Accuracy (played rounds since `since`):** for every market player of a club that
   played, each source's statement standing at the round's deadline (what the advice
   used: listed, not voided by a match, `core.availability`), bucketed by status and play
@@ -34,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED, effective
+from topscout.ingest.parsers.availability import match_name, normalize
 
 SOURCES = ("blessuresenschorsingen", "fcupdate", "scorito")
 COMBINED = "combined"
@@ -139,6 +141,7 @@ def coverage(session: Session, season_id: int, now: datetime) -> dict:
     season_clubs = set(
         session.scalars(select(m.Fixture.home_club_id).where(m.Fixture.season_id == season_id))
     )
+    off_market = _off_market(session, season_id, now)
     listed_by: dict[int, set[str]] = defaultdict(set)
     for r in current:
         if r.player_id is not None and r.status != "available":
@@ -146,12 +149,22 @@ def coverage(session: Session, season_id: int, now: datetime) -> dict:
     out = {}
     for source in sorted(fresh):
         mine = [r for r in current if r.source == source]
+        gone = {
+            id(r): match_name(off_market, r.source_player_name, r.club_id)
+            for r in mine
+            if r.player_id is None
+        }
         out[source] = {
             "listed": len(mine),
             "unmatched": sorted(
                 f"{r.source_player_name} ({clubs.get(r.club_id, '?')})"
                 for r in mine
-                if r.player_id is None
+                if r.player_id is None and gone[id(r)] is None
+            ),
+            "off_market": sorted(
+                f"{names[gone[id(r)]]} ({clubs.get(r.club_id, '?')})"
+                for r in mine
+                if r.player_id is None and gone[id(r)] is not None
             ),
             "only_here": sorted(
                 f"{names[r.player_id]} ({r.status})"
@@ -166,6 +179,22 @@ def coverage(session: Session, season_id: int, now: datetime) -> dict:
             ),
         }
     return out
+
+
+def _off_market(session: Session, season_id: int, now: datetime) -> list:
+    """Players listed this season with no open listing now: (id, name tokens, last club)."""
+    L = m.MarketListing
+    open_now = select(L.player_id).where(
+        L.season_id == season_id, L.valid_from <= now, L.valid_to.is_(None) | (L.valid_to > now)
+    )
+    rows = session.execute(
+        select(L.player_id, m.Player.name, L.club_id)
+        .join(m.Player, m.Player.id == L.player_id)
+        .where(L.season_id == season_id, L.player_id.not_in(open_now))
+        .distinct(L.player_id)
+        .order_by(L.player_id, L.valid_from.desc())
+    ).all()
+    return [(pid, normalize(name).split(), club) for pid, name, club in rows]
 
 
 # --- accuracy against who played ----------------------------------------------------------------
@@ -447,6 +476,7 @@ def render(audit: dict) -> str:
         out.append(f"**{source}**: {c['listed']} listed.")
         for label, key in (
             ("Unmatched names", "unmatched"),
+            ("Not on the market (Scorito took them off)", "off_market"),
             ("Only this source lists", "only_here"),
             ("Clubs with nobody listed", "clubs_without"),
         ):

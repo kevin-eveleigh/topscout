@@ -219,6 +219,14 @@ def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int |
             and t[-len(tokens) + 1 :] == tokens[1:]
             and t[0].startswith(tokens[0])
         ),
+        # "Dele Thomas" for "Ayodele Thomas" (N.E.C., 2026-10): a short form that ends the
+        # first name, the same surname
+        lambda t: (
+            len(tokens) == 2 == len(t)
+            and len(tokens[0]) >= 3
+            and t[1] == tokens[1]
+            and t[0].endswith(tokens[0])
+        ),
         lambda t: t[-1] == tokens[-1] and (len(tokens) == 1 or t[0][0] == tokens[0][0]),
     ]
     for pool in (candidates, rows) if club_id is not None else (rows,):
@@ -374,10 +382,11 @@ class WebAvailability(AvailabilityParser):
 class Blessures(WebAvailability):
     """blessuresenschorsingen.nl: one card per player, with the club code, "Status OUT"
     or a play probability ("25%"), the reason and an expected return. Version 2: a name
-    that starts a longer market name matches (`Players.match`)."""
+    that starts a longer market name matches (`Players.match`). Version 3: a short first
+    name that ends the market's ("Dele" for "Ayodele")."""
 
     adapter = web.BLESSURES
-    version = 2
+    version = 3
     source = provenance = "blessuresenschorsingen"
     # Their club codes, where they differ from Scorito's.
     CLUB_ALIASES: ClassVar[dict[str, str]] = {"AZA": "AZ"}
@@ -428,10 +437,11 @@ class FcUpdate(WebAvailability):
     unavailable; "niet fit" reads as doubtful. A return date before the injury's own start
     ("Sinds") is a typo on the page (Schouten, 2026-09-25: since 04-04-2026, back
     03-01-2026) and reads as no date. Version 2: that check. Version 3: a name that starts
-    a longer market name matches (`Players.match`)."""
+    a longer market name matches (`Players.match`). Version 4: a short first name that ends
+    the market's ("Dele" for "Ayodele")."""
 
     adapter = web.FCUPDATE
-    version = 3
+    version = 4
     source = provenance = "fcupdate"
     CLUBS: ClassVar[dict[str, str]] = {
         "ado": "ADO", "ajax": "AJA", "az": "AZ", "cambuur": "CAM", "excelsior": "EXC",

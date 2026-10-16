@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from topscout.core import models as m
 from topscout.ingest import audit
@@ -88,3 +88,25 @@ def test_a_match_without_its_minutes_yet_waits_and_rn_starts_at_round_n(session)
     assert f.id not in {r["fixture"] for r in report["lineups"]}
     assert len(report["lineups"]) == len(world.fixtures[6]) - 1
     assert "Left out until Scorito fills in their minutes (1)" in audit.render(report)
+
+
+def test_a_name_scorito_took_off_the_market_is_not_unmatched(session):
+    """Fortuna's Ramazan Bayram (2026-10): both sites list him, Scorito dropped him from the
+    market on 2026-08-10. Nobody can pick him, so he isn't an unknown name."""
+    world = pw.build(session, played_rounds=6)
+    gone, club = world.players[(1, 5)], world.clubs[1]
+    listing = session.scalar(select(m.MarketListing).where(m.MarketListing.player_id == gone.id))
+    listing.valid_to = pw.deadline(5)
+    at = pw.deadline(6) - timedelta(days=1)
+    session.add_all([
+        m.AvailabilitySignal(
+            season_id=world.season.id, player_id=None, source="fcupdate", subject=name,
+            source_player_name=name, club_id=club.id, status="out", observed_at=at,
+            last_seen_at=at, content_hash=name, provenance="fcupdate",
+        )
+        for name in (gone.name, "Nobody Atall")
+    ])  # fmt: skip
+    session.flush()
+    c = audit.run(session, SINCE, pw.deadline(8))["coverage"]["fcupdate"]
+    assert c["off_market"] == [f"{gone.name} ({club.name})"]
+    assert c["unmatched"] == [f"Nobody Atall ({club.name})"]
