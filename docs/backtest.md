@@ -278,6 +278,22 @@ shadowed idea 1's fade; since idea 7 went live the same day, the shadow is v1
 (`{"calibration": ""}`). `uv run topscout backtest live` scores the last live and shadow
 run before each played round's deadline on start log loss and the top-60 mean.
 
+A played match where a side has nobody with minutes yet is left out of the start and role
+scores (`left_out`), as the model leaves it out (4fa17b6). Scorito still had FEY–AZ,
+AJA–NEC and TEL–ADO at 0 minutes for every player six days after round 8, and the first
+scoring read all their starters as unused: start log loss 0.446 live against 0.416 for
+the shadow, which looked like a clear loss for the factors and wasn't.
+
+| Round | Player-rounds (left out) | Start log loss live / shadow | Top-60 mean live / shadow | Role log loss live / shadow |
+|---|---|---|---|---|
+| 8 (2026-10-16) | 320 (166) | **0.253** / 0.265 | 56.70 / **58.97** | 0.525 / **0.522** |
+
+Round 8 is split: the factors know better who starts (−4.5% start log loss), while v1's
+top 60 scored 2.3 points more each. One round is noise for the top-60 mean (one player's
+haul moves it by a point), so the factors stay live (the owner's principle: a better start
+chance is worth showing). The three matches count once Scorito fills in their minutes;
+rescore then, and judge over several rounds before switching anything.
+
 ### Ideas 8 and 9: expected goals from FotMob (owner, 2026-10-10)
 
 The Laravel model used FootyStats xG and dropped it at the season switch: season totals

@@ -11,14 +11,31 @@ losers too). Live since 2026-09-26: v1 plus fitted situation factors (idea 7), w
 as a live shadow. Left:
 
 - **Score the shadow from round 8** (`topscout backtest live`) and switch back if the
-  factors do worse on live rounds (`TOPSCOUT_PROJECTION_CALIBRATION=`).
+  factors do worse on live rounds (`TOPSCOUT_PROJECTION_CALIBRATION=`). Round 8
+  (2026-10-16, `docs/backtest.md`): split, the factors win on start log loss and v1 on
+  the top-60 mean. Keep scoring each round; rescore round 8 once Scorito fills in the
+  minutes of FEY–AZ, AJA–NEC and TEL–ADO.
+- **Scorito leaves a match at 0 minutes for days.** Round 8's three matches still had
+  every player at 0 minutes (with points) on 2026-10-16. The model, the audit and the
+  live scoring leave such a match out of who plays until then. If Scorito never fills
+  them, FotMob's per-player minutes (`appearance_xg`) could stand in for minutes and
+  started.
 - **Refit the situation factors on more seasons** (2024-25 and 2025-26), judged on
   2026-27's live rounds, never on the folds it was fitted on.
 - **Availability and lineup rules, validated.** The doubtful default (0.5), the 10-day
   horizon, the predicted-lineup nudge (halfway to 0.9 / 0.1) and the confirmed-bench sub
   chance (0.4) were set by hand: no injury or lineup history exists anywhere
   (sportsgambler keeps no archive). Refit them on the rounds captured live, from round 8,
-  with `topscout audit signals`; say so plainly while there are too few.
+  with `topscout audit signals`; say so plainly while there are too few. **Round 8
+  (2026-10-16, 6 matches): too few to refit.** "Out" held (42 players, none started, one
+  came on); doubtful with a return by kickoff: 6 players, none started, one came on
+  (the default 0.5 looks high, but 6 is nothing); listed as available again: 10 players,
+  20% started and 50% came on (like the ~25% start rate measured for returners); nobody
+  listed: 49% started. Confirmed lineups 98% right, predicted 86%. Confirmed lineups
+  appeared 10–40 min before kickoff (median 25), so the T-30 alert often comes before
+  them; it did not at the one deadline match measured. Unmatched names: Dele Thomas
+  (N.E.C.), Ramazan Bayram (Fortuna Sittard, both sources). Neither source lists anyone
+  from Telstar.
 - **Weigh the injury sources by their track record** once the audit has a few rounds of
   accuracy. For now blessuresenschorsingen leads and fcupdate fills
   (`core/availability.py`).
