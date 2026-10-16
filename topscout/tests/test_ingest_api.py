@@ -212,6 +212,59 @@ def test_agent_staleness_on_a_fake_clock(client, token, session):
     assert freshness.as_of(session) == back
 
 
+def test_each_scorito_host_has_its_own_staleness(client, token, session):
+    """The round deadlines (platform.scorito.com) kept "agent" fresh while Cloudflare
+    blocked football.scorito.com for days (2026-10-13 on)."""
+    t0 = (datetime.now(UTC) - timedelta(days=10)).replace(minute=0, second=0, microsecond=0)
+    post(client, token, upload(fetched_at=t0.isoformat()))
+    session.commit()
+    result = {f.key: f for f in freshness.check(session, t0 + timedelta(hours=1))}
+    assert not result["agent"].stale
+    assert result["agent:football.scorito.com"].stale
+    assert result["agent:footballmanager-query.scorito.com"].stale
+    open_ = {a.key: a for a in alerts.open_alerts(session, "stale")}
+    assert open_["agent:football.scorito.com"].severity == "critical"
+    assert "football.scorito.com" in open_["agent:football.scorito.com"].summary
+
+
+def report(client, token, **override):
+    doc = {"adapter": "scorito.teams", "host": "football.scorito.com",
+           "error": "scorito.teams: HTTP 403 challenge from football.scorito.com",
+           "until": "2026-10-16T12:08:00+00:00", **override}  # fmt: skip
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return client.post("/ingest/blocked", json=doc, headers=headers)
+
+
+def test_a_reported_block_opens_one_owner_alert_per_host(client, token, session):
+    assert report(client, None).status_code == 401
+    assert report(client, token, host="evil.example").status_code == 422
+    assert report(client, token, adapter="nope.x").status_code == 403
+    assert report(client, token, until="2026-10-16T12:08:00").status_code == 422
+    other = tokens.create(session, "box", ["fotmob."])
+    session.commit()
+    assert report(client, other).status_code == 403
+
+    assert report(client, token).json() == {"status": "alerted"}
+    # Six hours later, blocked again on another endpoint of the same host: still one
+    # alert, the same summary (so Telegram doesn't hear it twice), the new details.
+    again = report(client, token, adapter="scorito.team_players",
+                   until="2026-10-16T18:08:00+00:00")  # fmt: skip
+    assert again.status_code == 200
+    session.commit()
+    [alert] = alerts.open_alerts(session, "agent_blocked")
+    assert alert.key == "football.scorito.com" and alert.severity == "critical"
+    assert alert.summary.startswith("Scorito blocks the laptop agent on football.scorito.com")
+    assert alert.details["adapter"] == "scorito.team_players"
+
+    # A payload from another host leaves it open; one from that host resolves it.
+    post(client, token, upload())  # market_structure: platform.scorito.com
+    session.commit()
+    assert len(alerts.open_alerts(session, "agent_blocked")) == 1
+    post(client, token, upload("teams"))
+    session.commit()
+    assert alerts.open_alerts(session, "agent_blocked") == []
+
+
 def test_acknowledged_alerts_stop_failing_the_owner_check(session, monkeypatch):
     from topscout.worker import tasks
 

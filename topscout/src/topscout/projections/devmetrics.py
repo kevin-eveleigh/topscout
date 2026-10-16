@@ -22,8 +22,8 @@ idea is tried:
 
 A played match where a side has nobody with minutes yet is left out of the start and role
 scores (`left_out` counts them), as the model leaves it out of who plays: Scorito fills the
-minutes in when it processes a match, sometimes days later (round 8, 2026-10: FEY-AZ,
-AJA-NEC and TEL-ADO), and until then every starter reads as unused. Never the case in
+minutes in when it processes a match, sometimes a day or more later (round 8, 2026-10:
+FEY-AZ, AJA-NEC and TEL-ADO), and until then every starter reads as unused. Never the case in
 2024-25 or 2025-26, so no fold's numbers move.
 
 Nothing is stored: each fold's inputs are cut at its deadline by the as-of layer and

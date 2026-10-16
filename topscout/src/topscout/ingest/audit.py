@@ -18,8 +18,8 @@ played. Deterministic and repeatable: `topscout audit signals --since r8`.
 A round counts only once its appearances are in (the laptop agent fetches them), and only
 when its deadline falls after `since` (`--since r8` is round 7's deadline: round 8 on). A
 played match where a club has nobody with minutes yet is left out, as the model leaves it
-out (Scorito fills the minutes in when it processes a match, sometimes days later: round 8,
-FEY-AZ, AJA-NEC and TEL-ADO), and the report names it.
+out (Scorito fills the minutes in when it processes a match, sometimes a day or more later:
+round 8, FEY-AZ, AJA-NEC and TEL-ADO), and the report names it.
 """
 
 from __future__ import annotations

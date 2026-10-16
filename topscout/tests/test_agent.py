@@ -17,8 +17,8 @@ from topscout.agent.state import State
 from topscout.agent.upload import Uploader
 from topscout.api import ingest as ingest_api
 from topscout.api.app import app as api
+from topscout.core import alerts, tokens
 from topscout.core import models as m
-from topscout.core import tokens
 from topscout.ingest.sources import scorito
 
 from conftest import run_parse_jobs
@@ -244,6 +244,53 @@ def test_a_bot_challenge_backs_off(tmp_path, token):
         sleep=lambda s: None,
     )
     assert later.stopped.startswith("backing off") and len(seen) == 1
+
+
+def test_a_block_alerts_the_owner_and_the_next_payload_from_that_host_resolves_it(
+    tmp_path, token, session
+):
+    """2026-10-13 on: Cloudflare blocked football.scorito.com for days and nobody heard,
+    since the round deadlines from another host kept every check green."""
+    run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin([], block=True),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    session.commit()
+    [alert] = alerts.open_alerts(session, "agent_blocked")
+    host = scorito.PLATFORM.removeprefix("https://")  # the first request: the calendar
+    assert (alert.key, alert.severity) == (host, "critical")
+    assert "laptop agent" in alert.summary and host in alert.summary
+    assert alert.details["until"] == (NOW + timedelta(hours=6)).isoformat()
+    assert "403" in alert.details["error"]
+
+    run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin([]),
+        uploader=uploader(tmp_path, token),
+        clock=lambda: NOW + timedelta(hours=7),
+        sleep=lambda s: None,
+    )
+    session.commit()
+    assert alerts.open_alerts(session, "agent_blocked") == []
+
+
+def test_a_failed_block_report_never_stops_the_backoff(tmp_path, token):
+    down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    summary = run_once(
+        config(tmp_path),
+        token=token,
+        scorito_http=scorito_standin([], block=True),
+        uploader=uploader(tmp_path, token, http=down),
+        clock=lambda: NOW,
+        sleep=lambda s: None,
+    )
+    assert summary.stopped.startswith("blocked")
+    assert State.load(tmp_path / "state.json").blocked_until == NOW + timedelta(hours=6)
 
 
 def test_a_server_outage_spools_and_nothing_is_fetched_twice(tmp_path, token, session):

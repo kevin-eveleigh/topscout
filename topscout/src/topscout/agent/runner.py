@@ -4,6 +4,7 @@ and stop at the request cap. launchd starts a run every 30 minutes.
 
 On a Cloudflare challenge the agent backs off for 6 hours instead of retrying: this is
 the only IP that fetches Scorito (D17), and hammering it would get it blocked.
+It reports the block to the server (`/ingest/blocked`), which alerts the owner.
 """
 
 from __future__ import annotations
@@ -108,6 +109,9 @@ def run_once(
                 state.last_error = str(exc)
                 summary.stopped = f"blocked: {exc}"
                 log.error("Scorito challenged this IP (%s); backing off 6 h", exc)
+                uploader.report_blocked(
+                    job.request.adapter, job.request.host, str(exc), state.blocked_until
+                )
                 break
             except base.NotFound:
                 state.fetched[job.request.key] = clock().isoformat()  # ask again after the TTL

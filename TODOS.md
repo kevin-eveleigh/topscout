@@ -13,12 +13,16 @@ as a live shadow. Left:
 - **Score the shadow from round 8** (`topscout backtest live`) and switch back if the
   factors do worse on live rounds (`TOPSCOUT_PROJECTION_CALIBRATION=`). Round 8
   (2026-10-16, `docs/backtest.md`): split, the factors win on start log loss and v1 on
-  the top-60 mean. Keep scoring each round; rescore round 8 once Scorito fills in the
-  minutes of FEY–AZ, AJA–NEC and TEL–ADO.
-- **Scorito leaves a match at 0 minutes for days.** Round 8's three matches still had
-  every player at 0 minutes (with points) on 2026-10-16. The model, the audit and the
-  live scoring leave such a match out of who plays until then. If Scorito never fills
-  them, FotMob's per-player minutes (`appearance_xg`) could stand in for minutes and
+  the top-60 mean. Keep scoring each round; rescore round 8 once we have the minutes of
+  FEY–AZ, AJA–NEC and TEL–ADO.
+- **Scorito leaves a match live at 0 minutes for a day or more.** At our last fetch
+  (2026-10-12, about 14:00 UTC, one to two days after kickoff) round 8's three matches
+  were still live at 90+ minutes, every player at 0 minutes in `matchoverview`, while
+  `matchplayerpoints` already had their points. Whether Scorito has filled them in since
+  is unknown: from 2026-10-13 Cloudflare blocked the laptop agent on football.scorito.com
+  (HTTP 403, "Sorry, you have been blocked"). The model, the audit and the live scoring
+  leave such a match out of who plays until its minutes are in. If Scorito leaves one
+  for good, FotMob's per-player minutes (`appearance_xg`) could stand in for minutes and
   started.
 - **Refit the situation factors on more seasons** (2024-25 and 2025-26), judged on
   2026-27's live rounds, never on the folds it was fitted on.

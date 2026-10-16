@@ -13,6 +13,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +95,24 @@ class Uploader:
                 self.sleep(wait)
                 wait *= 4
         raise Unavailable(problem)
+
+    def report_blocked(self, adapter: str, host: str, error: str, until: datetime) -> bool:
+        """Tell the server a host blocked us, so the owner hears of it now (it opens an
+        owner alert). Best effort: a failed report is logged and the run goes on."""
+        try:
+            res = self.http.post(
+                self.url + "/blocked",
+                json={"adapter": adapter, "host": host, "error": error[:500],
+                      "until": until.isoformat()},
+                headers={"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT},
+            )  # fmt: skip
+        except httpx.HTTPError as exc:
+            log.warning("couldn't report the block (%s)", type(exc).__name__)
+            return False
+        if res.status_code != 200:
+            log.warning("couldn't report the block (HTTP %d)", res.status_code)
+            return False
+        return True
 
     def upload(self, fetched: Fetched) -> str:
         """Send one payload; on a transient failure, keep it in the spool."""

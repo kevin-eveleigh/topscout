@@ -279,9 +279,11 @@ shadowed idea 1's fade; since idea 7 went live the same day, the shadow is v1
 run before each played round's deadline on start log loss and the top-60 mean.
 
 A played match where a side has nobody with minutes yet is left out of the start and role
-scores (`left_out`), as the model leaves it out (4fa17b6). Scorito still had FEY–AZ,
-AJA–NEC and TEL–ADO at 0 minutes for every player six days after round 8, and the first
-scoring read all their starters as unused: start log loss 0.446 live against 0.416 for
+scores (`left_out`), as the model leaves it out (4fa17b6). At our last fetch, 2026-10-12
+around 14:00 UTC (one to two days after kickoff), Scorito still had FEY–AZ, AJA–NEC and
+TEL–ADO live at 90+ minutes with every player at 0 minutes, though their points were in.
+We have no later look: from 2026-10-13 Cloudflare blocked the laptop agent on
+football.scorito.com. The first scoring read all their starters as unused: start log loss 0.446 live against 0.416 for
 the shadow, which looked like a clear loss for the factors and wasn't.
 
 | Round | Player-rounds (left out) | Start log loss live / shadow | Top-60 mean live / shadow | Role log loss live / shadow |
@@ -291,8 +293,8 @@ the shadow, which looked like a clear loss for the factors and wasn't.
 Round 8 is split: the factors know better who starts (−4.5% start log loss), while v1's
 top 60 scored 2.3 points more each. One round is noise for the top-60 mean (one player's
 haul moves it by a point), so the factors stay live (the owner's principle: a better start
-chance is worth showing). The three matches count once Scorito fills in their minutes;
-rescore then, and judge over several rounds before switching anything.
+chance is worth showing). The three matches count once we fetch their minutes (the agent
+was blocked from 2026-10-13); rescore then, and judge over several rounds before switching anything.
 
 ### Ideas 8 and 9: expected goals from FotMob (owner, 2026-10-10)
 

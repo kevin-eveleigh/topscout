@@ -65,6 +65,38 @@
     "title": "AvailabilityOut",
     "type": "object"
    },
+   "BlockedReport": {
+    "properties": {
+     "adapter": {
+      "maxLength": 64,
+      "title": "Adapter",
+      "type": "string"
+     },
+     "error": {
+      "maxLength": 500,
+      "title": "Error",
+      "type": "string"
+     },
+     "host": {
+      "maxLength": 255,
+      "title": "Host",
+      "type": "string"
+     },
+     "until": {
+      "format": "date-time",
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "adapter",
+     "host",
+     "error",
+     "until"
+    ],
+    "title": "BlockedReport",
+    "type": "object"
+   },
    "Breakdown": {
     "description": "How the expected points were built (coach/explain.py).",
     "properties": {
@@ -2643,6 +2675,64 @@
      }
     },
     "summary": "Ingest"
+   }
+  },
+  "/ingest/blocked": {
+   "post": {
+    "operationId": "blocked_ingest_blocked_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockedReport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Blocked Ingest Blocked Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Blocked"
    }
   },
   "/ingest/whoami": {

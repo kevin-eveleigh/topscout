@@ -6,6 +6,12 @@
   `last_seen_at`. A new payload is stored and its parse is queued in the same commit.
 - Rate-limited per token, and more tightly per client address on bad credentials.
 - Bodies may be gzip-compressed (`Content-Encoding: gzip`), capped after decompression.
+
+`POST /ingest/blocked`: the agent reports that a host answered with a bot challenge or a
+block page. That opens a critical owner alert (`agent_blocked`, one per host), and the
+next payload uploaded from that host resolves it. Without it a block went unnoticed for
+days (2026-10-13 on: Cloudflare blocked football.scorito.com, while the round deadlines
+from platform.scorito.com kept every staleness check and the dead-man switch green).
 """
 
 from __future__ import annotations
@@ -27,7 +33,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from topscout.api.ratelimit import Buckets
-from topscout.core import jobs, tokens
+from topscout.core import alerts, jobs, tokens
 from topscout.core.db import session_scope
 from topscout.ingest import service
 from topscout.ingest.sources import HOSTS
@@ -40,6 +46,7 @@ router = APIRouter()
 PARSE_TASK = "parse_payload"
 PARSE_LOCK = "ingest-parse"  # one parse at a time, in upload order
 FUTURE_SLACK = timedelta(minutes=5)
+BLOCKED = "agent_blocked"
 
 
 class Upload(BaseModel):
@@ -50,6 +57,13 @@ class Upload(BaseModel):
     content_type: str = Field(default="application/json", max_length=64)
     content_hash: str | None = Field(default=None, max_length=64)
     body_b64: str
+
+
+class BlockedReport(BaseModel):
+    adapter: str = Field(max_length=64)
+    host: str = Field(max_length=255)
+    error: str = Field(max_length=500)
+    until: datetime
 
 
 def _limits() -> tuple[Buckets, Buckets]:
@@ -125,6 +139,8 @@ def _authenticate(request: Request, authorization: str | None):
 def _store(fetched: Fetched, fetched_by: str) -> tuple[service.Stored, str]:
     with session_scope() as session:
         stored = service.store(session, fetched, fetched_by)
+        # Data from a host is the proof a block on it has lifted.
+        alerts.resolve(session, BLOCKED, urlsplit(fetched.endpoint).netloc)
         args = {"raw_payload_id": stored.raw_payload_id}
         if not stored.needs_parse:
             parse = "not needed"
@@ -202,3 +218,38 @@ async def ingest(
         "raw_payload_id": stored.raw_payload_id,
         "parse": parse,
     }
+
+
+def _blocked(report: BlockedReport, token: str) -> None:
+    with session_scope() as session:
+        alerts.raise_alert(
+            session,
+            BLOCKED,
+            report.host,
+            f"Scorito blocks the {token} agent on {report.host}: nothing from it arrives. "
+            "The agent tries again every 6 hours; this resolves with the next payload.",
+            severity="critical",
+            details={
+                "adapter": report.adapter,
+                "error": report.error,
+                "until": report.until.isoformat(),
+            },
+        )
+
+
+@router.post("/ingest/blocked")
+async def blocked(
+    request: Request, report: BlockedReport, authorization: str | None = Header(default=None)
+) -> dict[str, Any]:
+    token_id, name, sources = await run_in_threadpool(_authenticate, request, authorization)
+    wait = per_token.take(f"token:{token_id}")
+    if wait:
+        raise _too_many(wait)
+    if not tokens.allows(sources, report.adapter):
+        raise HTTPException(403, f"token {name!r} may not report {report.adapter!r}")
+    if report.host not in HOSTS.get(report.adapter, frozenset()):
+        raise HTTPException(422, f"host not allowed for {report.adapter}")
+    if report.until.tzinfo is None:
+        raise HTTPException(422, "until needs a timezone")
+    await run_in_threadpool(_blocked, report, name)
+    return {"status": "alerted"}

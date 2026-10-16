@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from topscout.core import alerts
 from topscout.core.models import RawPayload
+from topscout.ingest.sources import scorito
 from topscout.settings import settings
 
 SEEN = func.coalesce(RawPayload.last_seen_at, RawPayload.fetched_at)
@@ -39,6 +41,22 @@ def watches() -> list[Watch]:
             RawPayload.fetched_by.like("agent:%"),
             timedelta(seconds=s.agent_stale_after_s),
             "critical",
+        ),
+        # Per Scorito host too: from 2026-10-13 Cloudflare blocked football.scorito.com
+        # while platform.scorito.com still answered, and the deadlines kept "agent"
+        # fresh for days. Each host is fetched at least daily by the agent's plan.
+        *(
+            Watch(
+                f"agent:{urlsplit(host).netloc}",
+                f"Scorito {what} ({urlsplit(host).netloc})",
+                RawPayload.endpoint.like(f"{host}/%"),
+                timedelta(seconds=s.agent_stale_after_s),
+                "critical",
+            )
+            for host, what in (
+                (scorito.FOOTBALL, "matches, lineups and players"),
+                (scorito.MANAGER, "prices and points"),
+            )
         ),
         # Deadlines come from Scorito through the agent (Edge cases: "Agent down").
         Watch(
