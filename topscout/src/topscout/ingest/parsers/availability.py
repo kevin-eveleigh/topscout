@@ -13,6 +13,7 @@ first). Unmatched names are kept with an empty player and surface in the admin v
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -30,6 +31,8 @@ from topscout.ingest.parsers.base import Context, ParseError, Parser, Report, se
 from topscout.ingest.parsers.scorito_game import _content
 from topscout.ingest.sources import scorito, web
 from topscout.ingest.sources.base import canonical, sha256
+
+log = logging.getLogger(__name__)
 
 # --- one statement, and applying a complete list of them ----------------------------------
 
@@ -383,10 +386,16 @@ class Blessures(WebAvailability):
     """blessuresenschorsingen.nl: one card per player, with the club code, "Status OUT"
     or a play probability ("25%"), the reason and an expected return. Version 2: a name
     that starts a longer market name matches (`Players.match`). Version 3: a short first
-    name that ends the market's ("Dele" for "Ayodele")."""
+    name that ends the market's ("Dele" for "Ayodele"). Version 4: the status comes from the
+    card's status pill (OUT or a recovery percentage), not from the text after "Status":
+    with an empty pill that was the player's role label (Basisspeler, Rotatiespeler,
+    Reservespeler, Sterspeler: how much he plays, nothing to do with fitness), and
+    "ROTATIESPELER" failed the whole page (Bárány, 2026-10-16). An empty pill with the
+    Twijfelgeval icon is doubtful without a percentage; any other card we can't read is
+    skipped with a warning."""
 
     adapter = web.BLESSURES
-    version = 3
+    version = 4
     source = provenance = "blessuresenschorsingen"
     # Their club codes, where they differ from Scorito's.
     CLUB_ALIASES: ClassVar[dict[str, str]] = {"AZA": "AZ"}
@@ -402,20 +411,26 @@ class Blessures(WebAvailability):
                 continue
             name = a.find("strong").get_text(strip=True)
             code = next((t.split("·")[0].strip() for t in texts if "·" in t), None)
-            status_text = texts[texts.index("Status") + 1].upper()
+            pill = a.find("span", class_=re.compile(r"\brounded-full\b"))
+            status_text = (pill.get_text(strip=True) if pill else "").upper()
             ret = next(
                 (texts[i + 1] for i, t in enumerate(texts) if t.startswith("Verw. terugkeer")),
                 "",
             )
             detail = next((t.removeprefix("- ").strip() for t in texts if t.startswith("- ")), "")
             icons = {img.get("alt") for img in a.find_all("img")}
+            prob: Decimal | None
             if status_text == "OUT":
                 status, prob = "out", Decimal(0)
-            elif status_text.endswith("%"):
+            elif re.fullmatch(r"\d{1,3}%", status_text):
                 prob = Decimal(status_text[:-1]) / 100
                 status = "out" if prob == 0 else ("available" if prob == 1 else "doubtful")
+            elif not status_text and "Twijfelgeval" in icons:
+                status, prob = "doubtful", None
             else:
-                raise ParseError(f"unknown status {status_text!r} for {name}")
+                log.warning("blessuresenschorsingen: skipped %s, unknown status %r", name,
+                            status_text)  # fmt: skip
+                continue
             reason = "suspension" if "Schorsing" in icons else reason_of(detail)
             out.append(
                 Entry(
@@ -423,7 +438,7 @@ class Blessures(WebAvailability):
                     club_code=self.CLUB_ALIASES.get(code, code) if code else None,
                     status=status,
                     reason=reason,
-                    play_probability=prob.quantize(Decimal("0.001")),
+                    play_probability=None if prob is None else prob.quantize(Decimal("0.001")),
                     expected_return=day(ret, fmt="%d/%m/%y"),
                     detail=detail or None,
                     source_key=a["href"].rsplit("-", 1)[-1],

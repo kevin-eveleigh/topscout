@@ -180,3 +180,35 @@ def test_names_rematch_when_the_market_pool_arrives(session):
     ).all()
     listed = [subject for subject, status in latest if status != "available"]
     assert sum(subject.startswith("player:") for subject in listed) > 60
+
+
+def test_the_status_comes_from_the_pill_never_from_the_role_label(caplog):
+    """2026-10-16 16:07: Donát Bárány's card had an empty status pill (doubtful, shown only
+    by the Twijfelgeval icon), so the text after "Status" was his role, "Rotatiespeler",
+    and that failed the whole page. The role (Basis-, Rotatie-, Reserve-, Sterspeler) says
+    how much he plays, nothing about fitness."""
+    card = (
+        '<a href="/{slug}-{id}"><img alt="{icon}"/><span>{club} · AAN</span>'
+        "<strong>{name}</strong><span>- {detail}</span><span>Status</span>"
+        '<span class="rounded-full px-2 py-0.5 text-tiny">{pill}</span><span>{detail}</span>'
+        '<div><img alt="{role}"/><span>{role}</span></div><span>|</span><span>AAN</span></a>'
+    )
+    cards = (
+        ("Donat Barany", "ADO", "Twijfelgeval", "", "", "Rotatiespeler"),
+        ("Steven Berghuis", "AJA", "Blessure", "OUT", "niet fit", "Basisspeler"),
+        ("Ryan Metu", "GRO", "Twijfelgeval", "50%", "niet fit", "Rotatiespeler"),
+        ("Odd One", "PSV", "Iets nieuws", "", "", "Sterspeler"),  # a shape we can't read
+    )
+    page = "<html><body>" + "".join(
+        card.format(slug=n.lower().replace(" ", "-"), id=i, name=n, club=c, icon=ic, pill=pl,
+                    detail=d, role=r)
+        for i, (n, c, ic, pl, d, r) in enumerate(cards, 1)
+    ) + "</body></html>"  # fmt: skip
+    caplog.set_level("WARNING", logger="topscout.ingest.parsers.availability")
+    got = {e.name: (e.status, e.play_probability) for e in Blessures().parse(page.encode(), {})}
+    assert got == {
+        "Donat Barany": ("doubtful", None),
+        "Steven Berghuis": ("out", Decimal("0.000")),
+        "Ryan Metu": ("doubtful", Decimal("0.500")),
+    }
+    assert any("Odd One" in r.message for r in caplog.records)  # skipped, with a warning
