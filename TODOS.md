@@ -79,13 +79,20 @@ as a live shadow. Left:
 
 ## Ingest
 
-- **A reparse stamps each payload at its last sighting.** `Context.observed_at` is the
-  payload's `last_seen_at`, which is right live (a page flipping back to old content is
-  news now) but, on a replay, dates a page that stood unchanged for days at the end of
-  that stretch. Harmless for the injury sites today (a page lasts about one fetch;
-  no flip-backs, checked 2026-09-25), but a reparse of long-lived payloads would hide
-  statements that stood at a deadline from the audit and the as-of layer. Fix: replay at
-  `fetched_at`, and re-apply a payload that came back at the end of the one it replaced.
+- **A reparse stamps each payload at its last sighting. Fix this before any reparse of
+  lineups, deadlines or matches** (`sportsgambler.*`, `scorito.market_structure`,
+  `scorito.matches`, `scorito.match_overview`). `Context.observed_at` is the payload's
+  `last_seen_at`, which is right live (a page flipping back to old content is news now)
+  but, on a replay, dates a page that stood unchanged at the end of that stretch. It
+  touches the rows stamped with it: injury statements, lineups, deadline changes and the
+  "ended" rule for matches; prices carry Scorito's own times. How long payloads stood
+  unchanged on prod (2026-10-16, longest): blessuresenschorsingen 3.5 h, fcupdate 0 h
+  (a new page every fetch), so injury reparses stay safe; sportsgambler.lineup 85 h (a
+  predicted lineup would be dated after kickoff and read as none), sportsgambler.list
+  208 h, scorito.match_overview 48 h, scorito.matches 457 h, scorito.market_structure
+  385 h (a deadline change 16 days late). Fix: replay at `fetched_at`, and re-apply a
+  payload that came back after the one it replaced (A, B, A again: A at B's last
+  sighting, the earliest we know it was back), with tests for that order.
 - **Injury pages are stored on almost every fetch.** blessuresenschorsingen changes
   between most 30-minute fetches, about 160 kB compressed each: some 3 GB a year (25 GB
   free on 2026-09-25). Strip the volatile markup before hashing, or prune old payloads
