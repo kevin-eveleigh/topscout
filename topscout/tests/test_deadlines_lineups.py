@@ -186,7 +186,8 @@ def test_the_last_two_hours_check_every_half_hour(tmp_path):
     for d in plan(state, SEASON, now - timedelta(minutes=35)):
         state.fetched[d.request.key] = (now - timedelta(minutes=35)).isoformat()
     due = {d.request.adapter for d in plan(state, SEASON, now)}
-    assert {scorito.MARKET_STRUCTURE, scorito.AVAILABILITY, scorito.MATCHES} <= due
+    assert {scorito.MARKET_STRUCTURE, scorito.MATCHES} <= due
+    assert scorito.AVAILABILITY not in due  # 404 for every round: not polled
     assert scorito.MATCH_OVERVIEW not in due  # lineups not out yet
 
 
