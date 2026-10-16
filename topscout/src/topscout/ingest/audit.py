@@ -15,7 +15,11 @@ played. Deterministic and repeatable: `topscout audit signals --since r8`.
 - **Contradictions:** statuses a source flipped back to within a week, and availability
   alerts that reversed within 48 hours.
 
-A round counts only once its appearances are in (the laptop agent fetches them).
+A round counts only once its appearances are in (the laptop agent fetches them), and only
+when its deadline falls after `since` (`--since r8` is round 7's deadline: round 8 on). A
+played match where a club has nobody with minutes yet is left out, as the model leaves it
+out (Scorito fills the minutes in when it processes a match, sometimes days later: round 8,
+FEY-AZ, AJA-NEC and TEL-ADO), and the report names it.
 """
 
 from __future__ import annotations
@@ -168,33 +172,59 @@ def coverage(session: Session, season_id: int, now: datetime) -> dict:
 
 
 def _played_rounds(session: Session, season_id: int, since: datetime) -> list[m.Round]:
-    F, A = m.Fixture, m.Appearance
+    F, A, R = m.Fixture, m.Appearance, m.Round
     with_apps = select(A.fixture_id).distinct()
-    ids = session.scalars(
-        select(F.round_id)
-        .where(
-            F.season_id == season_id,
-            F.status == "played",
-            F.kickoff_at >= since,
-            F.id.in_(with_apps),
+    return list(
+        session.scalars(
+            select(R)
+            .where(
+                R.season_id == season_id,
+                R.deadline_at > since,
+                R.id.in_(select(F.round_id).where(F.status == "played", F.id.in_(with_apps))),
+            )
+            .order_by(R.number)
         )
-        .distinct()
-    ).all()
-    return sorted((session.get(m.Round, i) for i in ids if i), key=lambda r: r.number)
+    )
+
+
+def _without_minutes(session: Session, fixtures: list[m.Fixture]) -> set[tuple[int, int]]:
+    """(fixture, club) of played matches where nobody of that club has minutes yet."""
+    A = m.Appearance
+    with_minutes = set(
+        session.execute(
+            select(A.fixture_id, A.club_id)
+            .where(A.fixture_id.in_([f.id for f in fixtures]), A.minutes > 0)
+            .distinct()
+        ).all()
+    )
+    return {
+        (f.id, c)
+        for f in fixtures
+        for c in (f.home_club_id, f.away_club_id)
+        if (f.id, c) not in with_minutes
+    }
 
 
 def accuracy(session: Session, season_id: int, since: datetime) -> dict:
     """Rows per (source, bucket): players, started, came on, didn't play; plus which
-    rounds were counted."""
+    rounds were counted and which matches wait for their minutes."""
     F, A, L = m.Fixture, m.Appearance, m.MarketListing
     table: dict[tuple[str, str], Counter] = defaultdict(Counter)
     rounds = _played_rounds(session, season_id, since)
+    waiting: list[int] = []
     for rnd in rounds:
         deadline = rnd.deadline_at
         fixtures = session.scalars(
             select(F).where(F.round_id == rnd.id, F.status == "played")
         ).all()
-        by_club = {c: f for f in fixtures for c in (f.home_club_id, f.away_club_id)}
+        pending = _without_minutes(session, fixtures)
+        waiting += sorted({fid for fid, _ in pending})
+        by_club = {
+            c: f
+            for f in fixtures
+            for c in (f.home_club_id, f.away_club_id)
+            if (f.id, c) not in pending
+        }
         pool = session.execute(
             select(L.player_id, L.club_id).where(
                 L.season_id == season_id,
@@ -237,6 +267,7 @@ def accuracy(session: Session, season_id: int, since: datetime) -> dict:
                 table[(source, bucket(s, f.kickoff_at))][outcome] += 1
     return {
         "rounds": [r.number for r in rounds],
+        "waiting": waiting,
         "rows": [
             {
                 "source": src,
@@ -257,17 +288,20 @@ def accuracy(session: Session, season_id: int, since: datetime) -> dict:
 def lineups(session: Session, season_id: int, since: datetime) -> list[dict]:
     F, A, Lu, Lp = m.Fixture, m.Appearance, m.Lineup, m.LineupPlayer
     rows = []
+    rounds = [r.id for r in _played_rounds(session, season_id, since)]
     fixtures = session.scalars(
         select(F)
         .where(
-            F.season_id == season_id,
+            F.round_id.in_(rounds),
             F.status == "played",
-            F.kickoff_at >= since,
             F.id.in_(select(A.fixture_id).distinct()),
         )
         .order_by(F.kickoff_at, F.id)
     ).all()
+    pending = {fid for fid, _ in _without_minutes(session, list(fixtures))}
     for f in fixtures:
+        if f.id in pending:
+            continue
         starters = set(
             session.scalars(
                 select(A.player_id).where(A.fixture_id == f.id, A.started, A.minutes > 0)
@@ -359,6 +393,12 @@ def contradictions(session: Session, season_id: int, since: datetime) -> dict:
 # --- the report ---------------------------------------------------------------------------------
 
 
+def _match_names(session: Session, fixture_ids: list[int]) -> list[str]:
+    clubs = dict(session.execute(select(m.Club.id, m.Club.name)).all())
+    fixtures = [session.get(m.Fixture, i) for i in fixture_ids]
+    return [f"{clubs[f.home_club_id]}–{clubs[f.away_club_id]}" for f in fixtures]
+
+
 def run(session: Session, since: datetime, now: datetime) -> dict:
     season = session.scalar(
         select(m.Season)
@@ -367,13 +407,15 @@ def run(session: Session, since: datetime, now: datetime) -> dict:
         .order_by(m.Round.deadline_at.desc())
         .limit(1)
     )
+    acc = accuracy(session, season.id, since)
     return {
         "since": since,
         "now": now,
         "season": season.id,
         "sources": sources(session),
         "coverage": coverage(session, season.id, now),
-        "accuracy": accuracy(session, season.id, since),
+        "accuracy": acc,
+        "waiting": _match_names(session, acc["waiting"]),
         "lineups": lineups(session, season.id, since),
         "contradictions": contradictions(session, season.id, since),
     }
@@ -420,6 +462,14 @@ def render(audit: dict) -> str:
             f"Rounds {', '.join(map(str, acc['rounds']))}. Each market player of a club that "
             "played, by the statement standing at the round's deadline.",
             "",
+        ]
+        if audit["waiting"]:
+            out += [
+                f"Left out until Scorito fills in their minutes ({len(audit['waiting'])}): "
+                f"{', '.join(audit['waiting'])}.",
+                "",
+            ]
+        out += [
             "| Source | Statement | Players | Started | Came on | Didn't play |",
             "|---|---|---|---|---|---|",
         ]

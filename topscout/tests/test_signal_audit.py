@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from sqlalchemy import update
+
 from topscout.core import models as m
 from topscout.ingest import audit
 
@@ -59,3 +61,30 @@ def test_the_audit_scores_statements_lineups_and_flips(session):
     text = audit.render(report)
     assert "| blessuresenschorsingen | doubtful 75% | 1 | 100% |" in text
     assert "confirmed**: 1 of" in text and "100% of named starters started" in text
+
+
+def test_a_match_without_its_minutes_yet_waits_and_rn_starts_at_round_n(session):
+    """Round 8, 2026-10: Scorito had FEY-AZ, AJA-NEC and TEL-ADO played with points but every
+    player at 0 minutes for days, and the audit read all their starters as unused (confirmed
+    lineups 73% right instead of 100%). `--since r8` is round 7's deadline: round 7 never
+    counts, its sources weren't collected yet."""
+    world = pw.build(session, played_rounds=6)
+    f = next(x for x in world.fixtures[6] if world.clubs[0].id in (x.home_club_id, x.away_club_id))
+    session.execute(
+        update(m.Appearance).where(m.Appearance.fixture_id == f.id).values(minutes=0, started=False)
+    )
+    seen = f.kickoff_at - timedelta(minutes=40)
+    session.add(m.Lineup(fixture_id=f.id, source="sportsgambler", kind="confirmed",
+                         observed_at=seen, last_seen_at=seen, content_hash="w",
+                         provenance="sportsgambler"))  # fmt: skip
+    session.flush()
+
+    report = audit.run(session, pw.deadline(5), pw.deadline(8))
+    assert report["accuracy"]["rounds"] == [6]
+    assert report["accuracy"]["waiting"] == [f.id]
+    per_club = len(world.players) // len(world.clubs)
+    rows = {(r["source"], r["bucket"]): r for r in report["accuracy"]["rows"]}
+    assert rows[("combined", "not listed")]["n"] == per_club * (len(world.clubs) - 2)
+    assert f.id not in {r["fixture"] for r in report["lineups"]}
+    assert len(report["lineups"]) == len(world.fixtures[6]) - 1
+    assert "Left out until Scorito fills in their minutes (1)" in audit.render(report)

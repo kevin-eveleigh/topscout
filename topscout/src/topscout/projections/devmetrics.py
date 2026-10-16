@@ -20,6 +20,12 @@ idea is tried:
   the "meestal tussen X en Y" range the web app shows (`coach.explain.outcome_range`);
   a true 10–90% range holds 80% with 10% on either side.
 
+A played match where a side has nobody with minutes yet is left out of the start and role
+scores (`left_out` counts them), as the model leaves it out of who plays: Scorito fills the
+minutes in when it processes a match, sometimes days later (round 8, 2026-10: FEY-AZ,
+AJA-NEC and TEL-ADO), and until then every starter reads as unused. Never the case in
+2024-25 or 2025-26, so no fold's numbers move.
+
 Nothing is stored: each fold's inputs are cut at its deadline by the as-of layer and
 projected in memory, so a comparison of variants costs a few minutes and no runs.
 """
@@ -50,6 +56,7 @@ class Metrics:
     start_ll: float = 0.0
     role_ll: float = 0.0
     n: int = 0
+    left_out: int = 0
     top: list[float] = field(default_factory=list)
     bands: dict[int, list[float]] = field(default_factory=lambda: defaultdict(lambda: [0, 0.0, 0]))
     # below, inside, above; for everyone and for likely starters (p_start >= 0.5)
@@ -65,6 +72,7 @@ class Metrics:
             "start_log_loss": round(self.start_ll / self.n, 5) if self.n else None,
             "role_log_loss": round(self.role_ll / self.n, 5) if self.n else None,
             "player_rounds": self.n,
+            "left_out": self.left_out,
             "top60_mean": round(sum(self.top) / len(self.top), 3) if self.top else None,
             "returning": {
                 k: {"n": v[0], "start_log_loss": round(v[1] / v[0], 4),
@@ -140,6 +148,24 @@ def roles(session: Session, round_id: int) -> dict[int, str]:
     return out
 
 
+def without_minutes(session: Session, round_id: int) -> set[int]:
+    """The round's played matches where a side has nobody with minutes yet."""
+    A, F = m.Appearance, m.Fixture
+    played = session.execute(
+        select(F.id, F.home_club_id, F.away_club_id).where(
+            F.round_id == round_id, F.status == "played"
+        )
+    ).all()
+    with_minutes = set(
+        session.execute(
+            select(A.fixture_id, A.club_id)
+            .where(A.fixture_id.in_([f for f, _, _ in played]), A.minutes > 0)
+            .distinct()
+        ).all()
+    )
+    return {f for f, home, away in played if not {(f, home), (f, away)} <= with_minutes}
+
+
 def score(session: Session, season: m.Season, folds: list[Fold], params: v3.Params) -> dict:
     metrics = Metrics()
     for fold in folds:
@@ -174,12 +200,16 @@ def _add(metrics: Metrics, session: Session, round_id: int, projections, absent:
     actual = outcomes(session, round_id)  # after the projections exist
     role = roles(session, round_id)
     back = in_squad(session, round_id)
+    pending = without_minutes(session, round_id)
     top = sorted(projections, key=lambda p: (-float(p.xp), p.player_id))[:TOP_N]
     metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
     for p in projections:
         fixtures = p.components["fixtures"]
         if len(fixtures) != 1:
             continue  # blank or double round: no single start chance to score
+        if fixtures[0].get("fixture") in pending:
+            metrics.left_out += 1
+            continue
         ps, pb = fixtures[0]["p_start"], fixtures[0]["p_sub"]
         what = role.get(p.player_id, "none")
         started = what == "started"

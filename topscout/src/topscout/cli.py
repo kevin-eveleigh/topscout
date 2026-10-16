@@ -293,7 +293,7 @@ def _backtest(args: argparse.Namespace) -> None:
             from topscout.projections import devmetrics
 
             season = session.scalars(select(Season).order_by(Season.year_start.desc())).first()
-            keys = ("start_log_loss", "top60_mean", "role_log_loss", "player_rounds")
+            keys = ("start_log_loss", "top60_mean", "role_log_loss", "player_rounds", "left_out")
             for r in devmetrics.score_live(session, season.id):
                 live_m, shadow_m = r["live"], r["shadow"]
                 print(json.dumps({"round": r["round"], "runs": [r["live_run"], r["shadow_run"]],
