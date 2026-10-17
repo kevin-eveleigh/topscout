@@ -404,6 +404,334 @@
     "title": "BreakdownWeighted",
     "type": "object"
    },
+   "CalcInjured": {
+    "properties": {
+     "back": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Back"
+     },
+     "guessed": {
+      "title": "Guessed",
+      "type": "boolean"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player_id",
+     "guessed",
+     "back"
+    ],
+    "title": "CalcInjured",
+    "type": "object"
+   },
+   "CalcPlan": {
+    "properties": {
+     "fresh": {
+      "default": true,
+      "title": "Fresh",
+      "type": "boolean"
+     },
+     "gain_points": {
+      "title": "Gain Points",
+      "type": "number"
+     },
+     "kind": {
+      "enum": [
+       "advice",
+       "search"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "loadable": {
+      "title": "Loadable",
+      "type": "boolean"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "swaps": {
+      "items": {
+       "$ref": "#/components/schemas/CalcSwap"
+      },
+      "title": "Swaps",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "rank",
+     "gain_points",
+     "swaps",
+     "loadable"
+    ],
+    "title": "CalcPlan",
+    "type": "object"
+   },
+   "CalcPlayer": {
+    "properties": {
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SwapAvailability"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "price",
+     "points"
+    ],
+    "title": "CalcPlayer",
+    "type": "object"
+   },
+   "CalcSearch": {
+    "properties": {
+     "fresh": {
+      "title": "Fresh",
+      "type": "boolean"
+     },
+     "status": {
+      "enum": [
+       "queued",
+       "done",
+       "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "fresh"
+    ],
+    "title": "CalcSearch",
+    "type": "object"
+   },
+   "CalcSwap": {
+    "properties": {
+     "in": {
+      "title": "In",
+      "type": "integer"
+     },
+     "out": {
+      "title": "Out",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "round",
+     "out",
+     "in"
+    ],
+    "title": "CalcSwap",
+    "type": "object"
+   },
+   "Candidate": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "title": "Price",
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "price",
+     "points",
+     "reason"
+    ],
+    "title": "Candidate",
+    "type": "object"
+   },
+   "CandidatesIn": {
+    "properties": {
+     "ins": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Ins",
+      "type": "array"
+     },
+     "outs": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Outs",
+      "type": "array"
+     },
+     "position": {
+      "enum": [
+       "GK",
+       "DEF",
+       "MID",
+       "FWD"
+      ],
+      "title": "Position",
+      "type": "string"
+     },
+     "q": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Q",
+      "type": "string"
+     },
+     "returns": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Returns",
+      "type": "object"
+     }
+    },
+    "required": [
+     "position"
+    ],
+    "title": "CandidatesIn",
+    "type": "object"
+   },
+   "DoneIn": {
+    "properties": {
+     "ins": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Ins",
+      "type": "array"
+     },
+     "outs": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Outs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "outs",
+     "ins"
+    ],
+    "title": "DoneIn",
+    "type": "object"
+   },
    "FixtureLine": {
     "properties": {
      "attack": {
@@ -477,6 +805,162 @@
      "kickoff_at"
     ],
     "title": "FixtureLine",
+    "type": "object"
+   },
+   "GoldenSubPlan": {
+    "properties": {
+     "bonus": {
+      "title": "Bonus",
+      "type": "integer"
+     },
+     "compare": {
+      "items": {
+       "$ref": "#/components/schemas/CalcPlan"
+      },
+      "title": "Compare",
+      "type": "array"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "data_as_of": {
+      "format": "date-time",
+      "title": "Data As Of",
+      "type": "string"
+     },
+     "gain_points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain Points"
+     },
+     "horizon": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Horizon",
+      "type": "array"
+     },
+     "injured": {
+      "items": {
+       "$ref": "#/components/schemas/CalcInjured"
+      },
+      "title": "Injured",
+      "type": "array"
+     },
+     "ins": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Ins",
+      "type": "array"
+     },
+     "issues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Issues",
+      "type": "array"
+     },
+     "keep_points": {
+      "title": "Keep Points",
+      "type": "number"
+     },
+     "open": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Open",
+      "type": "object"
+     },
+     "outs": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Outs",
+      "type": "array"
+     },
+     "plan_points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Points"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/CalcPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "search": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CalcSearch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "squad": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Squad",
+      "type": "array"
+     },
+     "subs_left": {
+      "title": "Subs Left",
+      "type": "integer"
+     },
+     "subs_used_known": {
+      "title": "Subs Used Known",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "round",
+     "horizon",
+     "count",
+     "subs_left",
+     "subs_used_known",
+     "bonus",
+     "data_as_of",
+     "outs",
+     "ins",
+     "open",
+     "complete",
+     "issues",
+     "keep_points",
+     "plan_points",
+     "gain_points",
+     "squad",
+     "injured",
+     "compare",
+     "search",
+     "players"
+    ],
+    "title": "GoldenSubPlan",
     "type": "object"
    },
    "GoldenSubsIn": {
@@ -806,6 +1290,42 @@
      "points"
     ],
     "title": "PastAdvicePlayer",
+    "type": "object"
+   },
+   "PlanIn": {
+    "properties": {
+     "ins": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Ins",
+      "type": "array"
+     },
+     "outs": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "title": "Outs",
+      "type": "array"
+     },
+     "returns": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Returns",
+      "type": "object"
+     }
+    },
+    "title": "PlanIn",
     "type": "object"
    },
    "PlayerLine": {
@@ -1304,6 +1824,29 @@
      "match_of_the_week"
     ],
     "title": "Ruleset",
+    "type": "object"
+   },
+   "SearchIn": {
+    "properties": {
+     "returns": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Returns",
+      "type": "object"
+     }
+    },
+    "required": [
+     "returns"
+    ],
+    "title": "SearchIn",
     "type": "object"
    },
    "Seen": {
@@ -2492,6 +3035,177 @@
      }
     },
     "summary": "Set Golden Subs",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/golden-subs/candidates": {
+   "post": {
+    "operationId": "golden_sub_candidates_api_team_golden_subs_candidates_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CandidatesIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Candidate"
+         },
+         "title": "Response Golden Sub Candidates Api Team Golden Subs Candidates Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Golden Sub Candidates",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/golden-subs/done": {
+   "post": {
+    "description": "\"Ik heb dit gedaan\" (owner, 2026-10-17): the golden subs made in Scorito become the\nsquad, and count as used. A later sync still wins.",
+    "operationId": "golden_sub_done_api_team_golden_subs_done_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DoneIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Week"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Golden Sub Done",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/golden-subs/plan": {
+   "post": {
+    "description": "A golden-sub plan scored against keeping the bonuses, with the user's own guesses\nat injured players' returns (this calculation only).",
+    "operationId": "golden_sub_plan_api_team_golden_subs_plan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GoldenSubPlan"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Golden Sub Plan",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/golden-subs/search": {
+   "post": {
+    "description": "Queue the advice's own solve on these guesses (one per user, kept for a day).",
+    "operationId": "golden_sub_search_api_team_golden_subs_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CalcSearch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Golden Sub Search",
     "tags": [
      "coach"
     ]

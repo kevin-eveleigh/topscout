@@ -210,6 +210,37 @@ def test_the_golden_subs_a_user_says_they_used(client, world):
         assert (team.golden_subs_used, team.golden_subs_used_round) == (1, 5)
 
 
+def test_the_golden_sub_calculator(client, world):
+    """Wissel doorrekenen: a plan, its candidates, a search, and "Ik heb dit gedaan"."""
+    from topscout.projections import live
+
+    uid = sign_in(client)
+    assert client.post("/api/team/golden-subs/plan", json={}).status_code == 409  # no team
+    client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})
+    with session_scope() as s:
+        live._checked.clear()
+        live.refresh(s, datetime.now(UTC), force=True)
+    out, inn = world.players[(4, 9)].id, world.players[(5, 9)].id
+    plan = client.post("/api/team/golden-subs/plan", json={"outs": [out], "ins": []}).json()
+    assert plan["open"] == {"FWD": 1} and plan["gain_points"] is None and plan["subs_left"] == 2
+    found = client.post(
+        "/api/team/golden-subs/candidates", json={"outs": [out], "position": "FWD"}
+    ).json()
+    assert inn in {c["player_id"] for c in found}
+    plan = client.post("/api/team/golden-subs/plan", json={"outs": [out], "ins": [inn]}).json()
+    assert plan["complete"] and plan["issues"] == [] and plan["gain_points"] is not None
+    # Nothing guessed: no search (it would repeat the advice).
+    assert client.post("/api/team/golden-subs/search", json={"returns": {}}).status_code == 422
+    week = client.post("/api/team/golden-subs/done", json={"outs": [out], "ins": [inn]})
+    assert week.status_code == 200
+    with session_scope() as s:
+        team = s.scalar(select(m.Team).where(m.Team.user_id == uid))
+        squad = teams.roster_players(s, teams.current_roster(s, team.id).id)
+        assert inn in squad and out not in squad and team.golden_subs_used == 1
+    again = client.post("/api/team/golden-subs/done", json={"outs": [out], "ins": [inn]})
+    assert again.status_code == 422  # he is no longer in the squad
+
+
 def test_me_shows_the_owners_invite_code(client, world):
     uid = sign_in(client, "owner@example.nl")
     with session_scope() as s:

@@ -294,3 +294,58 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .invite-card { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 16px; }
 .invite-card h2 { font-size: 17px; }
 .landing footer { margin-top: 28px; }
+
+/* The golden-sub calculator, "Wissel doorrekenen" (docs/web.md, 2026-10-17). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gs-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gs-label { width: 44px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.gs-chosen {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 0 0 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+}
+.gs-x { min-width: 40px; min-height: 42px; border: 0; background: none; color: var(--faint); font-size: 20px; cursor: pointer; }
+.gs-add {
+  min-height: 44px; padding: 0 12px; border: 1px dashed var(--line); border-radius: 10px;
+  background: none; color: var(--accent); font-weight: 600; cursor: pointer;
+}
+.gs-add[aria-expanded="true"] { border-style: solid; border-color: var(--fg); color: var(--fg); }
+.gs-list { background: var(--bg); border-radius: 10px; padding: 4px 10px; margin-top: 8px; }
+.gs-group { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 0 2px; }
+.gs-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 0;
+  background: none; border: 0; text-align: left; cursor: pointer;
+}
+.gs-row .name { flex: 1; min-width: 0; }
+.gs-row small { display: block; color: var(--muted); }
+.gs-row.off { cursor: default; }
+.gs-row.off .name, .gs-row.off .gs-pts { color: var(--faint); }
+.gs-why { color: var(--muted); }
+.gs-pts { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.gs-injury + .gs-injury { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.gs-chips { margin: 8px 0 4px; align-items: center; }
+.gs-chips .chip { min-width: 44px; min-height: 44px; padding: 4px 8px; }
+.gs-chips-label { font-size: 13px; color: var(--muted); margin-right: 2px; }
+.gs-sub { text-transform: none; letter-spacing: 0; }
+.gs-cmp {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+  min-height: 44px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line);
+  background: none; text-align: left; font: inherit; color: inherit;
+}
+button.gs-cmp { cursor: pointer; }
+.gs-cmp .num { font-weight: 650; white-space: nowrap; }
+.gs-mine { font-weight: 750; }
+.gs-chev { color: var(--faint); margin-left: 6px; }
+.gs-load { display: inline-block; font-size: 14px; padding: 10px 0 4px; }
+.gs-verdict {
+  position: sticky; bottom: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--line);
+  margin: 20px -16px -24px; padding: 10px 16px max(14px, env(safe-area-inset-bottom));
+}
+.gs-gain { font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--accent); }
+.gs-gain.neg { color: var(--muted); }
+.gs-gain small { font-size: 14px; font-weight: 500; color: var(--muted); }
+.gs-verdict.busy .gs-gain, .gs-verdict.busy .gs-tot { opacity: 0.45; }
+.gs-tot { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gs-hint { font-size: 16px; font-weight: 600; }
+.gs-issue { color: var(--red); font-weight: 600; }
+.gs-done { margin-top: 8px; min-height: 44px; line-height: 44px; font-size: 15px; }

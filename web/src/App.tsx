@@ -3,6 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom"
 
 import { ApiError } from "./api/client";
 import { useMe } from "./api/hooks";
+import { GoldenSubsPage } from "./pages/GoldenSubs";
 import { Join } from "./pages/Join";
 import { Login } from "./pages/Login";
 import { Picker } from "./pages/Picker";
@@ -97,6 +98,7 @@ export function App() {
         <Route path="/sync" element={<SyncLanding />} />
         <Route path="/" element={<Private signedOut={<Login />}><WeekPage /></Private>} />
         <Route path="/selectie" element={<Private tabs={false}><Picker /></Private>} />
+        <Route path="/gouden-wissels" element={<Private tabs={false}><GoldenSubsPage /></Private>} />
         <Route path="/instellingen" element={<Private><Settings /></Private>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

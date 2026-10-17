@@ -812,6 +812,28 @@ class Recommendation(Base):
     )
 
 
+class GoldenSubSearch(Base):
+    """The golden-sub calculator's "Zoek de beste met mijn schattingen" (docs/web.md): the
+    engine's transfer solve on xp with the user's own return rounds. Private to the user,
+    never read by the advice, deleted after a day."""
+
+    __tablename__ = "golden_sub_search"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    round_id: Mapped[int] = mapped_column(ForeignKey("round.id", ondelete="CASCADE"))
+    projection_run_id: Mapped[int] = mapped_column(
+        ForeignKey("projection_run.id", ondelete="CASCADE")
+    )
+    returns: Mapped[dict[str, Any]] = mapped_column(default=dict)  # player id -> round | None
+    subs_left: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[str] = mapped_column(String(16))
+    result: Mapped[list[Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime]
+    finished_at: Mapped[datetime | None]
+    __table_args__ = (CheckConstraint(_in("status", ("queued", "done", "failed")), name="status"),)
+
+
 class RoundSelection(Base):
     """A team's round: recommended -> submitted (a sync before the deadline, provisional)
     -> locked (a sync after it) -> scored. Without a post-deadline sync the round is

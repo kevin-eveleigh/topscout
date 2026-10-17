@@ -26,10 +26,10 @@ import httpx
 from sqlalchemy import func, select
 
 from topscout import mail
-from topscout.coach import recommend, results, teams
+from topscout.coach import calculator, recommend, results, teams
 from topscout.core import alerts, jobs
 from topscout.core.db import session_scope
-from topscout.core.models import Fixture, RawPayload, Season, Team
+from topscout.core.models import Fixture, GoldenSubSearch, RawPayload, Season, Team
 from topscout.ingest import freshness, parity, service
 from topscout.ingest.parsers.fotmob import league_matches
 from topscout.ingest.parsers.lineups import cards, is_placeholder
@@ -463,6 +463,29 @@ def recommend_all(timestamp: int) -> None:
         season = teams.current_season(session, now)
         if season is not None:
             queue_recommendations(session, season.id)
+
+
+@app.task(queue="solve", name="golden_sub_search")
+def golden_sub_search(search_id: int) -> None:
+    """The golden-sub calculator's "Zoek de beste met mijn schattingen" (coach/calculator):
+    the advice's own solve on the user's guessed returns, for that user only."""
+    try:
+        with session_scope() as session:
+            calculator.run_search(session, search_id, datetime.now(UTC))
+    except Exception:
+        log.exception("golden-sub search %s failed", search_id)
+        with session_scope() as session:
+            search = session.get(GoldenSubSearch, search_id)
+            if search is not None:
+                search.status, search.finished_at = "failed", datetime.now(UTC)
+
+
+@app.periodic(cron="50 4 * * *", periodic_id="forget_golden_sub_searches")
+@app.task(queue="default", name="forget_golden_sub_searches")
+def forget_golden_sub_searches(timestamp: int) -> None:
+    """A search result is kept for a day (docs/web.md)."""
+    with session_scope() as session:
+        calculator.forget_searches(session, datetime.now(UTC))
 
 
 @app.periodic(cron="40 4 * * *", periodic_id="prune_projections")

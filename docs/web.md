@@ -11,6 +11,8 @@ Settled in `/plan-design-review` on 2026-09-24 with the owner. Wireframes:
   2026-09-24). So there is no "I used the advice" button and no swap advice relative to
   your lineup; only facts about your players. The lineup sync still works and is kept
   when someone sends one, but nothing depends on it.
+  One exception (owner, 2026-10-17): the golden-sub calculator's **"Ik heb dit gedaan"**
+  records golden subs made in Scorito, a squad change, not a lineup.
 - **Phone first**, 375 px wide, one column, 44 px touch targets. On a laptop the same
   column is centred, max 34 rem.
 - **Rules come from `/api/ruleset`**; the web never hard-codes a squad shape or formation.
@@ -24,8 +26,8 @@ Numbers use tabular figures and a decimal comma (`8,4`). Times are Europe/Amster
 
 ## Navigation
 
-Two tabs at the bottom: **Deze week** and **Instellingen**. Sign-in, join, `/sync` and
-the squad picker are full-screen flows outside the tabs.
+Two tabs at the bottom: **Deze week** and **Instellingen**. Sign-in, join, `/sync`, the
+squad picker and the golden-sub calculator are full-screen flows outside the tabs.
 
 ## Deze week (home)
 
@@ -61,7 +63,9 @@ Top to bottom (owner's order):
    shows only when it beats keeping; none means "Houden". An unavailable player in a
    swap gets one amber line, once, saying what the model assumes: out without a return
    date counts as out until the end of the half (owner, 2026-10-06), a return date
-   bounds it, doubtful only lowers the next few days.
+   bounds it, doubtful only lowers the next few days. Under the plans "Zelf een wissel doorrekenen"
+   opens the calculator, and a plan whose swaps are all for the next round has
+   "Doorrekenen", which opens it with that plan filled in.
 5. **Vorige ronde**: what the advice scored, and the prediction's points.
 6. Footer: "Projecties van …", "Selectie van …" with a link to update it.
 
@@ -73,6 +77,47 @@ States:
 - **No legal lineup**: "Geen geldige opstelling mogelijk" and which positions fall short.
 - **Between seasons / no round**: "Geen speelronde gepland."
 - **Offline or error**: the last good data stays, with a small "niet bijgewerkt" line.
+
+## Wissel doorrekenen (golden-sub calculator)
+
+Settled in `/plan-design-review` on 2026-10-17 with the owner (plan and wireframe:
+`~/.gstack/projects/kevin-eveleigh-topscout/designs/golden-sub-calculator-20261017/`).
+`/gouden-wissels`, only in the locked stretch with subs left; the plan lives in the URL
+(`?uit=…&in=…&terug=pid:ronde`), nothing about it is stored except a re-solve result.
+
+- **A golden sub is always for the next round**, usually two at once to meet the price
+  and position rules (owner, 2026-10-17). So a plan is **Eruit** (up to the subs left)
+  and **Erin** (the same number): no rounds to pick, no pairs. The rules hold for the 18
+  after all swaps, as in the transfer model: squad shape, budget (`max(budget, squad
+  cost)` at the run's prices), club limit (`max(4, already held)`), nobody off the market
+  comes in, at most the subs left.
+- **Picking**: tapping "+ Speler eruit" or "+ aanvaller erin" opens the list in place
+  (no pop-up): your 18 by position, or the candidates for the place an out opened,
+  sorted by projected points from the next round to the end of the half ("552 ptn"),
+  with club and price and a search. A candidate who breaks the budget or the club limit
+  with the rest of the plan is greyed with the reason ("Al 4 van AZ.").
+- **Blessures**: each out or doubtful player in the squad or the plan, what the model
+  assumes, and "Terug in ronde" chips for the rounds left plus "niet". A chip is the
+  user's guess: out before that round, fit from it (the model's own numbers for those
+  matches, `projections/returns.py`), for this calculation only; it moves both sides
+  (keeping him is worth more too). "Model aanhouden" drops it.
+- **Vergelijking**: Houden (0), Jouw plan, the advice's plans and the re-solve's, each
+  scored under the same guesses, best first; a plan for the next round loads on a tap.
+  "Zoek de beste met mijn schattingen" (only with a guess) queues the advice's own
+  solve on the guessed xp, swaps in the next round only, on the `solve` queue with the
+  team's lock; "Zoekt… meestal binnen een minuut" while it runs, results kept for that
+  user for a day and greyed ("opnieuw zoeken") once the guesses change.
+- **Bottom bar** (sticky): the gain over keeping ("+11 punten boven houden", or "−161
+  punten · Houden is beter"), "Plan … · Houden … (incl. 500 bonus)", or what is missing
+  ("Kies wie erin komt: een aanvaller"), or the first broken rule in red. Then **"Ik heb
+  dit gedaan"** with a confirm in the bar ("… vastleggen? Kost 1 gouden wissel (250
+  bonus)"): the new 18 is saved and the subs count as used; a later Scorito sync wins.
+- States: outside the locked stretch or without subs, one line ("Gouden wissels gelden
+  vanaf ronde N", "Je hebt geen gouden wissels meer…"); while recalculating the last
+  numbers dim; on an error they stay with "Niet bijgewerkt".
+- Accessibility: the bar is `aria-live="polite"`, chip rows are labelled groups with
+  `aria-pressed`, opening a list moves focus into it, greyed candidates are
+  `aria-disabled` with the reason as their description; 44 px targets.
 
 ## Squad picker
 

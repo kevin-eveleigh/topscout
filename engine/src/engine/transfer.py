@@ -64,12 +64,14 @@ def transfer(
     budget: int,
     unbuyable: Iterable[int] = (),
     exclude: Iterable[Iterable[Swap]] = (),
+    swap_rounds: Iterable[int] | None = None,
     time_limit: float | None = None,
 ) -> TransferPlan:
     """Best swaps over `rounds` for `roster`. Every roster player must be in the pool;
     players who left the market belong in `unbuyable` (they can go, never come back).
     Each plan in `exclude` is ruled out: no answer makes all of its moves (its players
-    out and in, whatever the rounds)."""
+    out and in, whatever the rounds). `swap_rounds` limits the rounds a swap may happen
+    in (None: any round of the horizon)."""
     horizon = sorted(set(rounds))
     sub = pool.restrict(horizon)
     squad = sorted(set(roster))
@@ -132,6 +134,12 @@ def transfer(
     blocked = [sub.index(p) for p in set(unbuyable) if p in sub]
     if blocked:
         mip.set_bounds(inn[blocked].ravel(), 0, 0)
+    if swap_rounds is not None:
+        allowed = set(swap_rounds)
+        frozen = [j for j, r in enumerate(horizon) if r not in allowed]
+        if frozen:
+            mip.set_bounds(inn[:, frozen].ravel(), 0, 0)
+            mip.set_bounds(out[:, frozen].ravel(), 0, 0)
 
     raw = mip.solve(time_limit=time_limit)
     keep_units, _ = squad_value(sub, ruleset, squad)
@@ -164,6 +172,36 @@ def transfer(
         # always allowed: keep it then (unproven, as the status says).
         return TransferPlan((), keep_units, keep_units, ruleset.scale, info)
     return TransferPlan(tuple(swaps), plan_units, keep_units, ruleset.scale, info)
+
+
+def score_plan(
+    pool: Pool,
+    ruleset: Ruleset,
+    roster: Iterable[int],
+    rounds: Iterable[int],
+    swaps: Iterable[Swap],
+    *,
+    unused_bonus: int,
+) -> TransferPlan:
+    """A given plan scored as `transfer` scores its own: per round the best lineup of the
+    squad after the swaps made by then, less one forfeited bonus per swap, against
+    keeping the roster. No rules are checked here (the caller does)."""
+    horizon = sorted(set(rounds))
+    sub = pool.restrict(horizon)
+    squad = sorted(set(roster))
+    plan = tuple(swaps)
+    keep_units, _ = squad_value(sub, ruleset, squad)
+    members = set(squad)
+    plan_units = 0
+    for r in horizon:
+        for s in plan:
+            if s.round == r:
+                members = (members - {s.out}) | {s.inn}
+        units, _ = squad_value(sub, ruleset, members, [r])
+        plan_units += units
+    plan_units -= unused_bonus * 100 * ruleset.scale * len(plan)
+    info = SolveInfo(status="optimal", runtime_s=0.0, mip_gap=0.0, dual_bound_units=None, nodes=0)
+    return TransferPlan(plan, plan_units, keep_units, ruleset.scale, info)
 
 
 def transfer_options(

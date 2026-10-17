@@ -7,6 +7,7 @@ import { api, unwrap } from "../api/client";
 import { useEmailReminders, useLinkTelegram, useMe, useWeek } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
+import { planLink } from "../goldenSubs";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
  * captain and match of the week, last round, then the sync details. */
@@ -602,6 +603,11 @@ function GoldenSubs({ week }: { week: Week }) {
                 {notes[i].map((n) => (
                   <small key={n} className="swap-note">{n}</small>
                 ))}
+                {week.round !== null && o.swaps.every((s) => s.round === week.round) && (
+                  <Link className="gs-load" to={planLink(o.swaps.map((s) => s.out.player_id), o.swaps.map((s) => s.in.player_id))}>
+                    Doorrekenen
+                  </Link>
+                )}
               </div>
             ))}
             <div className="sub">
@@ -609,6 +615,11 @@ function GoldenSubs({ week }: { week: Week }) {
               {t.options.some((o) => !o.exact) && " (Benadering: een berekening liep tegen zijn tijdslimiet.)"}
             </div>
           </>
+        )}
+        {t.subs_left > 0 && !t.recomputing && (
+          <p style={{ margin: "8px 0 0" }}>
+            <Link to="/gouden-wissels">Zelf een wissel doorrekenen</Link>
+          </p>
         )}
         <SubsUsed t={t} />
       </div>

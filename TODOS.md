@@ -51,7 +51,8 @@ as a live shadow. Left:
   expected return as out for every target round (`_availability`), so a player who is
   out for "a number of weeks" (Pepi, 2026-10-06) projects 0 to the end of the half and
   the golden-sub advice sells him. With Pepi back after 5 weeks, selling him lost ~118
-  points instead of gaining 93. The card now says what it assumes; the fix is a
+  points instead of gaining 93. The card now says what it assumes, and since 2026-10-17
+  the golden-sub calculator lets a user try their own return round; the fix is a
   data-fitted default length per reason, from the live signal history (round 8 on).
 ## Draft (slice 8, December)
 
@@ -71,11 +72,13 @@ as a live shadow. Left:
 
 ## Co-coach web
 
-- **A golden-sub calculator** (owner, 2026-10-06): the user picks who goes out and who
-  comes in, and can set an injured player's expected return, and sees the plan scored
-  against keeping the bonuses, like the one-off check of 2026-10-06 (Pepi + Steijn for
-  Ferri + Zechiël). A new screen: `/plan-design-review` first. The top 3 plans and the
-  injury labels shipped first.
+- **Golden-sub advice for the next round only** (owner, 2026-10-17): a golden sub is
+  always made for the next round, usually two at once, so the week page's plans should
+  not put a swap in a later round. The engine has the switch (`transfer(...,
+  swap_rounds=[next])`, used by the calculator's re-solve since 2026-10-17); turning it
+  on for `coach/transfers.advise` changes the advice, so check a few live teams' plans
+  before and after. Until then a plan with a later-round swap shows in the calculator
+  with its round and cannot be loaded.
 
 ## Ingest
 

@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from engine import _mip
 from engine.draft import round_draft
 from engine.scoring import squad_value
-from engine.transfer import transfer, transfer_options
+from engine.transfer import score_plan, transfer, transfer_options
 
 from strategies import budget_for, pools
 
@@ -122,6 +122,35 @@ def test_no_swap_when_the_bonus_outweighs_any_gain(rules, data):
         return
     plan = transfer(pool, rules, roster.squad, ROUNDS, t_max=2, unused_bonus=10**6, budget=budget)
     assert plan.swaps == () and plan.gain_units == 0
+
+
+@settings(max_examples=20)
+@given(st.data())
+def test_a_given_plan_scores_as_the_model_scored_it(rules, data):
+    """The golden-sub calculator scores a user's plan with score_plan: the same units the
+    transfer model reports for its own plan, and keeping is the same either way."""
+    pool, budget, roster = data.draw(scenarios(rules))
+    if roster is None:
+        return
+    bonus = data.draw(st.sampled_from([0, 5, 20]))
+    plan = transfer(pool, rules, roster.squad, ROUNDS, t_max=2, unused_bonus=bonus, budget=budget)
+    again = score_plan(pool, rules, roster.squad, ROUNDS, plan.swaps, unused_bonus=bonus)
+    assert (again.plan_units, again.keep_units) == (plan.plan_units, plan.keep_units)
+    assert score_plan(pool, rules, roster.squad, ROUNDS, (), unused_bonus=bonus).gain_units == 0
+
+
+@settings(max_examples=20)
+@given(st.data())
+def test_swaps_limited_to_the_first_round_happen_then(rules, data):
+    """Owner, 2026-10-17: a golden sub is always made for the next round."""
+    pool, budget, roster = data.draw(scenarios(rules))
+    if roster is None:
+        return
+    kw = dict(t_max=2, unused_bonus=5, budget=budget)
+    now = transfer(pool, rules, roster.squad, ROUNDS, swap_rounds=[ROUNDS[0]], **kw)
+    free = transfer(pool, rules, roster.squad, ROUNDS, **kw)
+    assert all(s.round == ROUNDS[0] for s in now.swaps)
+    assert 0 <= now.gain_units <= free.gain_units
 
 
 REAL_SOLVE = _mip.Mip.solve

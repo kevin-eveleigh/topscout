@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from engine.ruleset import POSITIONS
 from topscout.api.deps import Viewer, current_user, throttle
-from topscout.coach import selection, sync, teams
+from topscout.coach import calculator, selection, sync, teams
 from topscout.coach.week import week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
@@ -555,6 +555,154 @@ def set_golden_subs(body: GoldenSubsIn, user: Viewer = Depends(current_user)) ->
         team.golden_subs_used_round = rnd.number
         queue_recommendation(session, team.id)
         session.flush()
+        return Week(**week_view(session, user.id, now))
+
+
+# --- the golden-sub calculator ("Wissel doorrekenen", docs/web.md) ---------------------------
+
+
+class CalcPlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    price: int | None
+    points: float | None  # next round to the end of the half, with the guessed returns
+    availability: SwapAvailability | None = None
+
+
+class CalcSwap(BaseModel):
+    round: int
+    out: int
+    in_: int = Field(alias="in")
+
+
+class CalcPlan(BaseModel):
+    kind: Literal["advice", "search"]
+    rank: int
+    gain_points: float
+    swaps: list[CalcSwap]
+    loadable: bool  # every swap in the next round
+    fresh: bool = True  # a search made for these guesses (else greyed: search again)
+
+
+class CalcInjured(BaseModel):
+    player_id: int
+    guessed: bool
+    back: int | None  # with `guessed`: back in this round; None = out to the end
+
+
+class CalcSearch(BaseModel):
+    status: Literal["queued", "done", "failed"]
+    fresh: bool
+
+
+class GoldenSubPlan(BaseModel):
+    round: int
+    horizon: list[int]
+    count: int
+    subs_left: int
+    subs_used_known: bool
+    bonus: int
+    data_as_of: datetime
+    outs: list[int]
+    ins: list[int]
+    open: dict[str, int]  # places the outs opened that no in fills yet, by position
+    complete: bool
+    issues: list[str]
+    keep_points: float  # lineup points plus the bonus of every unused sub
+    plan_points: float | None
+    gain_points: float | None
+    squad: list[int]
+    injured: list[CalcInjured]
+    compare: list[CalcPlan]
+    search: CalcSearch | None
+    players: list[CalcPlayer]
+
+
+class PlanIn(BaseModel):
+    outs: list[int] = Field(default_factory=list, max_length=5)
+    ins: list[int] = Field(default_factory=list, max_length=5)
+    returns: dict[int, int | None] = Field(default_factory=dict)  # player -> back in round
+
+
+class CandidatesIn(PlanIn):
+    position: Literal["GK", "DEF", "MID", "FWD"]
+    q: str = Field("", max_length=40)
+
+
+class Candidate(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    price: int
+    points: float
+    reason: str | None  # why he breaks the budget or club limit with the rest of the plan
+
+
+class SearchIn(BaseModel):
+    returns: dict[int, int | None]
+
+
+def _calc(fn):
+    try:
+        return fn()
+    except calculator.NotAvailable as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/team/golden-subs/plan", response_model=GoldenSubPlan)
+def golden_sub_plan(body: PlanIn, user: Viewer = Depends(current_user)) -> GoldenSubPlan:
+    """A golden-sub plan scored against keeping the bonuses, with the user's own guesses
+    at injured players' returns (this calculation only)."""
+    with session_scope() as session:
+        return GoldenSubPlan(**_calc(lambda: calculator.evaluate(
+            session, user.id, _now(), body.outs, body.ins, body.returns
+        )))  # fmt: skip
+
+
+@router.post("/team/golden-subs/candidates", response_model=list[Candidate])
+def golden_sub_candidates(
+    body: CandidatesIn, user: Viewer = Depends(current_user)
+) -> list[Candidate]:
+    with session_scope() as session:
+        rows = _calc(lambda: calculator.candidates(
+            session, user.id, _now(), body.outs, body.ins, body.returns, body.position, body.q
+        ))  # fmt: skip
+        return [Candidate(**r) for r in rows]
+
+
+@router.post("/team/golden-subs/search", response_model=CalcSearch)
+def golden_sub_search(body: SearchIn, user: Viewer = Depends(current_user)) -> CalcSearch:
+    """Queue the advice's own solve on these guesses (one per user, kept for a day)."""
+    with session_scope() as session:
+        try:
+            search = _calc(lambda: calculator.start_search(session, user.id, _now(), body.returns))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        args = {"search_id": search.id}
+        if search.status == "queued" and not jobs.queued(session, "golden_sub_search", args):
+            jobs.defer(session, "solve", "golden_sub_search", args, lock=f"team-{search.team_id}")
+        return CalcSearch(status=search.status, fresh=True)
+
+
+class DoneIn(BaseModel):
+    outs: list[int] = Field(max_length=5)
+    ins: list[int] = Field(max_length=5)
+
+
+@router.post("/team/golden-subs/done", response_model=Week)
+def golden_sub_done(body: DoneIn, user: Viewer = Depends(current_user)) -> Week:
+    """ "Ik heb dit gedaan" (owner, 2026-10-17): the golden subs made in Scorito become the
+    squad, and count as used. A later sync still wins."""
+    now = _now()
+    with session_scope() as session:
+        try:
+            team = _calc(lambda: calculator.record(session, user.id, now, body.outs, body.ins))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        queue_recommendation(session, team.id)
         return Week(**week_view(session, user.id, now))
 
 

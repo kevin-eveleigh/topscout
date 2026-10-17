@@ -274,6 +274,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/team/golden-subs/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Golden Sub Candidates */
+        post: operations["golden_sub_candidates_api_team_golden_subs_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team/golden-subs/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Golden Sub Done
+         * @description "Ik heb dit gedaan" (owner, 2026-10-17): the golden subs made in Scorito become the
+         *     squad, and count as used. A later sync still wins.
+         */
+        post: operations["golden_sub_done_api_team_golden_subs_done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team/golden-subs/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Golden Sub Plan
+         * @description A golden-sub plan scored against keeping the bonuses, with the user's own guesses
+         *     at injured players' returns (this calculation only).
+         */
+        post: operations["golden_sub_plan_api_team_golden_subs_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team/golden-subs/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Golden Sub Search
+         * @description Queue the advice's own solve on these guesses (one per user, kept for a day).
+         */
+        post: operations["golden_sub_search_api_team_golden_subs_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/team/squad": {
         parameters: {
             query?: never;
@@ -541,6 +620,116 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** CalcInjured */
+        CalcInjured: {
+            /** Back */
+            back: number | null;
+            /** Guessed */
+            guessed: boolean;
+            /** Player Id */
+            player_id: number;
+        };
+        /** CalcPlan */
+        CalcPlan: {
+            /**
+             * Fresh
+             * @default true
+             */
+            fresh: boolean;
+            /** Gain Points */
+            gain_points: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "advice" | "search";
+            /** Loadable */
+            loadable: boolean;
+            /** Rank */
+            rank: number;
+            /** Swaps */
+            swaps: components["schemas"]["CalcSwap"][];
+        };
+        /** CalcPlayer */
+        CalcPlayer: {
+            availability?: components["schemas"]["SwapAvailability"] | null;
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Points */
+            points: number | null;
+            /** Position */
+            position: string;
+            /** Price */
+            price: number | null;
+        };
+        /** CalcSearch */
+        CalcSearch: {
+            /** Fresh */
+            fresh: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "done" | "failed";
+        };
+        /** CalcSwap */
+        CalcSwap: {
+            /** In */
+            in: number;
+            /** Out */
+            out: number;
+            /** Round */
+            round: number;
+        };
+        /** Candidate */
+        Candidate: {
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Points */
+            points: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price: number;
+            /** Reason */
+            reason: string | null;
+        };
+        /** CandidatesIn */
+        CandidatesIn: {
+            /** Ins */
+            ins?: number[];
+            /** Outs */
+            outs?: number[];
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "GK" | "DEF" | "MID" | "FWD";
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Returns */
+            returns?: {
+                [key: string]: number | null;
+            };
+        };
+        /** DoneIn */
+        DoneIn: {
+            /** Ins */
+            ins: number[];
+            /** Outs */
+            outs: number[];
+        };
         /** FixtureLine */
         FixtureLine: {
             /** Attack */
@@ -557,6 +746,53 @@ export interface components {
             p_start?: number | null;
             /** Result */
             result?: number | null;
+        };
+        /** GoldenSubPlan */
+        GoldenSubPlan: {
+            /** Bonus */
+            bonus: number;
+            /** Compare */
+            compare: components["schemas"]["CalcPlan"][];
+            /** Complete */
+            complete: boolean;
+            /** Count */
+            count: number;
+            /**
+             * Data As Of
+             * Format: date-time
+             */
+            data_as_of: string;
+            /** Gain Points */
+            gain_points: number | null;
+            /** Horizon */
+            horizon: number[];
+            /** Injured */
+            injured: components["schemas"]["CalcInjured"][];
+            /** Ins */
+            ins: number[];
+            /** Issues */
+            issues: string[];
+            /** Keep Points */
+            keep_points: number;
+            /** Open */
+            open: {
+                [key: string]: number;
+            };
+            /** Outs */
+            outs: number[];
+            /** Plan Points */
+            plan_points: number | null;
+            /** Players */
+            players: components["schemas"]["CalcPlayer"][];
+            /** Round */
+            round: number;
+            search: components["schemas"]["CalcSearch"] | null;
+            /** Squad */
+            squad: number[];
+            /** Subs Left */
+            subs_left: number;
+            /** Subs Used Known */
+            subs_used_known: boolean;
         };
         /** GoldenSubsIn */
         GoldenSubsIn: {
@@ -656,6 +892,17 @@ export interface components {
             position: string;
             /** Role */
             role: string;
+        };
+        /** PlanIn */
+        PlanIn: {
+            /** Ins */
+            ins?: number[];
+            /** Outs */
+            outs?: number[];
+            /** Returns */
+            returns?: {
+                [key: string]: number | null;
+            };
         };
         /** PlayerLine */
         PlayerLine: {
@@ -824,6 +1071,13 @@ export interface components {
             tribune: number;
             /** Version */
             version: number;
+        };
+        /** SearchIn */
+        SearchIn: {
+            /** Returns */
+            returns: {
+                [key: string]: number | null;
+            };
         };
         /** Seen */
         Seen: {
@@ -1455,6 +1709,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Week"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    golden_sub_candidates_api_team_golden_subs_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidatesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    golden_sub_done_api_team_golden_subs_done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoneIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    golden_sub_plan_api_team_golden_subs_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenSubPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    golden_sub_search_api_team_golden_subs_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalcSearch"];
                 };
             };
             /** @description Validation Error */
