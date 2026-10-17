@@ -1,4 +1,5 @@
-"""Golden-sub advice in the locked stretch: a swap only when it beats keeping the +250."""
+"""Golden-sub advice in the locked stretch: a swap only when it beats keeping the +250,
+and only for the next round."""
 
 from __future__ import annotations
 
@@ -21,7 +22,12 @@ def setup(session, squad=None):
     return world, team, run, now
 
 
-def test_a_player_who_left_the_market_is_swapped_out(session):
+def test_a_player_who_left_the_market_is_swapped_out(session, monkeypatch):
+    asked = []
+    solve = transfers.transfer_options
+    monkeypatch.setattr(
+        transfers, "transfer_options", lambda *a, **kw: asked.append(kw) or solve(*a, **kw)
+    )
     world = cw.build(session)
     user = cw.user(session)
     gone = world.players[(0, 9)].id  # the club's scoring forward
@@ -44,6 +50,10 @@ def test_a_player_who_left_the_market_is_swapped_out(session):
     assert gains == sorted(gains, reverse=True) and gains[-1] > 0
     moves = [{(s["out"], s["in"]) for s in o["swaps"]} for o in options]
     assert all(not a <= b for i, a in enumerate(moves) for b in moves[i + 1 :])
+    # A golden sub is made for the next round only (owner, 2026-10-17).
+    assert advice["horizon"][0] == world.rounds[5].number
+    assert [kw["swap_rounds"] for kw in asked] == [[advice["horizon"][0]]]
+    assert {s["round"] for o in options for s in o["swaps"]} == {advice["horizon"][0]}
 
 
 def test_an_injured_player_in_a_swap_carries_what_the_model_assumes(session):

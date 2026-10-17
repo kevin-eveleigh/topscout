@@ -72,14 +72,6 @@ as a live shadow. Left:
 
 ## Co-coach web
 
-- **Golden-sub advice for the next round only** (owner, 2026-10-17): a golden sub is
-  always made for the next round, usually two at once, so the week page's plans should
-  not put a swap in a later round. The engine has the switch (`transfer(...,
-  swap_rounds=[next])`, used by the calculator's re-solve since 2026-10-17); turning it
-  on for `coach/transfers.advise` changes the advice, so check a few live teams' plans
-  before and after. Until then a plan with a later-round swap shows in the calculator
-  with its round and cannot be loaded.
-
 ## Ingest
 
 - **A reparse stamps each payload at its last sighting. Fix this before any reparse of

@@ -3,10 +3,13 @@ than keeping its +250 bonus? The best plan, and up to two next-best ones.
 
 The engine's `transfer` model runs on the latest projection run over the rest of the
 half-season (the horizon live runs already cover), with the golden subs the user has
-left. Each swap costs exactly the forfeited bonus, so any swap it proposes gains more
-than 250 over keeping the squad. Players who left the market can go but never come
-back. How many subs a user has used comes from their Scorito sync or what they told
-the week page; without either, none are assumed used, and the advice says so.
+left. Swaps are for the next round only: a golden sub is always made for the coming
+round, usually two at once (owner, 2026-10-17); the later rounds count for what the
+new players score. Each swap costs exactly the forfeited bonus, so any swap it
+proposes gains more than 250 over keeping the squad. Players who left the market can
+go but never come back. How many subs a user has used comes from their Scorito sync or
+what they told the week page; without either, none are assumed used, and the advice
+says so.
 """
 
 from __future__ import annotations
@@ -75,7 +78,8 @@ def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -
     plans = transfer_options(
         pool, rules, squad, horizon, n=OPTIONS,
         t_max=left, unused_bonus=half.golden_subs.unused_bonus, budget=half.budget,
-        unbuyable=gone, time_limit=TIME_LIMIT_S, next_time_limit=OPTION_TIME_LIMIT_S,
+        unbuyable=gone, swap_rounds=[horizon[0]], time_limit=TIME_LIMIT_S,
+        next_time_limit=OPTION_TIME_LIMIT_S,
     )  # fmt: skip
     options = [
         {
