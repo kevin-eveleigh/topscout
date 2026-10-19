@@ -78,8 +78,9 @@ as a live shadow. Left:
   kickoff; sportsgambler was often only 10–20 minutes ahead), and that every user with a
   captain in that match got one message (`notification` rows of kind `captain`). By the
   owner's rule a sync from before the deadline doesn't count as "what they fielded": such
-  a user gets the advised captain checked. If friends mostly sync only before the
-  deadline, ask the owner whether the provisional sync should count.
+  a user gets the advised captain checked. Settled (owner, 2026-10-19): syncs are rare
+  (usually once, to load the squad), so the advised captain stays first unless there is
+  a sync after the deadline.
 
 ## Ingest
 
