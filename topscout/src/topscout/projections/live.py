@@ -211,6 +211,11 @@ def _last_before(session: Session, season_id: int, rnd: m.Round, purpose: str, *
     )
 
 
+def last_before_deadline(session: Session, rnd: m.Round) -> int | None:
+    """The live run the round's deadline was decided on (its last before the deadline)."""
+    return _last_before(session, rnd.season_id, rnd, "draft")
+
+
 def shadows(session: Session, season_id: int) -> list[tuple[m.Round, int, int]]:
     """Per closed round with a shadow: the last live run and the last shadow before its
     deadline, which is what `topscout backtest live` scores."""

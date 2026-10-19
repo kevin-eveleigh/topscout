@@ -184,6 +184,17 @@ def match_ids(round_matches_body: bytes | str) -> list[int]:
     return sorted({int(r["matchId"]) for r in content(round_matches_body) if r.get("matchId")})
 
 
+def has_lineups(overview_body: bytes | str) -> bool:
+    """Whether a match overview shows both teams' lineups (Scorito publishes them 30-45
+    minutes before kickoff; until then the lists are empty). At least 8 starters a side,
+    the coverage rule `notify.lineups` reads them by."""
+    data = content(overview_body)
+    return isinstance(data, dict) and all(
+        len((data.get(key) or {}).get("Lineup") or []) >= 8
+        for key in ("HomeTeamLineup", "AwayTeamLineup")
+    )
+
+
 def kickoffs(matches_body: bytes | str) -> dict[int, tuple[datetime | None, bool]]:
     """Per match: kickoff and whether it has finished (status 2, phase 7 = full time)."""
     return {

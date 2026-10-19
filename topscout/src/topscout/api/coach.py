@@ -714,6 +714,7 @@ class Prefs(BaseModel):
     final_call: bool = True
     availability: bool = True
     deadline_moves: bool = True
+    captain: bool = True
     email: bool = False  # the messages above by email too (Telegram: once linked)
 
 
@@ -734,7 +735,12 @@ def get_settings(user: Viewer = Depends(current_user)) -> SettingsOut:
 def _settings(session: Session, user_id: int) -> SettingsOut:
     link = session.get(m.TelegramLink, user_id)
     pref = session.get(m.NotificationPref, user_id) or m.NotificationPref(
-        nudge=True, final_call=True, availability=True, deadline_moves=True, email=False
+        nudge=True,
+        final_call=True,
+        availability=True,
+        deadline_moves=True,
+        captain=True,
+        email=False,
     )
     return SettingsOut(
         telegram_linked=bool(link and link.chat_id and not link.blocked_at),
@@ -746,6 +752,7 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
             final_call=pref.final_call,
             availability=pref.availability,
             deadline_moves=pref.deadline_moves,
+            captain=pref.captain,
             email=pref.email,
         ),
     )

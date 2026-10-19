@@ -8,7 +8,8 @@
 - `check_freshness` and `notify_owner` (alerts): stale data and other owner alerts go
   to the owner's Telegram (slice 5), and still to healthchecks.io's owner-alerts check.
 - `notify_tick` (alerts, every minute): plan reminders keyed on (round, deadline),
-  detect availability changes, and send what is due from the outbox.
+  detect availability changes, plan captain alerts from confirmed lineups, and send what
+  is due from the outbox.
 - `build_projections` (default): a new immutable projection run when the model's inputs
   changed, and once in the hour before each deadline (slice 4). A new run queues a
   `recommend_team` job (solve) for every team. In the two hours before a deadline, a
@@ -401,6 +402,7 @@ def tick(now: datetime) -> dict[str, int]:
         planned = plan.plan_reminders(session, now) + plan.plan_deadline_moves(session, now)
         changes = plan.detect_availability(session, now)
         planned += plan.fan_out_availability(session, now) + plan.plan_ops(session, now)
+        planned += plan.plan_captains(session, now)
     with session_scope() as session:
 
         def deliver(row, text, buttons):

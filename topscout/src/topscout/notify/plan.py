@@ -1,5 +1,5 @@
-"""What should be sent: deadline reminders, deadline-moved notices, availability alerts
-and the owner's ops alerts, each enqueued once under its key.
+"""What should be sent: deadline reminders, deadline-moved notices, availability alerts,
+captain alerts and the owner's ops alerts, each enqueued once under its key.
 
 **Reminders are keyed on (round, deadline)** (T8). A moved deadline plans new rows under
 new keys and cancels the pending ones for the old deadline, so an old reminder can never
@@ -14,6 +14,10 @@ deadline.
   sources (`core.availability`, the rule the model reads). A change of status writes one
   `availability_change`, which fans out once to every user whose current roster holds
   the player. The first run only seeds the table, so a deploy doesn't flood anyone.
+- **Captain:** after the deadline, as soon as a confirmed lineup (sportsgambler's or
+  Scorito's, whichever comes first) covers the side of a user's captain and his match
+  hasn't kicked off: whether he starts, and if not whom to switch to (`notify.captain`).
+  Once per user, round and match; a lineup that only shows after kickoff plans nothing.
 """
 
 from __future__ import annotations
@@ -28,12 +32,14 @@ from sqlalchemy.orm import Session
 from topscout.coach import teams
 from topscout.core import alerts, availability
 from topscout.core import models as m
-from topscout.notify import outbox
+from topscout.ingest.parsers.lineups import is_placeholder
+from topscout.notify import captain, lineups, outbox
 
 AMS = ZoneInfo("Europe/Amsterdam")
 FINAL_CALL = timedelta(minutes=30)
 PLAN_AHEAD = timedelta(days=8)
 MOVED_RECENT = timedelta(hours=6)
+CAPTAIN_AHEAD = timedelta(hours=2)  # confirmed lineups come 10-60 minutes before kickoff
 
 
 def nudge_time(deadline: datetime) -> datetime:
@@ -136,6 +142,65 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
         for user_id, channel in audience(session, rnd.season_id, "deadline_moves"):
             key = channel_key(f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}", channel)
             added += outbox.enqueue(session, key, "moved", user_id, now, now, context, channel)
+    return added
+
+
+# --- the captain ------------------------------------------------------------------------
+
+
+def plan_captains(session: Session, now: datetime) -> int:
+    F, L, R = m.Fixture, m.Lineup, m.Round
+    # Matches about to kick off in a round whose deadline has passed (usually one round;
+    # two when a midweek round's deadline comes before the last round's last match).
+    upcoming = [
+        f
+        for f in session.scalars(
+            select(F)
+            .join(R, R.id == F.round_id)
+            .where(R.deadline_at <= now, F.kickoff_at > now, F.kickoff_at <= now + CAPTAIN_AHEAD)
+        )
+        if f.status != "postponed" and not is_placeholder(f.kickoff_at)
+    ]
+    if not upcoming:
+        return 0
+    with_lineup = set(
+        session.scalars(
+            select(L.fixture_id).where(
+                L.fixture_id.in_([f.id for f in upcoming]),
+                L.kind == "confirmed",
+                L.observed_at <= now,
+            )
+        )
+    )
+    added = 0
+    for round_id in sorted({f.round_id for f in upcoming if f.id in with_lineup}):
+        added += _plan_round_captains(session, session.get(R, round_id), with_lineup, now)
+    return added
+
+
+def _plan_round_captains(
+    session: Session, rnd: m.Round, with_lineup: set[int], now: datetime
+) -> int:
+    channels: dict[int, list[str]] = {}
+    for user_id, channel in audience(session, rnd.season_id, "captain"):
+        channels.setdefault(user_id, []).append(channel)
+    added = 0
+    for user_id, reach in channels.items():
+        team = session.scalar(
+            select(m.Team).where(m.Team.user_id == user_id, m.Team.season_id == rnd.season_id)
+        )
+        ck = captain.checked(session, team, rnd) if team else None
+        if ck is None:
+            continue
+        call = lineups.calls(session, rnd, [ck.player_id], now)[0]
+        # His own side must be covered: a lineup of the other club alone says nothing.
+        if call.fixture_id not in with_lineup or call.confirmed is None:
+            continue
+        context = {"round_id": rnd.id, "round": rnd.number, "fixture_id": call.fixture_id,
+                   "player_id": ck.player_id, "source": ck.source}  # fmt: skip
+        for channel in reach:
+            key = channel_key(f"captain:{user_id}:{rnd.id}:{call.fixture_id}", channel)
+            added += outbox.enqueue(session, key, "captain", user_id, now, now, context, channel)
     return added
 
 

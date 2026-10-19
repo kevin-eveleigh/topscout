@@ -191,18 +191,25 @@ def test_the_last_two_hours_check_every_half_hour(tmp_path):
     assert scorito.MATCH_OVERVIEW not in due  # lineups not out yet
 
 
-def test_the_first_match_lineups_are_polled_from_50_minutes_before(tmp_path):
+def test_each_match_s_lineups_are_polled_from_60_minutes_before_its_kickoff(tmp_path):
     state = state_with_round8(tmp_path)
-    due = plan(state, SEASON, R8_DEADLINE - timedelta(minutes=40))
-    polls = [d for d in due if d.why == "lineups (first match)"]
-    assert [d.request.params["match_id"] for d in polls] == [1]  # the Saturday match waits
-    state.fetched[polls[0].request.key] = (R8_DEADLINE - timedelta(minutes=40)).isoformat()
-    later = plan(state, SEASON, R8_DEADLINE - timedelta(minutes=30))
-    assert [d.why for d in later if d.request.adapter == scorito.MATCH_OVERVIEW] == [
-        "lineups (first match)"
-    ]
-    assert not [d for d in plan(state, SEASON, R8_DEADLINE + timedelta(hours=1))
-                if d.why == "lineups (first match)"]  # fmt: skip
+
+    def polled(at):
+        return [
+            d.request.params["match_id"]
+            for d in plan(state, SEASON, at)
+            if d.why == "lineups (before kickoff)"
+        ]
+
+    assert polled(R8_DEADLINE - timedelta(minutes=65)) == []
+    assert polled(R8_DEADLINE - timedelta(minutes=40)) == [1]  # the Saturday match waits
+    key = scorito.match_overview(SEASON, 7347, 1).key
+    state.fetched[key] = (R8_DEADLINE - timedelta(minutes=40)).isoformat()
+    assert polled(R8_DEADLINE - timedelta(minutes=37)) == []
+    assert polled(R8_DEADLINE - timedelta(minutes=35)) == [1]  # the next run
+    assert polled(R8_DEADLINE + timedelta(hours=1)) == []  # kicked off; Saturday's not yet
+    # After the deadline round 8 is the round being played: Saturday's match is polled too.
+    assert polled(R8_DEADLINE + timedelta(days=1, minutes=-30)) == [2]
 
 
 def test_a_straggler_is_followed_until_it_is_played(tmp_path):

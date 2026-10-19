@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from topscout.coach import teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
+from topscout.notify import captain as captaincy
 from topscout.notify import lineups
 from topscout.notify.plan import AMS, FINAL_CALL
 from topscout.notify.telegram import esc
@@ -54,6 +55,8 @@ def render(session: Session, row: m.Notification, now: datetime):
         )
     if row.kind == "avail":
         return availability(session, row, now)
+    if row.kind == "captain":
+        return captain(session, row, now)
     if row.kind == "ops":
         return ops(session, row)
     return "unknown_kind"
@@ -183,6 +186,63 @@ def final_call(session, row, rnd, now):
         for c in later:
             lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}")
     lines += ["", *_advice_lines(session, rec)]
+    return "\n".join(lines), lineup_buttons()
+
+
+def captain(session, row, now):
+    """Whether the captain starts, from the confirmed lineup of his match; when he doesn't,
+    the best of the user's XI to switch to before he kicks off (`notify.captain`)."""
+    rnd = session.get(m.Round, row.context["round_id"])
+    fixture = session.get(m.Fixture, row.context["fixture_id"])
+    if rnd is None or fixture is None:
+        return "round_gone"
+    if now >= fixture.kickoff_at:
+        return "too_late"  # from his kickoff on, the captain can't be changed
+    team = _team(session, row.user_id, rnd.season_id)
+    ck = captaincy.checked(session, team, rnd) if team else None
+    if ck is None:
+        return "no_team"
+    pid = row.context["player_id"]
+    call = lineups.calls(session, rnd, [pid], now)[0]
+    clubs = {c.id: c.short_name for c in session.scalars(select(m.Club))}
+
+    def match(fixture_id: int | None) -> str:
+        f = session.get(m.Fixture, fixture_id) if fixture_id else None
+        if f is None:
+            return "?"
+        return f"{esc(clubs.get(f.home_club_id, '?'))}–{esc(clubs.get(f.away_club_id, '?'))}"
+
+    if row.context["source"] == "sync":
+        synced = f" ({when(ck.synced_at)})" if ck.synced_at else ""
+        which = f"Gecheckt: de kapitein uit je laatste sync{synced}."
+    else:
+        which = "Gecheckt: de kapitein uit het TopScout-advies (geen sync na de deadline)."
+    name = esc(call.name)
+    if call.confirmed == "starting":
+        text = (
+            f"✅ Kapitein <b>{name}</b> staat in de basis "
+            f"({match(fixture.id)}, {clock(fixture.kickoff_at)}).\n<i>{which}</i>"
+        )
+        return text, [[("Open TopScout", app_url("/"))]]
+    why = "op de bank" if call.confirmed == "bench" else "niet in de selectie"
+    lines = [
+        f"⚠️ Kapitein <b>{name}</b> speelt niet ({why}). "
+        f"Wissel je kapitein vóór {clock(fixture.kickoff_at)}!",
+        f"<i>{which}</i>",
+        "",
+    ]
+    options = captaincy.alternatives(session, rnd, ck, now)
+    if options:
+        lines.append(f"<b>Beste vervangers</b> (×{captaincy.factor(session, rnd)})")
+        for o in options:
+            c = o.call
+            state = "✅ basis" if c.confirmed == "starting" else "⏳ nog niet bevestigd"
+            lines.append(
+                f"{esc(c.name)} ({esc(c.club)}): {match(c.fixture_id)} {when(c.kickoff_at)} · "
+                f"{state} · ~{o.points:.0f} pt"
+            )
+    else:
+        lines.append("Geen vervanger: de rest van je basis is al begonnen of speelt niet.")
     return "\n".join(lines), lineup_buttons()
 
 

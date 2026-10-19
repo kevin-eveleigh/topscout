@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -129,6 +130,61 @@ def test_a_finished_match_gets_its_lineups_and_points_once_more_after_it(tmp_pat
     assert after[points.key] == "points (after the match)"
     state.fetched[overview.key] = (kickoff + timedelta(hours=3)).isoformat()
     assert overview.key not in due_at(kickoff + timedelta(hours=6))  # then daily again
+
+
+def overview(match_id: int, *, lineups: bool, at: datetime):
+    """A pre-kickoff overview of a round-7 match, with or without the lineups."""
+    data = json.loads(body("match_overview_64445"))
+    data["Content"].update(Id=match_id, MatchStatus=0, MatchEvents=[])
+    for side in ("HomeTeamLineup", "AwayTeamLineup"):
+        if not lineups:
+            data["Content"][side]["Lineup"] = data["Content"][side]["Substitutes"] = []
+    fetched = load("match_overview_64445", fetched_at=at, content=json.dumps(data).encode())
+    return replace(fetched, params={**fetched.params, "match_id": match_id})
+
+
+def test_every_match_s_lineups_are_polled_each_run_from_an_hour_before_until_they_are_out(
+    tmp_path,
+):
+    """Scorito had the lineups 40-48 minutes ahead in rounds 8-9; the captain alert needs
+    them for every match, not only the deadline's."""
+    state = known_state(tmp_path)
+    state.learn(load("round_matches_7346"))
+    state.learn(load("matches_7346"))
+    # 64445 and 64627 kick off together on Sunday 2026-09-20 12:30 UTC, long after the
+    # deadline (Friday 18:00): round 7 is the round being played.
+    kickoff = datetime(2026, 9, 20, 12, 30, tzinfo=UTC)
+    out_at = kickoff - timedelta(minutes=45)  # 64445's lineups appear; 64627's never do
+    polled: dict[int, list[int]] = {64445: [], 64627: []}
+    tick = kickoff - timedelta(minutes=75)
+    while tick <= kickoff + timedelta(minutes=10):  # launchd: a run every 5 minutes
+        fetch_at = tick + timedelta(seconds=20)  # a few requests into the run
+        for d in plan(state, SEASON, tick):
+            match_id = d.request.params.get("match_id")
+            if d.request.adapter != scorito.MATCH_OVERVIEW or match_id not in polled:
+                continue
+            assert d.why == "lineups (before kickoff)"
+            polled[match_id].append(int((kickoff - tick).total_seconds() // 60))
+            state.fetched[d.request.key] = fetch_at.isoformat()
+            state.learn(overview(match_id, lineups=match_id == 64445 and tick >= out_at,
+                                 at=fetch_at))  # fmt: skip
+        tick += timedelta(minutes=5)
+    assert polled[64445] == [60, 55, 50, 45]  # stops once they are stored
+    assert polled[64627] == list(range(60, 0, -5))  # every run until kickoff, then not
+    state.save()
+    assert State.load(state.path).lineups == {64445}
+
+    # The deadline's own match is still covered while its round is the next one.
+    deadline = next(r for r in state.rounds if r.id == 7346).deadline
+    fresh = known_state(tmp_path / "fresh")
+    fresh.learn(load("round_matches_7346"))
+    fresh.learn(load("matches_7346"))
+    first = [
+        d.request.params["match_id"]
+        for d in plan(fresh, SEASON, deadline - timedelta(minutes=30))
+        if d.why == "lineups (before kickoff)"
+    ]
+    assert first == [64717]
 
 
 # --- whole runs ---------------------------------------------------------------------------

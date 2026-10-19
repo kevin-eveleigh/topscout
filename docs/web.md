@@ -138,7 +138,7 @@ accepts a pasted payload.
 ## Instellingen
 
 Telegram (link or unlink, and whether it is linked), notification switches (nudge, T-30,
-injuries, deadline moves), the bookmarklet (drag-to-bookmarks, with steps), the import
+injuries, deadline moves, whether your captain starts), the bookmarklet (drag-to-bookmarks, with steps), the import
 token for the direct-POST variant (create, rotate or revoke; shown once), the owner's
 invite link, and sign out.
 

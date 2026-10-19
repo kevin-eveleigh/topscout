@@ -72,6 +72,15 @@ as a live shadow. Left:
 
 ## Co-coach web
 
+- **Watch the captain alert on round 10** (live 2026-10-23 if pushed before then). Check
+  per match how far ahead the first confirmed lineup came and from which source (the
+  agent now polls Scorito's `matchoverview` for every match from 60 minutes before
+  kickoff; sportsgambler was often only 10–20 minutes ahead), and that every user with a
+  captain in that match got one message (`notification` rows of kind `captain`). By the
+  owner's rule a sync from before the deadline doesn't count as "what they fielded": such
+  a user gets the advised captain checked. If friends mostly sync only before the
+  deadline, ask the owner whether the provisional sync should count.
+
 ## Ingest
 
 - **A reparse stamps each payload at its last sighting. Fix this before any reparse of

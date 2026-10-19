@@ -965,6 +965,11 @@ export interface components {
              */
             availability: boolean;
             /**
+             * Captain
+             * @default true
+             */
+            captain: boolean;
+            /**
              * Deadline Moves
              * @default true
              */

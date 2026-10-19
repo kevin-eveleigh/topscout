@@ -124,7 +124,7 @@ to 90 s for the API's health check.
 - `topscout parity` compares the ruleset with Scorito's game phases and rounds. It reports, it never edits the ruleset. Known and expected: the second-half lock (ruleset 13-02-2027, Scorito's `gamePhase` 2027-02-05, which is no round's deadline).
 - `topscout fetch fcupdate|blessuresenschorsingen|sportsgambler.list|odds.events` fetches a server-side source now; `topscout freshness` shows each source's age.
 - **FotMob expected goals** (ideas 8 and 9, docs/backtest.md). Every 30 minutes the box reads each season's FotMob match list (the newest season's every 6 hours, older ones once) and fetches each finished match 3 hours after kickoff and again 2 days later, at most 20 a run, newest first, so on its own a fresh box would take about 17 hours to backfill 2024-25 to now; `topscout fetch fotmob` runs the same plan to the end at once (about 25 minutes from empty; on the box: `docker compose -f compose.prod.yaml exec -T worker-default topscout fetch fotmob`). The match-of-the-week pick reads each fixture's xG (`PICK_XG_WEIGHT`), so without it the pick falls back to goals alone. Players FotMob names that match none of ours keep `appearance_xg.player_id` empty; a parser fix and `topscout reparse --source fotmob.match` retry them. `topscout backtest xg-coverage` shows the share matched per season.
-- **Deadline hour.** The agent wakes every 5 minutes and fetches only what is due: in the last 2 h the calendar, kickoffs and availability every 30 min, and from 50 minutes before the first kickoff that match's lineups every 10 min. The box polls sportsgambler (kickoffs weeks ahead, predicted lineups, confirmed lineups with the bench about an hour before kickoff) every 10 min near any kickoff, every 2 h otherwise.
+- **Deadline hour.** The agent wakes every 5 minutes and fetches only what is due: in the last 2 h the calendar, kickoffs and availability every 30 min, and from 60 minutes before every kickoff of the next round and the round being played that match's lineups every run (5 min), until Scorito shows both (about 40–48 min ahead; some 35 requests a round). The box polls sportsgambler (kickoffs weeks ahead, predicted lineups, confirmed lineups with the bench about an hour before kickoff) every 10 min near any kickoff, every 2 h otherwise.
 - **Moved matches.** A Scorito deadline move is recorded (`round_deadline_change`) and sent once as a notice. If sportsgambler moves a round's first match while Scorito's deadline stays put, a `deadline_suspect` warning stays open until they agree. A match played weeks late is followed by the agent until it has been played.
 - `legacy-import --replace` now refuses: ingest has claimed the imported rows (they keep their `legacy_id`).
 
@@ -167,7 +167,22 @@ What runs: the web app at `/` (served by the API from the same image), magic-lin
 sign-in, team sync, a recommendation per team after every projection run (`solve`
 worker), round scoring (hourly), and Telegram alerts from the `alerts` worker: the
 nudge on deadline day, the T-30 final call, availability changes of your players,
-deadline moves, and the owner's ops alerts. healthchecks.io stays the dead-man switch.
+deadline moves, the captain alert, and the owner's ops alerts. healthchecks.io stays the
+dead-man switch.
+
+**The captain alert** (2026-10-19). Scorito lets a user change the captain after the
+deadline, until his own match kicks off. As soon as a confirmed lineup of the captain's
+match is parsed (sportsgambler's from the box or Scorito's from the agent, whichever
+comes first) and that match hasn't kicked off, each user whose captain plays in it gets
+one message: "✅ Kapitein X staat in de basis", or "⚠️ Kapitein X speelt niet (op de
+bank / niet in de selectie). Wissel je kapitein vóór HH:MM!" with the best one or two of
+their XI whose match hasn't started (`notify/captain.py`). The captain checked is the one
+from the user's last sync after the deadline, else TopScout's advised captain; the
+message says which. A lineup that only shows after kickoff sends nothing (a message
+still unsent at kickoff is cancelled `too_late`). Switch: *Speelt je kapitein?* in
+Instellingen (on by default). To see what went out in a round, on the box
+(`ssh topscout`, `cd /srv/topscout`):
+`docker compose -f compose.prod.yaml exec -T db psql -U topscout -c "select key, due_at, sent_at, cancel_reason from notification where kind = 'captain' order by id desc limit 20"`
 
 ### One-time setup (owner): credentials
 

@@ -12,6 +12,7 @@ const PREFS: [keyof SettingsOut["prefs"], string, string][] = [
   ["final_call", "Laatste oproep, 30 minuten voor de deadline", "Wie van je spelers in de eerste wedstrijd start."],
   ["availability", "Blessures en schorsingen", "Zodra de status van een van je spelers verandert."],
   ["deadline_moves", "Verschoven deadline", "Als een eerste wedstrijd verplaatst wordt."],
+  ["captain", "Speelt je kapitein?", "Zodra de opstelling van zijn wedstrijd bekend is, met een vervanger als hij niet start."],
 ];
 
 /** A draggable bookmarklet. React 19 refuses to render `javascript:` hrefs (it swaps in

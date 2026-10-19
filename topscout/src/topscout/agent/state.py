@@ -38,6 +38,8 @@ class State:
     rounds: list[RoundInfo] = field(default_factory=list)
     round_matches: dict[int, list[int]] = field(default_factory=dict)
     kickoffs: dict[int, tuple[datetime | None, bool]] = field(default_factory=dict)
+    # Matches whose overview showed both lineups: their pre-kickoff polling stops.
+    lineups: set[int] = field(default_factory=set)
     # Host -> until when we leave it alone: a block on one Scorito host (2026-10-13:
     # football.scorito.com) must not stop the others (prices, points, deadlines).
     blocked: dict[str, datetime] = field(default_factory=dict)
@@ -68,6 +70,8 @@ class State:
             )
         elif fetched.adapter == scorito.MATCHES:
             self.kickoffs.update(scorito.kickoffs(fetched.body))
+        elif fetched.adapter == scorito.MATCH_OVERVIEW and scorito.has_lineups(fetched.body):
+            self.lineups.add(int(fetched.params["match_id"]))
 
     # --- persistence -----------------------------------------------------------------
 
@@ -87,6 +91,7 @@ class State:
             ],
             "round_matches": {str(k): v for k, v in self.round_matches.items()},
             "kickoffs": {str(k): [_iso(t), done] for k, (t, done) in self.kickoffs.items()},
+            "lineups": sorted(self.lineups),
             "blocked": {h: _iso(until) for h, until in self.blocked.items()},
             "last_run": _iso(self.last_run),
             "last_upload": _iso(self.last_upload),
@@ -123,6 +128,7 @@ class State:
             kickoffs={
                 int(k): (utc(t), bool(done)) for k, (t, done) in data.get("kickoffs", {}).items()
             },
+            lineups={int(x) for x in data.get("lineups", [])},
             blocked=_blocked(data),
             last_run=utc(data.get("last_run")),
             last_upload=utc(data.get("last_upload")),

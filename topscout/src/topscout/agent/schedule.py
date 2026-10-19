@@ -6,8 +6,10 @@ endpoint has a TTL, tightened only near a deadline and while a round is being pl
 - Last 48 h before a deadline: prices every 3 h, the calendar every 2 h.
 - Last 2 h: the calendar and the round's kickoffs every 30 min (a
   postponed first match moves the deadline).
-- From 50 minutes before the first kickoff: that match's overview every 10 minutes,
-  because Scorito publishes the lineups 30-45 minutes ahead.
+- From 60 minutes before each kickoff of the next round and the round being played: that
+  match's overview every run (5 minutes) until it shows both lineups. Scorito publishes
+  them 40-48 minutes ahead (rounds 8-9), sportsgambler often only 10-20; the T-30 alert
+  and the captain alert read them. About 4 requests a match, some 35 a round.
 - Results for the round being played and the two before it; a settled round is fetched
   once more, then never, except for stragglers: a match played weeks or months late is
   followed until it has been played, then fetched once with its round's points.
@@ -34,7 +36,10 @@ D = timedelta(days=1)
 M = timedelta(minutes=1)
 NEAR = 48 * H  # "near a deadline"
 FINAL = 2 * H  # the last stretch before a deadline
-LINEUPS_FROM = 50 * M  # Scorito shows lineups 30-45 minutes before kickoff
+LINEUPS_FROM = 60 * M  # Scorito shows lineups 40-48 minutes before kickoff
+# Every run: launchd wakes the agent every 5 minutes, and a 5-minute TTL measured from a
+# fetch a few seconds into the previous run would skip every other one.
+LINEUPS_EVERY = 4 * M
 RESULTS_WINDOW = 2  # completed rounds whose results we still refresh
 # Scorito corrects points until the round's DefinitiveCalculationDate; one more fetch
 # after it (with this margin) makes the stored points final.
@@ -111,15 +116,15 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
         if ids:
             add(scorito.matches(season, nxt.id, ids), 30 * M if final else 3 * H if near else D,
                 "kickoffs")  # fmt: skip
-            # The deadline-setting first match(es): poll the lineups as they appear.
-            known = [(state.kickoff(i)[0], i) for i in ids if state.kickoff(i)[0] is not None]
-            if known:
-                first = min(k for k, _ in known)
-                if first - LINEUPS_FROM <= now < first + 5 * M:
-                    for kickoff, match_id in known:
-                        if kickoff == first:
-                            add(scorito.match_overview(season, nxt.id, match_id), 10 * M,
-                                "lineups (first match)")  # fmt: skip
+    # Each match about to kick off: poll its lineups until both are out.
+    for r in [x for x in (nxt, current) if x is not None]:
+        for match_id in state.round_matches.get(r.id) or []:
+            kickoff = state.kickoff(match_id)[0]
+            if kickoff is None or match_id in state.lineups:
+                continue
+            if kickoff - LINEUPS_FROM <= now < kickoff:
+                add(scorito.match_overview(season, r.id, match_id), LINEUPS_EVERY,
+                    "lineups (before kickoff)")  # fmt: skip
     if after is not None and state.round_matches.get(after.id):
         # The round after next: its kickoffs still move (TV slots, cup matches, weather).
         add(scorito.matches(season, after.id, state.round_matches[after.id]), D, "kickoffs")
