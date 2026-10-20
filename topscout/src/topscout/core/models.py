@@ -55,6 +55,33 @@ SYNC_VIAS = ("bookmarklet", "post", "paste", "telegram", "manual", "laravel")
 SELECTION_STATUSES = ("recommended", "submitted", "locked", "scored")
 SLOT_ROLES = ("xi", "bench", "tribune")
 LOGIN_PURPOSES = ("login", "join")
+# The news layer (slice 7, docs/designs/news-layer.md).
+NEWS_KINDS = ("club_blog", "roundup", "official", "local_paper")
+NEWS_DISCOVERY = ("rss", "sitemap", "listing")
+NEWS_TRUST = ("watch", "trusted", "dropped")
+NEWS_PAUSES = ("owner", "robots")
+NEWS_ARTICLE_STATUSES = (
+    "pending",  # discovered, not fetched yet
+    "fetched",  # stored and parsed; extraction not tried yet
+    "irrelevant",  # the cheap filter found no player or lineup word: no LLM call
+    "waiting_key",  # the switch is on but there is no API key (R6)
+    "waiting_budget",  # the month's cap is spent
+    "waiting_eval",  # no passing eval for this prompt, model and golden set (R17)
+    "extracted",
+    "extract_failed",  # retries spent, a refusal or schema-invalid output (R5)
+    "fetch_failed",  # the guard refused it, or the site kept failing
+)
+NEWS_CLAIM_KINDS = ("availability", "role")
+NEWS_VALUES = ("out", "doubtful", "available", "start", "bench", "not_in_squad")
+NEWS_REASONS = ("injury", "illness", "suspension", "personal", "rotation", "form", "other")
+NEWS_CLAIM_STATUSES = ("active", "superseded", "held", "withdrawn")
+NEWS_REJECT_REASONS = (
+    "unmatched_player",
+    "no_fixture",
+    "quote_not_found",
+    "unsupported_value",
+    "past_match",
+)
 
 # Deterministic constraint names, so expand/contract migrations can name what they touch.
 NAMING = {
@@ -600,6 +627,10 @@ class Lineup(Base):
     raw_payload_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
     )
+    # Whether this version lists each side's bench (slice 7, R24): a confirmed XI without
+    # a bench can't prove a player is out of the squad. None on rows from before 0013.
+    bench_listed_home: Mapped[bool | None]
+    bench_listed_away: Mapped[bool | None]
     __table_args__ = (
         CheckConstraint(_in("source", LINEUP_SOURCES), name="source"),
         CheckConstraint(_in("provenance", LINEUP_SOURCES), name="provenance"),
@@ -994,3 +1025,270 @@ class AvailabilityChange(Base):
     changed_at: Mapped[datetime]
     fanned_out_at: Mapped[datetime | None]
     __table_args__ = (Index("ix_availability_change_player", "player_id", "changed_at"),)
+
+
+# --- the news layer (slice 7, docs/designs/news-layer.md) ----------------------------------
+#
+# Club-close outlets, read by an LLM into quoted claims that code verifies. Articles are
+# stored as raw payloads (`news.listing`, `news.article`) like every other source; the
+# LLM's answers are cached apart from the parse (R2), so a reparse never calls it.
+
+
+class NewsSource(Base):
+    """An outlet the owner curates. Saved disabled; the owner enables it after "Test
+    discovery" (R20). `revision` moves on every edit, pause, resume and trust change, so
+    a queued job's result for an older revision is never applied (R28)."""
+
+    __tablename__ = "news_source"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    base_url: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))
+    discovery: Mapped[str] = mapped_column(String(16))
+    discovery_url: Mapped[str] = mapped_column(Text)
+    # Hosts its articles live on besides the base URL's own (and its www. twin) (R1).
+    hosts: Mapped[list[Any]] = mapped_column(default=list)
+    # A listing page also links menus and tags: article links must match this, if set.
+    link_pattern: Mapped[str | None] = mapped_column(Text)
+    interval_min: Mapped[int] = mapped_column(SmallInteger, default=45)
+    enabled: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Why collection is off (owner | robots); None with enabled off: never switched on.
+    paused_reason: Mapped[str | None] = mapped_column(String(16))
+    paused_at: Mapped[datetime | None]
+    trust: Mapped[str] = mapped_column(String(16), default="watch", server_default="watch")
+    # Set when the owner chose the trust state: the rule proposes nothing until cleared.
+    trust_set_by_owner_at: Mapped[datetime | None]
+    notes: Mapped[str | None] = mapped_column(Text)
+    revision: Mapped[int] = mapped_column(default=1, server_default="1")
+    # Discovery's own record, for the News tab and "bronnen bekeken om" (R25).
+    last_discovery_at: Mapped[datetime | None]
+    last_discovery_links: Mapped[int | None]
+    discovery_error: Mapped[str | None] = mapped_column(Text)
+    discovery_failing_since: Mapped[datetime | None]
+    # The owner pressed Resume; the worker re-checks robots.txt before it applies (R20).
+    resume_requested_at: Mapped[datetime | None]
+    # The latest queued admin job of each kind: revision, queued and done times, outcome.
+    test_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    resume_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("kind", NEWS_KINDS), name="kind"),
+        CheckConstraint(_in("discovery", NEWS_DISCOVERY), name="discovery"),
+        CheckConstraint(_in("trust", NEWS_TRUST), name="trust"),
+        CheckConstraint(
+            f"paused_reason IS NULL OR {_in('paused_reason', NEWS_PAUSES)}", name="paused_reason"
+        ),
+        CheckConstraint("interval_min >= 15", name="interval"),
+    )
+
+
+class NewsSourceClub(Base):
+    """The clubs a source covers; a source without any is "general"."""
+
+    __tablename__ = "news_source_club"
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("news_source.id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("club.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class NewsRobots(Base):
+    """Each host's robots.txt, as last fetched: checked before every news request and
+    fetched again after 24 hours."""
+
+    __tablename__ = "news_robots"
+    host: Mapped[str] = mapped_column(String(255), primary_key=True)
+    fetched_at: Mapped[datetime]
+    status: Mapped[int | None] = mapped_column(SmallInteger)
+    body: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class NewsArticle(Base):
+    """One article URL a source's discovery found. Fetched at discovery and once more six
+    hours later (R4); each distinct version is its own raw payload."""
+
+    __tablename__ = "news_article"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("news_source.id", ondelete="CASCADE"))
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    title: Mapped[str | None] = mapped_column(Text)
+    # The page's own clock, when it states one; ours is `first_seen_at`.
+    published_at: Mapped[datetime | None]
+    discovered_at: Mapped[datetime]
+    first_seen_at: Mapped[datetime | None]
+    fetches: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    next_fetch_at: Mapped[datetime | None]  # None: no more fetches planned
+    last_fetched_at: Mapped[datetime | None]
+    fetch_error: Mapped[str | None] = mapped_column(Text)
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    # No article body found (a new layout): the whole page is hashed and read (T19).
+    no_body: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    extract_error: Mapped[str | None] = mapped_column(Text)
+    extract_attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    # The version (payload) and extractor that produced the current claims.
+    extracted_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL")
+    )
+    extractor_version: Mapped[str | None] = mapped_column(String(64))
+    extracted_at: Mapped[datetime | None]
+    __table_args__ = (
+        CheckConstraint(_in("status", NEWS_ARTICLE_STATUSES), name="status"),
+        Index("ix_news_article_status", "status"),
+        Index("ix_news_article_next_fetch_at", "next_fetch_at"),
+        Index("ix_news_article_source_discovered", "source_id", "discovered_at"),
+    )
+
+
+class NewsExtraction(Base):
+    """One LLM call: the cache (an `ok` row per article text, prompt version and model,
+    reused by reparse and re-extraction, R2) and the spend ledger the cap reads."""
+
+    __tablename__ = "news_extraction"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    text_hash: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(64))
+    purpose: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(8))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    stop_reason: Mapped[str | None] = mapped_column(String(32))
+    error: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), default=Decimal(0))
+    created_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("purpose", ("live", "eval")), name="purpose"),
+        CheckConstraint(_in("status", ("ok", "failed")), name="status"),
+        Index(
+            "uq_news_extraction_cached",
+            "text_hash",
+            "prompt_version",
+            "model",
+            unique=True,
+            postgresql_where=text("status = 'ok'"),
+        ),
+        Index("ix_news_extraction_created_at", "created_at"),
+    )
+
+
+class NewsClaim(Base):
+    """One verified statement about one player and one fixture. `value` is our reading
+    of the quoted `observation` for that fixture, and is what gets scored and shown.
+
+    Two clocks (R8): `ordering_at` (the page's published time when plausible, else our
+    first-seen time) orders sources for originality; `available_at` is when the verified
+    claim was in our hands, max(first seen of its version, extraction time)."""
+
+    __tablename__ = "news_claim"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("news_article.id", ondelete="CASCADE"), index=True
+    )
+    source_id: Mapped[int] = mapped_column(ForeignKey("news_source.id", ondelete="CASCADE"))
+    # The stored version whose text holds the quote: the claim's evidence (R12).
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    extraction_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_extraction.id", ondelete="SET NULL")
+    )
+    player_id: Mapped[int] = mapped_column(ForeignKey("player.id", ondelete="CASCADE"))
+    club_id: Mapped[int] = mapped_column(ForeignKey("club.id"))
+    fixture_id: Mapped[int] = mapped_column(ForeignKey("fixture.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    value: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(16))
+    quote: Mapped[str] = mapped_column(Text)
+    observation: Mapped[str | None] = mapped_column(Text)
+    observation_type: Mapped[str] = mapped_column(String(16))
+    observed_on: Mapped[date | None] = mapped_column(Date)
+    speaker: Mapped[str | None] = mapped_column(String(16))
+    certainty: Mapped[str | None] = mapped_column(String(16))
+    published_at: Mapped[datetime | None]
+    first_seen_at: Mapped[datetime]
+    available_at: Mapped[datetime]
+    ordering_at: Mapped[datetime]
+    # A copy, with the evidence that made it one (R10): credit, link or quote.
+    original_claim_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_claim.id", ondelete="SET NULL")
+    )
+    copy_evidence: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    hold_reason: Mapped[str | None] = mapped_column(String(24))
+    superseded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_claim.id", ondelete="SET NULL")
+    )
+    # The first-seen time of the first stored version without the quote (R12, DR5).
+    withdrawn_at: Mapped[datetime | None]
+    extractor_version: Mapped[str] = mapped_column(String(64))
+    # (article, player, fixture, kind, value, quote): one row per claim across versions.
+    claim_key: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime]
+    __table_args__ = (
+        CheckConstraint(_in("kind", NEWS_CLAIM_KINDS), name="kind"),
+        CheckConstraint(_in("value", NEWS_VALUES), name="value"),
+        CheckConstraint(f"reason IS NULL OR {_in('reason', NEWS_REASONS)}", name="reason"),
+        CheckConstraint(_in("status", NEWS_CLAIM_STATUSES), name="status"),
+        Index("ix_news_claim_player_fixture", "player_id", "fixture_id"),
+        Index("ix_news_claim_source_ordering", "source_id", "ordering_at"),
+    )
+
+
+class NewsClaimRejected(Base):
+    """A claim the LLM proposed that failed validation, kept for the claim review (R18).
+    Nothing else reads this table: a rejected claim can't leak into the feed or scores."""
+
+    __tablename__ = "news_claim_rejected"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("news_article.id", ondelete="CASCADE"), index=True
+    )
+    source_id: Mapped[int] = mapped_column(ForeignKey("news_source.id", ondelete="CASCADE"))
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payload.id", ondelete="SET NULL"), index=True
+    )
+    extraction_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_extraction.id", ondelete="SET NULL")
+    )
+    player_name: Mapped[str | None] = mapped_column(String(128))
+    fixture_text: Mapped[str | None] = mapped_column(Text)
+    observation_type: Mapped[str | None] = mapped_column(String(32))
+    value: Mapped[str | None] = mapped_column(String(16))
+    quote: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(String(24))
+    detail: Mapped[str | None] = mapped_column(Text)
+    extractor_version: Mapped[str] = mapped_column(String(64))
+    # Over the payload, extractor and proposed claim: each rejection is stored once.
+    dedupe_key: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime]
+    __table_args__ = (CheckConstraint(_in("reason", NEWS_REJECT_REASONS), name="reason"),)
+
+
+class NewsEvalRun(Base):
+    """`topscout news eval` on the box: the golden set against the real API (R17). Live
+    extraction runs only while the latest row for the current prompt version, model and
+    golden labels passed (R26)."""
+
+    __tablename__ = "news_eval_run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(64))
+    labels_hash: Mapped[str] = mapped_column(String(64))
+    bar: Mapped[Decimal] = mapped_column(Numeric(4, 3))
+    passed: Mapped[bool]
+    precision: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    counts: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    report: Mapped[str] = mapped_column(Text, default="")
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), default=Decimal(0))
+    run_at: Mapped[datetime]
+    __table_args__ = (
+        Index("ix_news_eval_run_version", "prompt_version", "model", "labels_hash", "run_at"),
+    )

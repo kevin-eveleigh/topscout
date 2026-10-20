@@ -36,6 +36,7 @@ from topscout.ingest.sources.base import canonical, sha256
 AMS = ZoneInfo("Europe/Amsterdam")
 TOLERANCE = timedelta(minutes=10)
 WATCH_AHEAD = timedelta(days=21)  # rounds whose deadline is this close get checked
+SIDES = ("home", "away")
 
 # sportsgambler's club names -> Scorito short names.
 CLUBS = {
@@ -116,8 +117,13 @@ def write_lineup(
         .limit(1)
     ).first()
     at = ctx.observed_at
+    # A confirmed XI may come without a bench: then a player not in it may still be on
+    # the bench, not out of the squad (slice 7, R24).
+    benches = {side: any(s.side == side and s.role == "bench" for s in slots) for side in SIDES}
     if latest is not None and latest.content_hash == content:
         latest.last_seen_at = max(latest.last_seen_at, at)
+        if latest.bench_listed_home is None:  # a version from before the flag existed
+            latest.bench_listed_home, latest.bench_listed_away = benches["home"], benches["away"]
         return "same"
     lineup = m.Lineup(
         fixture_id=fixture_id,
@@ -131,6 +137,8 @@ def write_lineup(
         provenance=source,
         parser_version=ctx.parser_version,
         raw_payload_id=ctx.raw.id,
+        bench_listed_home=benches["home"],
+        bench_listed_away=benches["away"],
     )
     session.add(lineup)
     session.flush()

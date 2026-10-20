@@ -79,6 +79,24 @@ class Settings(BaseSettings):
     auth_burst: int = 20
     auth_per_second: float = 0.2
 
+    # --- the news layer (slice 7, docs/designs/news-layer.md) ---
+    # The master switch (R6): off means no news fetching, extraction or warnings, and no
+    # feed. On without a key: articles are fetched and stored, extraction waits.
+    news_enabled: bool = False
+    # Anthropic, for reading articles into claims. The key lives in the box's .env only.
+    anthropic_api_key: str = ""
+    news_model: str = "claude-haiku-5-5"
+    # Spend per calendar month (UTC), in US dollars: an alert at 80%, extraction stops at
+    # 100% until the month turns or the cap is raised.
+    news_monthly_cap_usd: float = 10.0
+    # The golden set's precision bar a `topscout news eval` run must reach (R7, R17).
+    news_eval_bar: float = 0.9
+    # Trust thresholds (the measure is fixed, the numbers are the owner's): the minimum
+    # informative claims per window and the gain over the baseline a source needs. Unset:
+    # the News tab says "no criteria set" and the rule proposes nothing (DR16).
+    news_trust_min_claims: int | None = None
+    news_trust_min_gain: float | None = None
+
     @property
     def libpq_url(self) -> str:
         """The same URL without the SQLAlchemy driver suffix, for psycopg and Procrastinate."""

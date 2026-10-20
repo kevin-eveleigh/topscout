@@ -13,6 +13,9 @@ and the first copy's raw body stays.
   cards themselves (link, visible text with the counter masked, icon labels), in page
   order. A page with no cards at all (a new layout, an error page) is hashed whole, so
   every such page is kept for a parser fix to replay.
+- **news.article** (slice 7, R4): the article's title and body text (`article.py`), so
+  ads, "related" links and counters don't make a new version. A page without an article
+  body is hashed whole (T19), and the article is marked `no_body`.
 
 DB-free and dependency-light: the fetch side and the agent import it.
 """
@@ -25,6 +28,8 @@ import re
 from collections.abc import Callable
 
 from bs4 import BeautifulSoup
+
+from topscout.ingest.sources import article
 
 CARD_LINK = re.compile(r"^/[a-z0-9-]+-\d+$")
 DAYS_OUT = re.compile(r"^\d+ dagen?$")
@@ -49,6 +54,7 @@ def blessures(body: bytes) -> bytes | None:
 # Adapter key -> the part of the body its hash covers (None: hash the whole body).
 FINGERPRINTS: dict[str, Callable[[bytes], bytes | None]] = {
     "blessuresenschorsingen": blessures,
+    "news.article": article.fingerprint,
 }
 
 

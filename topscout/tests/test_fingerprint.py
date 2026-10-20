@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.sources import web
+from topscout.ingest.sources import news, web
 from topscout.ingest.sources.base import Fetched
 from topscout.ingest.sources.fingerprint import FINGERPRINTS
 
@@ -45,8 +45,9 @@ def test_a_page_without_cards_is_hashed_whole_so_every_one_is_kept():
         assert fetched(body).content_hash == hashlib.sha256(body).hexdigest()
 
 
-def test_only_the_noisy_source_is_fingerprinted():
-    assert set(FINGERPRINTS) == {web.BLESSURES}
+def test_only_the_noisy_sources_are_fingerprinted():
+    # Slice 7 added news articles, on purpose (R4).
+    assert set(FINGERPRINTS) == {web.BLESSURES, news.ARTICLE}
     other = Fetched(web.FCUPDATE, "https://www.fcupdate.nl/x", {}, b"abc", "text/html",
                     datetime(2026, 10, 16, tzinfo=UTC))  # fmt: skip
     assert other.content_hash == hashlib.sha256(b"abc").hexdigest()
@@ -63,3 +64,40 @@ def test_a_noisy_copy_is_stored_as_a_duplicate_with_the_first_body(session):
     changed = service.store(session, fetched(page(pill="25%"), later.fetched_at), "test")
     assert changed.created
     assert session.scalar(select(func.count()).select_from(m.RawPayload)) == 2
+
+
+# --- news articles (slice 7: R4, T5, T19) ---------------------------------------------------
+
+BODY = (
+    "Steijn traint dinsdag apart en is onzeker voor de wedstrijd tegen AZ. Trainer Van "
+    "Persie wil geen risico nemen met de middenvelder, die vorige week een tik kreeg. "
+    "Ook Hancko ontbrak op de training, maar hij zou zondag gewoon kunnen spelen."
+)
+
+
+def article_page(*, body=BODY, related="Lees ook: Ajax wint", ads="advertentie 17"):
+    return (
+        "<html><head><title>1908.nl</title></head><body>"
+        f'<nav><a href="/">Home</a></nav><div class="ad">{ads}</div>'
+        f"<article><h1>Steijn onzeker voor AZ</h1><p>{body}</p></article>"
+        f'<aside><a href="/x">{related}</a></aside></body></html>'
+    ).encode()
+
+
+def article(body: bytes, at=datetime(2026, 10, 20, 10, tzinfo=UTC)) -> Fetched:
+    return Fetched(news.ARTICLE, "https://www.1908.nl/nieuws/steijn", {}, body, "text/html", at)
+
+
+def test_an_article_re_fetch_that_only_changes_ads_and_related_links_is_a_duplicate():
+    base = article(article_page()).content_hash
+    assert (
+        article(article_page(related="Lees ook: PSV verliest", ads="advertentie 3")).content_hash
+        == base
+    )
+    updated = article_page(body=BODY + " Update: Steijn traint toch mee.")
+    assert article(updated).content_hash != base
+
+
+def test_a_page_without_an_article_body_is_hashed_whole():
+    teaser = b"<html><body><article><p>Kort bericht.</p></article></body></html>"
+    assert article(teaser).content_hash == hashlib.sha256(teaser).hexdigest()
