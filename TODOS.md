@@ -54,6 +54,20 @@ as a live shadow. Left:
   points instead of gaining 93. The card now says what it assumes, and since 2026-10-17
   the golden-sub calculator lets a user try their own return round; the fix is a
   data-fitted default length per reason, from the live signal history (round 8 on).
+## News layer (slice 7)
+
+Design: `docs/designs/news-layer.md` (approved 2026-10-20, eng review the same day).
+
+- **Feed news claims into the start chances (the model hook).** Deferred from slice 7 by
+  the owner (eng review D1, 2026-10-20). Trigger: several live rounds of scored claims with
+  sources at `trusted`. Then pre-register in `docs/backtest.md`, win the dev metrics
+  (start log loss) and don't lose the gate, like every model change. Depends on the news
+  layer running and its leaderboard.
+- **Decide the earliness clock after two live rounds** (eng review D10/D19, 2026-10-20).
+  Each claim stores both its published time and when the verified claim became available
+  to us; after the first 2 live rounds with sources running, compare how often they
+  disagree on "early" and pick the rule. Trust and captain warnings depend on it.
+
 ## Draft (slice 8, December)
 
 - **Expected goals for the second-half projections** (owner, 2026-10-10). The winter
