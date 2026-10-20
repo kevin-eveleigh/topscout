@@ -8,9 +8,11 @@ import { useEmailReminders, useLinkTelegram, useMe, useWeek } from "../api/hooks
 import { Shirt } from "../components/Shirt";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 import { planLink } from "../goldenSubs";
+import { Opstellingsnieuws, reportsLabel } from "./WeekNews";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
- * captain and match of the week, last round, then the sync details. */
+ * captain and match of the week, Opstellingsnieuws (while the news layer is open to
+ * you), golden subs, last round, then the sync details. */
 export function WeekPage() {
   const [computing, setComputing] = useState(false);
   const week = useWeek(computing);
@@ -52,7 +54,8 @@ export function WeekPage() {
           <News week={data} />
           {rec ? (
             rec.status === "ok" ? (
-              <Advice players={rec.players} round={data.round} selected={selected} onPick={pick} />
+              <Advice players={rec.players} round={data.round} selected={selected} onPick={pick}
+                      reports={data.news?.counts} />
             ) : (
               <p className="notice warn" role="status">
                 Met je huidige selectie is geen geldige opstelling mogelijk (bijvoorbeeld te weinig
@@ -65,6 +68,7 @@ export function WeekPage() {
             </p>
           )}
           {rec?.status === "ok" && <CaptainAndPrediction week={data} selected={selected} onPick={pick} />}
+          {data.news && <Opstellingsnieuws news={data.news} />}
           {rec?.transfer && <GoldenSubs week={data} />}
           <LastRound week={data} />
           <Footer week={data} />
@@ -158,8 +162,9 @@ function NoTeam() {
 const STATUS = { out: "valt af", doubtful: "twijfelachtig", available: "weer fit" } as const;
 const REASON: Record<string, string> = { injury: "blessure", suspension: "schorsing", illness: "ziek" };
 
-function News({ week }: { week: Week }) {
+export function News({ week }: { week: Week }) {
   if (!week.availability.length) return null;
+  const reports = week.news?.counts ?? {};
   return (
     <section>
       <h3 className="section-title">Nieuws over je spelers</h3>
@@ -179,6 +184,9 @@ function News({ week }: { week: Week }) {
                 <b>{a.name}</b>{a.club && <span className="club-label">{a.club}</span>}{" "}
                 {STATUS[a.status as keyof typeof STATUS] ?? a.status}
                 <small>{bits.join(" · ")}</small>
+                {reports[a.player_id] ? (
+                  <a className="news-jump" href={`#news-${a.player_id}`}>{reportsLabel(reports[a.player_id])} ↓</a>
+                ) : null}
               </span>
             </li>
           );
@@ -257,7 +265,7 @@ function Percent({ v }: { v: number }) {
 
 /** Variant B (owner, 2026-09-25): the chances, what each outcome is worth, and how wide
  * the result can go; "Hoe is dit berekend?" opens the tables behind every number. */
-function PlayerDetail({ p }: { p: PlayerLine }) {
+function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // A block body: scrollIntoView returns a promise in newer browsers, and an effect
@@ -295,6 +303,9 @@ function PlayerDetail({ p }: { p: PlayerLine }) {
         {b.sub_chance > 0.02 && <span className="p-sub" style={seg(b.sub_chance)}><Percent v={b.sub_chance} /></span>}
         {none > 0.02 && <span className="p-none" style={seg(none)}><Percent v={none} /></span>}
       </div>
+      {reports > 0 && (
+        <a className="news-jump" href={`#news-${p.player_id}`}>{reportsLabel(reports)} in Opstellingsnieuws ↓</a>
+      )}
       <div className="scen">
         <div>als hij start<b className="num">{num(b.pts_start)}</b></div>
         <div>als hij invalt<b className="num">{num(b.pts_sub)}</b></div>
@@ -422,8 +433,9 @@ const LINES = ["FWD", "MID", "DEF", "GK"] as const;
 
 /** The advice on a pitch: the XI in formation (forwards at the top), the bench and the
  * tribune below. Tap a player for the why. */
-function Advice({ players, round, selected, onPick: pick }: {
+function Advice({ players, round, selected, onPick: pick, reports }: {
   players: PlayerLine[]; round: number | null; selected: number | null; onPick: (id: number) => void;
+  reports?: Record<string, number>;
 }) {
   const xi = players.filter((p) => p.role === "xi");
   const bench = players.filter((p) => p.role === "bench");
@@ -447,7 +459,7 @@ function Advice({ players, round, selected, onPick: pick }: {
           </div>
         ))}
       </div>
-      {chosen && <PlayerDetail key={chosen.player_id} p={chosen} />}
+      {chosen && <PlayerDetail key={chosen.player_id} p={chosen} reports={reports?.[chosen.player_id]} />}
       <div className="dugout">
         <div className="dugout-title">Bank <span>telt 50%</span></div>
         <div className="pitch-line">
