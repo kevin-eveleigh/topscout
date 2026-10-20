@@ -1177,6 +1177,286 @@
     "title": "NewToken",
     "type": "object"
    },
+   "NewsBlock": {
+    "properties": {
+     "claims": {
+      "items": {
+       "$ref": "#/components/schemas/NewsClaimLine"
+      },
+      "title": "Claims",
+      "type": "array"
+     },
+     "clash": {
+      "title": "Clash",
+      "type": "boolean"
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "confirmed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmed"
+     },
+     "fixture_id": {
+      "title": "Fixture Id",
+      "type": "integer"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/NewsHistoryLine"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "kickoff_at": {
+      "format": "date-time",
+      "title": "Kickoff At",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "fixture_id",
+     "opponent",
+     "home",
+     "kickoff_at",
+     "confirmed",
+     "clash",
+     "claims",
+     "history"
+    ],
+    "title": "NewsBlock",
+    "type": "object"
+   },
+   "NewsClaimLine": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mark": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mark"
+     },
+     "quote": {
+      "title": "Quote",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "trusted": {
+      "title": "Trusted",
+      "type": "boolean"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     },
+     "withdrawn_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Withdrawn At"
+     }
+    },
+    "required": [
+     "id",
+     "source",
+     "trusted",
+     "kind",
+     "value",
+     "reason",
+     "quote",
+     "url",
+     "at",
+     "withdrawn_at",
+     "mark"
+    ],
+    "title": "NewsClaimLine",
+    "type": "object"
+   },
+   "NewsFeed": {
+    "description": "Opstellingsnieuws (slice 7): reports from the media, never in the advice.",
+    "properties": {
+     "checked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/NewsGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "checked_at",
+     "stale",
+     "counts",
+     "groups"
+    ],
+    "title": "NewsFeed",
+    "type": "object"
+   },
+   "NewsGroup": {
+    "properties": {
+     "blocks": {
+      "items": {
+       "$ref": "#/components/schemas/NewsBlock"
+      },
+      "title": "Blocks",
+      "type": "array"
+     },
+     "ongoing": {
+      "title": "Ongoing",
+      "type": "boolean"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "round",
+     "ongoing",
+     "blocks"
+    ],
+    "title": "NewsGroup",
+    "type": "object"
+   },
+   "NewsHistoryLine": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "kind",
+     "value",
+     "reason",
+     "at"
+    ],
+    "title": "NewsHistoryLine",
+    "type": "object"
+   },
    "PastAdvice": {
     "properties": {
      "live": {
@@ -1525,6 +1805,11 @@
      "captain": {
       "default": true,
       "title": "Captain",
+      "type": "boolean"
+     },
+     "captain_news": {
+      "default": true,
+      "title": "Captain News",
       "type": "boolean"
      },
      "deadline_moves": {
@@ -1980,6 +2265,11 @@
     "properties": {
      "has_import_token": {
       "title": "Has Import Token",
+      "type": "boolean"
+     },
+     "news": {
+      "default": false,
+      "title": "News",
       "type": "boolean"
      },
      "prefs": {
@@ -2444,6 +2734,16 @@
        }
       ],
       "title": "Last Synced At"
+     },
+     "news": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NewsFeed"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "recommendation": {
       "anyOf": [

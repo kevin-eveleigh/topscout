@@ -14,6 +14,7 @@ from topscout.coach.recommend import latest
 from topscout.core import models as m
 from topscout.notify import captain as captaincy
 from topscout.notify import lineups
+from topscout.notify import news as newsfeed
 from topscout.notify.plan import AMS, FINAL_CALL
 from topscout.notify.telegram import esc
 from topscout.settings import settings
@@ -57,6 +58,10 @@ def render(session: Session, row: m.Notification, now: datetime):
         return availability(session, row, now)
     if row.kind == "captain":
         return captain(session, row, now)
+    if row.kind == "captain_news":
+        return captain_news(session, row, now)
+    if row.kind == "captain_news_fix":
+        return captain_news_fix(session, row, now)
     if row.kind == "ops":
         return ops(session, row)
     return "unknown_kind"
@@ -237,13 +242,87 @@ def captain(session, row, now):
         for o in options:
             c = o.call
             state = "✅ basis" if c.confirmed == "starting" else "⏳ nog niet bevestigd"
+            rumour = f" · gerucht: {esc(o.rumour)}" if o.rumour else ""
             lines.append(
                 f"{esc(c.name)} ({esc(c.club)}): {match(c.fixture_id)} {when(c.kickoff_at)} · "
-                f"{state} · ~{o.points:.0f} pt"
+                f"{state} · ~{o.points:.0f} pt{rumour}"
             )
     else:
         lines.append("Geen vervanger: de rest van je basis is al begonnen of speelt niet.")
     return "\n".join(lines), lineup_buttons()
+
+
+def _match_line(session, fixture: m.Fixture) -> str:
+    clubs = {c.id: c.short_name for c in session.scalars(select(m.Club))}
+    home, away = clubs.get(fixture.home_club_id, "?"), clubs.get(fixture.away_club_id, "?")
+    return f"{esc(home)}–{esc(away)}, {when(fixture.kickoff_at)}"
+
+
+def captain_news(session, row, now):
+    """The early warning (slice 7): a trusted source reports that the captain won't start.
+    Re-checked at send time: the same captain, the claim still the source's latest."""
+    rnd = session.get(m.Round, row.context["round_id"])
+    fixture = session.get(m.Fixture, row.context["fixture_id"])
+    if rnd is None or fixture is None:
+        return "round_gone"
+    if now >= fixture.kickoff_at:
+        return "too_late"
+    if not newsfeed.visible_to(session, row.user_id):
+        return "news_off"
+    team = _team(session, row.user_id, rnd.season_id)
+    ck = captaincy.checked(session, team, rnd) if team else None
+    if ck is None or ck.player_id != row.context["player_id"]:
+        return "captain_changed"
+    snap = row.context["claim"]
+    claim = session.get(m.NewsClaim, snap["claim_id"])
+    if claim is None or claim.status != "active":
+        return "claim_gone"
+    player = session.get(m.Player, ck.player_id)
+    says = newsfeed.SAYS_THAT.get(snap["value"], snap["value"])
+    lines = [
+        f"📰 <b>Vroeg bericht</b> over je kapitein: {esc(snap['source'])} meldt dat "
+        f"<b>{esc(player.name)}</b> {says} ({_match_line(session, fixture)}).",
+        f"<i>“{esc(snap['quote'][:300])}”</i>",
+        "Kapitein wisselen? Dit is een vroeg bericht: de bevestigde opstelling volgt ongeveer "
+        "40 minuten voor de aftrap, en dan hoor je het opnieuw.",
+        "",
+    ]
+    options = captaincy.alternatives(session, rnd, ck, now)
+    if options:
+        lines.append(f"<b>Beste vervangers</b> (×{captaincy.factor(session, rnd)})")
+        for o in options:
+            c = o.call
+            rumour = f" · gerucht: {esc(o.rumour)}" if o.rumour else ""
+            lines.append(
+                f"{esc(c.name)} ({esc(c.club)}): {when(c.kickoff_at)} · ~{o.points:.0f} pt{rumour}"
+            )
+    return "\n".join(lines), lineup_buttons()
+
+
+def captain_news_fix(session, row, now):
+    """The one correction after an early warning: a trusted source now has him starting
+    or fit, or the reported article was changed (R11, R12)."""
+    fixture = session.get(m.Fixture, row.context["fixture_id"])
+    if fixture is None:
+        return "round_gone"
+    if now >= fixture.kickoff_at:
+        return "too_late"
+    player = session.get(m.Player, row.context["player_id"])
+    warned = row.context["warned"]
+    if row.context["why"] == "withdrawn":
+        text = (
+            f"↩️ <b>Correctie</b>: {esc(warned['source'])} heeft het bericht over "
+            f"<b>{esc(player.name)}</b> aangepast; het staat er niet meer. De bevestigde "
+            "opstelling volgt voor de aftrap."
+        )
+    else:
+        snap = row.context["claim"]
+        says = newsfeed.SAYS_THAT.get(snap["value"], snap["value"])
+        text = (
+            f"↩️ <b>Correctie</b>: {esc(snap['source'])} meldt nu dat <b>{esc(player.name)}</b> "
+            f"{says} ({_match_line(session, fixture)}).\n<i>“{esc(snap['quote'][:300])}”</i>"
+        )
+    return text, [[("Open TopScout", app_url("/"))]]
 
 
 def moved(session, row, rnd, now):

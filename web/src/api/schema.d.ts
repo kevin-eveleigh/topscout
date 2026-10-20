@@ -861,6 +861,103 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** NewsBlock */
+        NewsBlock: {
+            /** Claims */
+            claims: components["schemas"]["NewsClaimLine"][];
+            /** Clash */
+            clash: boolean;
+            /** Club */
+            club: string | null;
+            /** Confirmed */
+            confirmed: string | null;
+            /** Fixture Id */
+            fixture_id: number;
+            /** History */
+            history: components["schemas"]["NewsHistoryLine"][];
+            /** Home */
+            home: boolean;
+            /**
+             * Kickoff At
+             * Format: date-time
+             */
+            kickoff_at: string;
+            /** Name */
+            name: string;
+            /** Opponent */
+            opponent: string;
+            /** Player Id */
+            player_id: number;
+        };
+        /** NewsClaimLine */
+        NewsClaimLine: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Mark */
+            mark: string | null;
+            /** Quote */
+            quote: string;
+            /** Reason */
+            reason: string | null;
+            /** Source */
+            source: string;
+            /** Trusted */
+            trusted: boolean;
+            /** Url */
+            url: string;
+            /** Value */
+            value: string;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+        };
+        /**
+         * NewsFeed
+         * @description Opstellingsnieuws (slice 7): reports from the media, never in the advice.
+         */
+        NewsFeed: {
+            /** Checked At */
+            checked_at: string | null;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Groups */
+            groups: components["schemas"]["NewsGroup"][];
+            /** Stale */
+            stale: boolean;
+        };
+        /** NewsGroup */
+        NewsGroup: {
+            /** Blocks */
+            blocks: components["schemas"]["NewsBlock"][];
+            /** Ongoing */
+            ongoing: boolean;
+            /** Round */
+            round: number;
+        };
+        /** NewsHistoryLine */
+        NewsHistoryLine: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string | null;
+            /** Source */
+            source: string;
+            /** Value */
+            value: string;
+        };
         /** PastAdvice */
         PastAdvice: {
             /**
@@ -969,6 +1066,11 @@ export interface components {
              * @default true
              */
             captain: boolean;
+            /**
+             * Captain News
+             * @default true
+             */
+            captain_news: boolean;
             /**
              * Deadline Moves
              * @default true
@@ -1124,6 +1226,11 @@ export interface components {
         SettingsOut: {
             /** Has Import Token */
             has_import_token: boolean;
+            /**
+             * News
+             * @default false
+             */
+            news: boolean;
             prefs: components["schemas"]["Prefs"];
             /** Telegram Bot */
             telegram_bot: string | null;
@@ -1274,6 +1381,7 @@ export interface components {
             last_round: components["schemas"]["RoundResult"] | null;
             /** Last Synced At */
             last_synced_at: string | null;
+            news?: components["schemas"]["NewsFeed"] | null;
             recommendation: components["schemas"]["RecommendationOut"] | null;
             /** Round */
             round: number | null;

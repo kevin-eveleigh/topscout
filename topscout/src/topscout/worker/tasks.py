@@ -409,7 +409,7 @@ def tick(now: datetime) -> dict[str, int]:
         planned = plan.plan_reminders(session, now) + plan.plan_deadline_moves(session, now)
         changes = plan.detect_availability(session, now)
         planned += plan.fan_out_availability(session, now) + plan.plan_ops(session, now)
-        planned += plan.plan_captains(session, now)
+        planned += plan.plan_captains(session, now) + plan.plan_captain_news(session, now)
     with session_scope() as session:
 
         def deliver(row, text, buttons):

@@ -1,5 +1,7 @@
 """The "This week" view as plain data: the next deadline, the recommendation against
-what the user submitted, their players' availability, and last round's result.
+what the user submitted, their players' availability, and last round's result; and,
+while the news layer is open to the user, Opstellingsnieuws (`news_feed`). Without it
+the view has no news key at all (R22).
 
 A friend who never syncs still gets advice from their last roster, with its sync date
 (Edge cases).
@@ -14,9 +16,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.prediction import points as prediction_points_for
-from topscout.coach import explain, results, teams
+from topscout.coach import explain, news_feed, results, teams
 from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
+from topscout.notify import news as newsfeed
 
 AVAILABILITY_WINDOW = timedelta(days=7)
 
@@ -176,6 +179,8 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         }
     out["availability"] = _availability(session, squad, info, now)
     out["last_round"] = _last_result(session, team, now)
+    if newsfeed.visible_to(session, user_id):
+        out["news"] = news_feed.feed(session, squad, info, now)
     return out
 
 

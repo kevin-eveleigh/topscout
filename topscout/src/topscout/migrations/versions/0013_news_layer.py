@@ -2,9 +2,9 @@
 
 Expand only (slice 7, docs/designs/news-layer.md): the news sources and their clubs,
 robots.txt per host, articles, the LLM call cache and spend ledger, claims (with both
-clocks and `withdrawn_at`), rejected claims for the claim review, eval runs, and the
-per-side "bench listed" flag on lineups (R24). Nothing reads them until
-TOPSCOUT_NEWS_ENABLED is on.
+clocks and `withdrawn_at`), rejected claims for the claim review, eval runs, the
+per-side "bench listed" flag on lineups (R24) and the captain early warning's own
+notification preference. Nothing reads them until TOPSCOUT_NEWS_ENABLED is on.
 
 Revision ID: 0013
 Revises: 0012
@@ -370,11 +370,16 @@ def upgrade() -> None:
     op.create_index(
         "ix_news_claim_source_ordering", "news_claim", ["source_id", "ordering_at"], unique=False
     )
+    op.add_column(
+        "notification_pref",
+        sa.Column("captain_news", sa.Boolean(), server_default=sa.text("true"), nullable=False),
+    )
     op.add_column("lineup", sa.Column("bench_listed_home", sa.Boolean(), nullable=True))
     op.add_column("lineup", sa.Column("bench_listed_away", sa.Boolean(), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("notification_pref", "captain_news")
     op.drop_column("lineup", "bench_listed_away")
     op.drop_column("lineup", "bench_listed_home")
     op.drop_index("ix_news_claim_source_ordering", table_name="news_claim")

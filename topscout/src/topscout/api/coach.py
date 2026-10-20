@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from topscout.coach.week import week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
 from topscout.core.db import session_scope
+from topscout.notify import news as newsfeed
 from topscout.settings import settings
 
 router = APIRouter(prefix="/api", tags=["coach"])
@@ -351,6 +352,58 @@ class RoundResult(BaseModel):
     advice: PastAdvice | None = None
 
 
+class NewsClaimLine(BaseModel):
+    id: int
+    source: str
+    trusted: bool  # no "gerucht" label
+    kind: str  # availability | role
+    value: str  # out | doubtful | available | start | bench | not_in_squad
+    reason: str | None
+    quote: str
+    url: str
+    at: datetime
+    withdrawn_at: datetime | None
+    mark: str | None  # right | wrong against the confirmed lineup; None: no mark
+
+
+class NewsHistoryLine(BaseModel):
+    source: str
+    kind: str
+    value: str
+    reason: str | None
+    at: datetime
+
+
+class NewsBlock(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    fixture_id: int
+    opponent: str
+    home: bool
+    kickoff_at: datetime
+    # The confirmed lineup's verdict: start | bench | absent | not_starting; None before.
+    confirmed: str | None
+    clash: bool
+    claims: list[NewsClaimLine]
+    history: list[NewsHistoryLine]
+
+
+class NewsGroup(BaseModel):
+    round: int
+    ongoing: bool  # "Speelronde N · nog te spelen"
+    blocks: list[NewsBlock]
+
+
+class NewsFeed(BaseModel):
+    """Opstellingsnieuws (slice 7): reports from the media, never in the advice."""
+
+    checked_at: datetime | None  # "bronnen bekeken om"
+    stale: bool  # "Niet alle bronnen bijgewerkt sinds …"
+    counts: dict[str, int]  # player id -> current reports ("2 berichten ↓")
+    groups: list[NewsGroup]
+
+
 class Week(BaseModel):
     round: int | None
     deadline_at: datetime | None
@@ -363,6 +416,16 @@ class Week(BaseModel):
     selection: SelectionOut | None
     availability: list[AvailabilityOut]
     last_round: RoundResult | None
+    # Only while the news layer is open to this user; otherwise the key is absent, so the
+    # payload is exactly what it was before slice 7 (R22).
+    news: NewsFeed | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_news(self, handler):
+        data = handler(self)
+        if self.news is None:
+            data.pop("news", None)
+        return data
 
 
 @router.get("/week", response_model=Week)
@@ -715,6 +778,8 @@ class Prefs(BaseModel):
     availability: bool = True
     deadline_moves: bool = True
     captain: bool = True
+    # The captain early warning from trusted news sources (slice 7).
+    captain_news: bool = True
     email: bool = False  # the messages above by email too (Telegram: once linked)
 
 
@@ -724,6 +789,9 @@ class SettingsOut(BaseModel):
     telegram_bot: str | None
     has_import_token: bool
     prefs: Prefs
+    # Whether this user sees the news layer (TOPSCOUT_NEWS_ENABLED and _FEED), so the
+    # early warning's switch shows only then.
+    news: bool = False
 
 
 @router.get("/settings", response_model=SettingsOut)
@@ -740,6 +808,7 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
         availability=True,
         deadline_moves=True,
         captain=True,
+        captain_news=True,
         email=False,
     )
     return SettingsOut(
@@ -753,8 +822,10 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
             availability=pref.availability,
             deadline_moves=pref.deadline_moves,
             captain=pref.captain,
+            captain_news=pref.captain_news,
             email=pref.email,
         ),
+        news=newsfeed.visible_to(session, user_id),
     )
 
 

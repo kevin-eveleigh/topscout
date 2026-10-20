@@ -266,3 +266,227 @@ def test_switched_off_means_no_captain_alert(session):
     r.lineup(r.saturday, kickoff - timedelta(minutes=45), bench={cap})
     tasks.tick(kickoff - timedelta(minutes=44))
     assert texts() == [] and captain_rows() == []
+
+
+# --- the captain early warning (slice 7) ---------------------------------------------------------
+
+
+@pytest.fixture
+def news_on(monkeypatch):
+    s = tasks.settings()
+    monkeypatch.setattr(s, "news_enabled", True)
+    monkeypatch.setattr(s, "news_feed", "everyone")
+
+
+class News:
+    """Sources and claims about round 5 in the captain world."""
+
+    def __init__(self, r: Round5):
+        self.r = r
+        self.n = 0
+        at = pw.SEASON_START
+        self.sources = {}
+        for name, trust in (("1908.nl", "trusted"), ("ED", "trusted"), ("VI", "watch")):
+            src = m.NewsSource(
+                name=name,
+                base_url=f"https://www.{name.lower()}",
+                kind="club_blog",
+                discovery="rss",
+                discovery_url=f"https://www.{name.lower()}/feed",
+                enabled=True,
+                trust=trust,
+                created_at=at,
+                updated_at=at,
+            )
+            r.session.add(src)
+            r.session.flush()
+            art = m.NewsArticle(
+                source_id=src.id, url=f"https://www.{name.lower()}/a", discovered_at=at
+            )
+            r.session.add(art)
+            r.session.flush()
+            self.sources[name] = (src, art)
+        r.session.commit()
+
+    def claim(self, source, player_id, fixture, value, at, **kw):
+        src, art = self.sources[source]
+        self.n += 1
+        kind = "role" if value in ("start", "bench", "not_in_squad") else "availability"
+        club = self.r.session.scalar(
+            select(m.MarketListing.club_id).where(m.MarketListing.player_id == player_id).limit(1)
+        )
+        c = m.NewsClaim(
+            article_id=art.id,
+            source_id=src.id,
+            player_id=player_id,
+            club_id=club,
+            fixture_id=fixture.id,
+            kind=kind,
+            value=value,
+            quote=f"citaat {self.n}",
+            observation_type="x",
+            first_seen_at=at,
+            available_at=at,
+            ordering_at=at,
+            extractor_version="t",
+            claim_key=f"k{self.n}",
+            created_at=at,
+            **kw,
+        )
+        self.r.session.add(c)
+        self.r.session.commit()
+        return c
+
+
+def news_rows(kind="captain_news"):
+    with session_scope() as s:
+        return [
+            (r.key, r.sent_at is not None, r.cancel_reason, r.context)
+            for r in s.scalars(select(m.Notification).where(m.Notification.kind == kind))
+        ]
+
+
+def test_a_trusted_bench_report_warns_after_the_deadline_once(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    deadline = r.rnd.deadline_at
+    news.claim("1908.nl", cap, r.saturday, "bench", deadline - timedelta(hours=20))
+    tasks.tick(deadline - timedelta(hours=1))
+    assert texts() == []  # before the deadline the feed covers it
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(deadline + timedelta(hours=2))
+    [text] = texts()
+    assert text.startswith(
+        f"📰 <b>Vroeg bericht</b> over je kapitein: 1908.nl meldt dat "
+        f"<b>{r.name(cap)}</b> op de bank begint (C5–C3, za 5 sep 16:00)."
+    )
+    assert "“citaat 1”" in text and "de bevestigde opstelling volgt" in text
+    (row,) = news_rows()
+    assert row[3]["claim"]["source"] == "1908.nl" and row[3]["claim"]["value"] == "bench"
+    # The same news again, from another trusted source: no second message.
+    news.claim("ED", cap, r.saturday, "not_in_squad", deadline + timedelta(hours=3))
+    tasks.tick(deadline + timedelta(hours=4))
+    assert len(texts()) == 1
+
+
+def test_rumours_and_doubtful_reports_never_warn(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    deadline = r.rnd.deadline_at
+    news.claim("VI", cap, r.saturday, "bench", deadline + timedelta(hours=1))
+    news.claim("1908.nl", cap, r.saturday, "doubtful", deadline + timedelta(hours=1))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(deadline + timedelta(hours=2))
+    assert texts() == [] and news_rows() == []
+
+
+def test_switched_off_or_owner_only_a_friend_hears_nothing(session, monkeypatch):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    news.claim("1908.nl", cap, r.saturday, "bench", r.rnd.deadline_at + timedelta(hours=1))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(r.rnd.deadline_at + timedelta(hours=2))  # news off
+    monkeypatch.setattr(tasks.settings(), "news_enabled", True)  # on, feed for the owner only
+    tasks.tick(r.rnd.deadline_at + timedelta(hours=3))
+    assert texts() == [] and news_rows() == []
+
+
+def test_a_trusted_start_after_the_warning_sends_one_correction(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    deadline = r.rnd.deadline_at
+    news.claim("1908.nl", cap, r.saturday, "bench", deadline + timedelta(hours=1))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(deadline + timedelta(hours=2))
+    news.claim("1908.nl", cap, r.saturday, "start", deadline + timedelta(hours=5))
+    with session_scope() as s:  # the claim rules supersede the bench claim
+        s.execute(
+            m.NewsClaim.__table__.update()
+            .where(m.NewsClaim.value == "bench")
+            .values(status="superseded")
+        )
+    tasks.tick(deadline + timedelta(hours=6))
+    tasks.tick(deadline + timedelta(hours=7))
+    _, fix = texts()
+    assert fix.startswith(
+        f"↩️ <b>Correctie</b>: 1908.nl meldt nu dat <b>{r.name(cap)}</b> in de basis begint"
+    )
+    assert len(news_rows("captain_news_fix")) == 1
+
+
+def test_fit_again_next_to_a_standing_bench_report_corrects_nothing(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    deadline = r.rnd.deadline_at
+    news.claim("1908.nl", cap, r.saturday, "out", deadline + timedelta(hours=1), reason="injury")
+    news.claim("ED", cap, r.saturday, "bench", deadline + timedelta(hours=1, minutes=5))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(deadline + timedelta(hours=2))
+    # "traint weer mee" while ED still has him on the bench: he still doesn't start (R11).
+    news.claim("1908.nl", cap, r.saturday, "available", deadline + timedelta(hours=4))
+    tasks.tick(deadline + timedelta(hours=5))
+    assert len(texts()) == 1 and news_rows("captain_news_fix") == []
+
+
+def test_a_withdrawn_triggering_report_sends_one_correction(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    deadline = r.rnd.deadline_at
+    claim = news.claim("1908.nl", cap, r.saturday, "bench", deadline + timedelta(hours=1))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(deadline + timedelta(hours=2))
+    with session_scope() as s:
+        s.get(m.NewsClaim, claim.id).status = "withdrawn"
+    tasks.tick(deadline + timedelta(hours=3))
+    assert "heeft het bericht over" in texts()[-1] and len(texts()) == 2
+
+
+def test_the_confirmed_lineup_alert_still_follows_an_early_warning(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    kickoff = r.saturday.kickoff_at
+    news.claim("1908.nl", cap, r.saturday, "bench", r.rnd.deadline_at + timedelta(hours=1))
+    r.sync(xi_with_c3(r), cap)
+    tasks.tick(r.rnd.deadline_at + timedelta(hours=2))
+    r.lineup(r.saturday, kickoff - timedelta(minutes=40), bench={cap})
+    tasks.tick(kickoff - timedelta(minutes=39))
+    early, confirmed = texts()
+    assert early.startswith("📰") and confirmed.startswith("⚠️ Kapitein")
+
+
+def test_alternatives_leave_out_trusted_adverse_reports_and_mark_rumours(session, news_on):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    r.sync(xi_with_c3(r), cap)
+    now = r.saturday.kickoff_at - timedelta(minutes=39)
+    team = teams.team_for(session, r.user.id, r.world.season.id)
+    ck = captain.checked(session, team, r.rnd)
+    before = [o.call.player_id for o in captain.alternatives(session, r.rnd, ck, now)]
+    assert len(before) == 2
+    news.claim("1908.nl", before[0], r.sunday, "out", now - timedelta(hours=3), reason="injury")
+    news.claim("VI", before[1], r.sunday, "bench", now - timedelta(hours=2))
+    after = captain.alternatives(session, r.rnd, ck, now)
+    assert before[0] not in [o.call.player_id for o in after]
+    marked = next(o for o in after if o.call.player_id == before[1])
+    assert marked.rumour == "VI: begint op de bank"
+
+
+def test_without_news_the_alternatives_are_unchanged(session, monkeypatch):
+    r = Round5(session)
+    news = News(r)
+    cap = r.p(3, 9)
+    r.sync(xi_with_c3(r), cap)
+    now = r.saturday.kickoff_at - timedelta(minutes=39)
+    team = teams.team_for(session, r.user.id, r.world.season.id)
+    ck = captain.checked(session, team, r.rnd)
+    plain = captain.alternatives(session, r.rnd, ck, now)
+    news.claim("1908.nl", plain[0].call.player_id, r.sunday, "out", now - timedelta(hours=3))
+    assert captain.alternatives(session, r.rnd, ck, now) == plain  # the switch is off

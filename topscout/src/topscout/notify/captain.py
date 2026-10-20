@@ -9,7 +9,9 @@ as not playing) and, when he doesn't, the best one or two of their own XI to swi
   fielded); without one, TopScout's advised captain. The message says which.
 - **Which XI:** the synced XI when that sync had the roles, else the advised one.
 - **Alternatives:** XI players whose match hasn't kicked off and who aren't confirmed on
-  the bench or out. A confirmed starter is worth his points per start (the projection's
+  the bench or out. While news is on (slice 7, R15), nor reported out, on the bench or
+  out of the squad by a trusted source; a "gerucht" report is shown next to a player.
+  A confirmed starter is worth his points per start (the projection's
   `pts_start`, which already carries that fixture's multipliers), anyone not yet
   confirmed his expected points (xp), both times the round's captain factor. The run is
   the last live one before the deadline, the one the round was decided on.
@@ -26,6 +28,7 @@ from sqlalchemy.orm import Session
 from topscout.coach import teams
 from topscout.core import models as m
 from topscout.notify import lineups
+from topscout.notify import news as newsfeed
 from topscout.projections import live
 
 
@@ -41,6 +44,7 @@ class Checked:
 class Option:
     call: lineups.PlayerCall
     points: float  # expected captain points (already × the captain factor)
+    rumour: str | None = None  # an untrusted adverse report ("VI: begint op de bank")
 
 
 def advice(session: Session, team_id: int, rnd: m.Round) -> m.Recommendation | None:
@@ -105,13 +109,24 @@ def alternatives(
         )
     }
     times = factor(session, rnd)
+    calls = lineups.calls(session, rnd, others, now)
+    reports = (
+        newsfeed.current_claims(session, others, {c.fixture_id for c in calls if c.fixture_id})
+        if newsfeed.enabled()
+        else {}
+    )
     out = []
-    for c in lineups.calls(session, rnd, others, now):
+    for c in calls:
         row = proj.get(c.player_id)
         if c.kickoff_at is None or c.kickoff_at <= now or row is None:
             continue
         if c.confirmed in ("bench", "out"):
             continue
+        currents = reports.get((c.player_id, c.fixture_id), [])
+        if newsfeed.trigger(currents) is not None:
+            continue  # a trusted source has him out, on the bench or out of the squad
+        rumours = [x for x in currents if x.claim.value in newsfeed.ADVERSE]
+        rumour = newsfeed.line(rumours[-1]) if rumours else None
         if c.confirmed == "starting":
             fixtures = (row.components or {}).get("fixtures") or []
             per_start = next(
@@ -120,6 +135,6 @@ def alternatives(
             value = float(per_start) if per_start is not None else float(row.xp)
         else:
             value = float(row.xp)
-        out.append(Option(c, value * times))
+        out.append(Option(c, value * times, rumour))
     out.sort(key=lambda o: (-o.points, o.call.kickoff_at, o.call.name))
     return out[:limit]

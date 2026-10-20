@@ -63,6 +63,11 @@ services:
   worker-default:
     <<: *app
     command: ["worker", "--queue", "default"]
+  # Slice 7 (R3): news discovery, article fetches and LLM extraction, apart from the
+  # projections. Idle while TOPSCOUT_NEWS_ENABLED is off.
+  worker-news:
+    <<: *app
+    command: ["worker", "--queue", "news"]
 
   caddy:
     image: caddy:2-alpine

@@ -18,6 +18,9 @@ deadline.
   Scorito's, whichever comes first) covers the side of a user's captain and his match
   hasn't kicked off: whether he starts, and if not whom to switch to (`notify.captain`).
   Once per user, round and match; a lineup that only shows after kickoff plans nothing.
+- **Captain early warning** (slice 7, `notify.news`): after the deadline and before the
+  captain's confirmed lineup, a trusted source's report that he is out, on the bench
+  or out of the squad: once per user, captain and match, plus at most one correction.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from topscout.core import alerts, availability
 from topscout.core import models as m
 from topscout.ingest.parsers.lineups import is_placeholder
 from topscout.notify import captain, lineups, outbox
+from topscout.notify import news as newsfeed
 
 AMS = ZoneInfo("Europe/Amsterdam")
 FINAL_CALL = timedelta(minutes=30)
@@ -201,6 +205,78 @@ def _plan_round_captains(
         for channel in reach:
             key = channel_key(f"captain:{user_id}:{rnd.id}:{call.fixture_id}", channel)
             added += outbox.enqueue(session, key, "captain", user_id, now, now, context, channel)
+    return added
+
+
+def plan_captain_news(session: Session, now: datetime) -> int:
+    """The early warning and its correction (slice 7). Warnings are keyed on (user,
+    fixture, captain), so later claims with the same value add nothing; a correction
+    has its own key, so there is at most one."""
+    if not newsfeed.enabled():
+        return 0
+    F, R = m.Fixture, m.Round
+    rounds = session.scalars(
+        select(R)
+        .where(
+            R.deadline_at <= now,
+            select(F.id)
+            .where(F.round_id == R.id, F.kickoff_at > now, F.kickoff_at <= now + PLAN_AHEAD)
+            .exists(),
+        )
+        .order_by(R.deadline_at)
+    ).all()
+    added = 0
+    for rnd in rounds:
+        channels: dict[int, list[str]] = {}
+        for user_id, channel in audience(session, rnd.season_id, "captain_news"):
+            if newsfeed.visible_to(session, user_id):
+                channels.setdefault(user_id, []).append(channel)
+        for user_id, reach in channels.items():
+            team = session.scalar(
+                select(m.Team).where(m.Team.user_id == user_id, m.Team.season_id == rnd.season_id)
+            )
+            ck = captain.checked(session, team, rnd) if team else None
+            if ck is None:
+                continue
+            call = lineups.calls(session, rnd, [ck.player_id], now)[0]
+            if call.fixture_id is None or call.kickoff_at is None or call.kickoff_at <= now:
+                continue
+            base = f"{user_id}:{call.fixture_id}:{ck.player_id}"
+            currents = newsfeed.current_claims(session, [ck.player_id], [call.fixture_id]).get(
+                (ck.player_id, call.fixture_id), []
+            )
+            context = {"round_id": rnd.id, "fixture_id": call.fixture_id,
+                       "player_id": ck.player_id, "source": ck.source}  # fmt: skip
+            warned = session.scalars(
+                select(m.Notification).where(
+                    m.Notification.key.in_([channel_key(f"captain_news:{base}", c) for c in reach]),
+                    m.Notification.sent_at.is_not(None),
+                )
+            ).first()
+            if warned is None:
+                if call.confirmed is not None:
+                    continue  # the confirmed lineup is in: its own alert is the check
+                hit = newsfeed.trigger(currents)
+                if hit is None:
+                    continue
+                for channel in reach:
+                    key = channel_key(f"captain_news:{base}", channel)
+                    ctx = {**context, "claim": newsfeed.snapshot(hit)}
+                    added += outbox.enqueue(session, key, "captain_news", user_id, now, now, ctx,
+                                            channel)  # fmt: skip
+                continue
+            claim = session.get(m.NewsClaim, warned.context["claim"]["claim_id"])
+            back = newsfeed.reversal(currents)
+            withdrawn = claim is None or claim.status == "withdrawn"
+            if back is None and not withdrawn:
+                continue
+            fix = {**context, "warned": warned.context["claim"],
+                   "why": "withdrawn" if back is None else "reversal",
+                   "claim": newsfeed.snapshot(back) if back else None}  # fmt: skip
+            for channel in reach:
+                key = channel_key(f"captain_news_fix:{base}", channel)
+                added += outbox.enqueue(session, key, "captain_news_fix", user_id, now, now, fix,
+                                        channel)  # fmt: skip
     return added
 
 

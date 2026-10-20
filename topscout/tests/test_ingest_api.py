@@ -294,3 +294,78 @@ def test_acknowledged_alerts_stop_failing_the_owner_check(session, monkeypatch):
     session.commit()
     tasks.notify_owner(timestamp=0)
     assert pings[-1][0] == "https://hc.example/x/fail" and "2027-02-12" in pings[-1][1]
+
+
+# --- the news watch and status (slice 7: T20, T34, R25) -----------------------------------------
+
+
+def news_source(session, name, *, last=None, failing=None, enabled=True):
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+    src = m.NewsSource(
+        name=name,
+        base_url=f"https://www.{name}",
+        kind="club_blog",
+        discovery="rss",
+        discovery_url=f"https://www.{name}/feed",
+        enabled=enabled,
+        created_at=at,
+        updated_at=at,
+        last_discovery_at=last,
+        discovery_failing_since=failing,
+    )
+    session.add(src)
+    session.flush()
+    return src
+
+
+def news_payload(session, at):
+    session.add(
+        m.RawPayload(
+            source="news.listing",
+            endpoint="https://www.1908.nl/feed",
+            params_hash="p",
+            content_hash=str(at),
+            body=b"x",
+            fetched_by="worker",
+            fetched_at=at,
+            last_seen_at=at,
+        )
+    )
+    session.flush()
+
+
+def test_the_news_watch_exists_only_while_news_is_on_and_collecting(session, monkeypatch):
+    t0 = datetime(2026, 10, 20, 12, tzinfo=UTC)
+    news_source(session, "1908.nl", last=t0)
+    news_payload(session, t0)
+    assert "news" not in {f.key for f in freshness.check(session, t0)}
+    monkeypatch.setattr(freshness.settings(), "news_enabled", True)
+    assert not {f.key: f for f in freshness.check(session, t0 + timedelta(hours=5))}["news"].stale
+    freshness.check(session, t0 + timedelta(hours=7))
+    (alert,) = [a for a in alerts.open_alerts(session, "stale") if a.key == "news"]
+    assert alert.severity == "warning"
+    session.expire_all()
+    freshness.check(session, t0 + timedelta(hours=25))
+    (alert,) = [a for a in alerts.open_alerts(session, "stale") if a.key == "news"]
+    assert alert.severity == "critical"
+
+
+def test_bronnen_bekeken_om_is_the_oldest_discovery_and_one_failing_source_makes_it_stale(
+    session, monkeypatch
+):
+    monkeypatch.setattr(freshness.settings(), "news_enabled", True)
+    monkeypatch.setattr(freshness.settings(), "anthropic_api_key", "")
+    now = datetime(2026, 10, 20, 14, 5, tzinfo=UTC)
+    news_source(session, "1908.nl", last=now - timedelta(minutes=20))
+    news_source(session, "vi.nl", last=now - timedelta(minutes=40))
+    status = freshness.news_status(session, now)
+    assert status.checked_at == now - timedelta(minutes=40)
+    assert status.blocked == "waiting_key" and status.stale  # no key: extraction blocked
+    monkeypatch.setattr(freshness.settings(), "anthropic_api_key", "sk")
+    from topscout.ingest import news
+
+    monkeypatch.setattr(news, "blocked", lambda *a, **k: None)
+    assert not freshness.news_status(session, now).stale
+    news_source(session, "ed.nl", last=now - timedelta(hours=9), failing=now - timedelta(hours=7))
+    status = freshness.news_status(session, now)
+    assert status.stale and status.checked_at == now - timedelta(hours=9)

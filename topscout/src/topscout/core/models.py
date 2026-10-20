@@ -941,6 +941,8 @@ class NotificationPref(Base):
     deadline_moves: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     # Whether the captain starts, from the confirmed lineup of his match (2026-10-19).
     captain: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    # The captain early warning from trusted news sources (slice 7), its own switch.
+    captain_news: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     # The channels: Telegram once linked, email when switched on here (off by default).
     email: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 

@@ -400,11 +400,13 @@ def spend(session: Session, now: datetime) -> Decimal:
     return Decimal(total)
 
 
-def check_budget(session: Session, now: datetime) -> bool:
+def check_budget(session: Session, now: datetime, *, alert: bool = True) -> bool:
     """True while there is budget left. Raises the owner alert at 80% and at 100%."""
     cap = Decimal(str(settings().news_monthly_cap_usd))
     used = spend(session, now)
     share = used / cap if cap > 0 else Decimal(1)
+    if not alert:
+        return share < 1
     if share >= 1:
         alerts.raise_alert(
             session, "news_budget", "month",
@@ -424,14 +426,15 @@ def check_budget(session: Session, now: datetime) -> bool:
     return True
 
 
-def blocked(session: Session, now: datetime) -> str | None:
-    """Why live extraction can't run now: waiting_key, waiting_eval or waiting_budget."""
+def blocked(session: Session, now: datetime, *, alert: bool = True) -> str | None:
+    """Why live extraction can't run now: waiting_key, waiting_eval or waiting_budget.
+    `alert=False` only reads (the screens), the worker also raises the budget alerts."""
     if not settings().anthropic_api_key:
         return "waiting_key"
     run = latest_eval(session)
     if run is None or not run.passed:
         return "waiting_eval"
-    if not check_budget(session, now):
+    if not check_budget(session, now, alert=alert):
         return "waiting_budget"
     return None
 

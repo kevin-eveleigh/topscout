@@ -14,6 +14,10 @@ const PREFS: [keyof SettingsOut["prefs"], string, string][] = [
   ["deadline_moves", "Verschoven deadline", "Als een eerste wedstrijd verplaatst wordt."],
   ["captain", "Speelt je kapitein?", "Zodra de opstelling van zijn wedstrijd bekend is, met een vervanger als hij niet start."],
 ];
+// Shown only while the news layer is open to this user (`news` in the settings).
+const NEWS_PREFS: typeof PREFS = [
+  ["captain_news", "Vroeg bericht over je kapitein", "Na de deadline, als een betrouwbare bron meldt dat hij niet start. De bevestigde opstelling volgt."],
+];
 
 /** A draggable bookmarklet. React 19 refuses to render `javascript:` hrefs (it swaps in
  * an error), so the href is set on the element itself after render. */
@@ -118,7 +122,7 @@ export function Settings() {
               ? `Via ${[s.telegram_linked && "Telegram", s.prefs.email && "e-mail"].filter(Boolean).join(" en ")}.`
               : "Koppel Telegram of zet e-mail aan om ze te krijgen."}
           </p>
-          {PREFS.map(([key, title, hint]) => (
+          {[...PREFS, ...(s.news ? NEWS_PREFS : [])].map(([key, title, hint]) => (
             <label key={key} className="switch">
               <span>
                 {title}
