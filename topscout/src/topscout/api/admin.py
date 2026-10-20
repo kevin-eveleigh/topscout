@@ -1,5 +1,5 @@
 """Owner-only admin page: users and leagues, sources and agent health, parse errors,
-parity, availability.
+parity, availability, and the news layer (its own module, `admin_news`).
 
 Two walls: public Caddy never proxies /admin (it redirects to the tailnet address), and
 this router only answers on the hosts in TOPSCOUT_ADMIN_HOSTS (the box's Tailscale name
@@ -860,16 +860,29 @@ input[type=number]{width:5.5em;margin-left:4px}
 """
 
 
-Builder = Callable[[Session, datetime, str], list[tuple[str, str]]]
+# A tab: (session, now, notice, the page's query) -> its sections.
+Builder = Callable[[Session, datetime, str, dict[str, str]], list[tuple[str, str]]]
+
+
+def _news(s: Session, now: datetime, notice: str, query: dict[str, str]) -> list[tuple[str, str]]:
+    from topscout.api import admin_news  # its own module (slice 7, R21); no import cycle
+
+    return admin_news.tab(s, now, notice, query)
+
 
 # The tabs, in order: key, label, and what it shows (`notice` goes on top of the tab).
 TABS: list[tuple[str, str, Builder]] = [
-    ("overview", "Overview", lambda s, now, notice: _alerts(s, now) + _sources(s, now)),
-    ("users", "Users", lambda s, now, notice: [_users(s, now, notice)]),
-    ("leagues", "Leagues", lambda s, now, notice: [_leagues(s, notice)]),
-    ("data", "Data", lambda s, now, notice: _agent(s, now) + _payloads(s, now) + _parity(s, now)),
-    ("projections", "Projections", lambda s, now, notice: [("Projections", _projections(s))]),
-    ("availability", "Availability", lambda s, now, notice: _availability(s, now)),
+    ("overview", "Overview", lambda s, now, notice, q: _alerts(s, now) + _sources(s, now)),
+    ("users", "Users", lambda s, now, notice, q: [_users(s, now, notice)]),
+    ("leagues", "Leagues", lambda s, now, notice, q: [_leagues(s, notice)]),
+    (
+        "data",
+        "Data",
+        lambda s, now, notice, q: _agent(s, now) + _payloads(s, now) + _parity(s, now),
+    ),
+    ("projections", "Projections", lambda s, now, notice, q: [("Projections", _projections(s))]),
+    ("availability", "Availability", lambda s, now, notice, q: _availability(s, now)),
+    ("news", "News", _news),
 ]
 TAB_KEYS = [key for key, _, _ in TABS]
 
@@ -883,7 +896,8 @@ def admin(
     if done in DONE:
         tab, text = DONE[done]
         return _page(tab, _notice(escape(text.format(who))))
-    return _page(tab if tab in TAB_KEYS else "overview")
+    tab = tab if tab in TAB_KEYS else "overview"
+    return _page(tab, query=dict(request.query_params))
 
 
 def _nav(session: Session, current: str) -> str:
@@ -897,13 +911,22 @@ def _nav(session: Session, current: str) -> str:
     return f'<nav class="tabs" aria-label="Admin">{"".join(links)}</nav>'
 
 
-def _page(tab: str = "overview", notice: str = "", status: int = 200) -> HTMLResponse:
+def _page(
+    tab: str = "overview", notice: str = "", status: int = 200, query: dict | None = None
+) -> HTMLResponse:
     now = datetime.now(UTC)
     build = next(b for key, _, b in TABS if key == tab)
     label = next(label for key, label, _ in TABS if key == tab)
     with session_scope() as session:
         nav = _nav(session, tab)
-        sections = build(session, now, notice)
+        sections = build(session, now, notice, query or {})
+    return _shell(label, nav, sections, now, status)
+
+
+def _shell(
+    label: str, nav: str, sections: list[tuple[str, str]], now: datetime, status: int = 200
+) -> HTMLResponse:
+    """The admin page around its sections (the tabs, and pages like a news source's)."""
     body = "".join(f"<section><h2>{escape(t)}</h2>{html}</section>" for t, html in sections)
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'

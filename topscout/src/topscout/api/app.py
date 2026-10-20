@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
-from topscout.api import admin, auth, coach, ingest, telegram, web
+from topscout.api import admin, admin_news, auth, coach, ingest, telegram, web
 from topscout.core.db import engine
 from topscout.settings import settings
 
@@ -18,6 +18,7 @@ app.include_router(auth.router)
 app.include_router(coach.router)
 app.include_router(telegram.router)
 app.include_router(admin.router)
+app.include_router(admin_news.router)
 
 # Oldest waiting job per queue: waiting since it was deferred, or since its scheduled time.
 QUEUE_LAG = text(
