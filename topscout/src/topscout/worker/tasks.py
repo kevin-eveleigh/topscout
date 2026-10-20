@@ -14,6 +14,10 @@
   changed, and once in the hour before each deadline (slice 4). A new run queues a
   `recommend_team` job (solve) for every team. In the two hours before a deadline, a
   parsed lineup triggers the check at once instead of waiting for the next tick.
+- `news_tick` (news, every 5 minutes, slice 7): discover due sources, fetch due articles
+  through the URL guard, read new versions into claims. Off unless
+  TOPSCOUT_NEWS_ENABLED. The admin's "Test discovery" and Resume run here too, as
+  one-off jobs carrying the source's revision (R20, R28).
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -29,12 +34,14 @@ from sqlalchemy import func, select
 from topscout import mail
 from topscout.coach import calculator, recommend, results, teams
 from topscout.core import alerts, jobs
+from topscout.core import models as m
 from topscout.core.db import session_scope
 from topscout.core.models import Fixture, GoldenSubSearch, RawPayload, Season, Team
-from topscout.ingest import freshness, parity, service
+from topscout.ingest import freshness, news, parity, service
 from topscout.ingest.parsers.fotmob import league_matches
 from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
+from topscout.ingest.sources import news as news_fetch
 from topscout.notify import outbox, plan, render, telegram
 from topscout.projections import live
 from topscout.settings import settings
@@ -507,3 +514,65 @@ def score_rounds(timestamp: int) -> None:
         n = results.score_recent(session, datetime.now(UTC))
     if n:
         log.info("scored %d round selection(s)", n)
+
+
+# --- the news layer (slice 7) -----------------------------------------------------------------
+
+
+def news_cycle(now: datetime, *, http=None, api=None, sleep=time.sleep, resolver=None) -> Counter:
+    """One pass of the news worker: discovery, article fetches, then extraction. Each
+    source and article commits on its own, so one failure doesn't undo the rest."""
+    counts: Counter = Counter()
+    kw = {"resolver": resolver} if resolver else {}
+    pacer = news.Pacer(sleep)
+    if settings().fetch_sources:
+        client = http or news_fetch.client()
+        try:
+            with session_scope() as session:
+                ids = [s.id for s in news.due_sources(session, now)]
+            for source_id in ids:
+                with session_scope() as session:
+                    source = session.get(m.NewsSource, source_id)
+                    result = news.discover(session, source, client, now, pacer=pacer, **kw)
+                counts["discovery_failed" if "error" in result else "discovered"] += 1
+            with session_scope() as session:
+                ids = [a.id for a in news.due_articles(session, now)]
+            for article_id in ids:
+                with session_scope() as session:
+                    art = session.get(m.NewsArticle, article_id)
+                    counts[
+                        f"fetch:{news.fetch_article(session, art, client, now, pacer=pacer, **kw)}"
+                    ] += 1
+        finally:
+            if http is None:
+                client.close()
+    with session_scope() as session:
+        for key, n in news.extract_pending(session, now, api=api, sleep=sleep).items():
+            counts[f"extract:{key}"] = n
+    return counts
+
+
+@app.periodic(cron="*/5 * * * *", periodic_id="news_tick")
+@app.task(queue="news", name="news_tick", lock="news")
+def news_tick(timestamp: int) -> None:
+    if not settings().news_enabled:
+        return
+    counts = news_cycle(datetime.now(UTC))
+    if counts:
+        log.info("news: %s", counts)
+
+
+@app.task(queue="news", name="news_test_discovery", lock="news")
+def news_test_discovery(source_id: int, revision: int) -> None:
+    """The admin's "Test discovery": one discovery through the worker's own path (R20)."""
+    with news_fetch.client() as http, session_scope() as session:
+        result = news.test_discovery(session, source_id, revision, http, datetime.now(UTC))
+    log.info("news test discovery for source %s: %s", source_id, result)
+
+
+@app.task(queue="news", name="news_resume", lock="news")
+def news_resume(source_id: int, revision: int) -> None:
+    """The admin's Resume: robots.txt again, then resume if nothing changed (R20, R28)."""
+    with news_fetch.client() as http, session_scope() as session:
+        outcome = news.resume(session, source_id, revision, http, datetime.now(UTC))
+    log.info("news resume for source %s: %s", source_id, outcome)

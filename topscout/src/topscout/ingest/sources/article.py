@@ -41,6 +41,8 @@ class Article:
     published_at: datetime | None
     body: str  # paragraphs separated by blank lines; the page's text when no body was found
     has_body: bool
+    # Absolute links inside the body: crediting another outlet is evidence of a copy (R10).
+    links: tuple[str, ...] = ()
 
     @property
     def text(self) -> str:
@@ -104,7 +106,7 @@ def _blocks(node: Tag) -> list[str]:
     return out
 
 
-def _best_block(soup: BeautifulSoup) -> list[str]:
+def _best_block(soup: BeautifulSoup) -> tuple[list[str], Tag | None]:
     candidates = [
         *soup.find_all(attrs={"itemprop": "articleBody"}),
         *soup.find_all(class_=BODY_CLASS),
@@ -112,11 +114,12 @@ def _best_block(soup: BeautifulSoup) -> list[str]:
         *soup.find_all("main"),
     ]
     best: list[str] = []
+    where = None
     for node in candidates:
         blocks = _blocks(node)
         if sum(map(len, blocks)) > sum(map(len, best)):
-            best = blocks
-    return best
+            best, where = blocks, node
+    return best, where
 
 
 def extract(body: bytes) -> Article:
@@ -140,7 +143,14 @@ def extract(body: bytes) -> Article:
 
     for tag in soup.find_all(NOISE):
         tag.decompose()
-    blocks = _best_block(soup)
+    blocks, node = _best_block(soup)
+    links = tuple(
+        dict.fromkeys(
+            str(a["href"])
+            for a in (node.find_all("a", href=True) if node is not None else [])
+            if str(a["href"]).startswith(("https://", "http://"))
+        )
+    )
     ld_body = next((str(o["articleBody"]) for o in ld if o.get("articleBody")), "")
     if len(_clean(ld_body)) > sum(map(len, blocks)):
         blocks = [_clean(p) for p in re.split(r"\n\s*\n|\r?\n", ld_body) if _clean(p)]
@@ -151,7 +161,7 @@ def extract(body: bytes) -> Article:
         text = "\n".join(
             t for t in (_clean(line) for line in root.get_text("\n").splitlines()) if t
         )
-    return Article(title or None, published, text[:MAX_TEXT], has_body)
+    return Article(title or None, published, text[:MAX_TEXT], has_body, links)
 
 
 def fingerprint(body: bytes) -> bytes | None:

@@ -4,6 +4,8 @@
   never delay an alert. The dead-man-switch heartbeat runs here too: if the alerts worker
   dies, the pings stop and healthchecks.io tells the owner (D5).
 - `solve`: engine solves (the decision-tree batch, live misses), concurrency 2.
+- `news`: the news layer's discovery, article fetches and LLM extraction (slice 7, R3),
+  on its own worker, so a busy Friday of articles can't delay a projection refresh.
 - `default`: everything else (ingest parsing, projections).
 """
 
@@ -13,7 +15,7 @@ from procrastinate import App, PsycopgConnector
 
 from topscout.settings import settings
 
-QUEUES = ("alerts", "solve", "default")
+QUEUES = ("alerts", "solve", "news", "default")
 
 app = App(
     connector=PsycopgConnector(conninfo=settings().libpq_url),

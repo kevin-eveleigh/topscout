@@ -112,4 +112,4 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query", 
 
 [tool.ruff.lint.isort]
 known-first-party = ["engine", "topscout"]
-known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads", "conftest", "projection_world", "coach_world"]
+known-local-folder = ["ruleset_data", "strategies", "run365", "legacy_fixture", "payloads", "conftest", "projection_world", "coach_world", "news_world"]

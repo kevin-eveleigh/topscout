@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import func, select
 
 from topscout.core import alerts
 from topscout.core import models as m
@@ -274,3 +275,297 @@ def make_source(session, **kw) -> m.NewsSource:
     session.add(source)
     session.flush()
     return source
+
+
+# --- discovery and article fetching (DB) --------------------------------------------------------
+
+RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>1908.nl</title>
+<item><title>Steijn onzeker</title><link>https://www.1908.nl/nieuws/steijn-onzeker?utm_source=rss</link>
+<pubDate>Tue, 20 Oct 2026 08:00:00 +0200</pubDate></item>
+<item><title>Oud nieuws</title><link>https://www.1908.nl/nieuws/oud-nieuws-123</link>
+<pubDate>Tue, 06 Oct 2026 08:00:00 +0200</pubDate></item>
+<item><title>Elders</title><link>https://www.voetbalprimeur.nl/nieuws/elders-1</link></item>
+<item><title>Intern</title><link>https://192.168.178.27/admin</link></item>
+</channel></rss>"""
+
+ATOM = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+<entry><title>Hancko fit</title><link rel="alternate" href="https://www.1908.nl/nieuws/hancko-fit"/>
+<published>2026-10-20T09:00:00+02:00</published></entry></feed>"""
+
+SITEMAP = """<?xml version="1.0"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+<url><loc>https://www.1908.nl/nieuws/timber-ziek</loc><news:news>
+<news:publication_date>2026-10-20T10:00:00+02:00</news:publication_date>
+<news:title>Timber ziek</news:title></news:news></url></urlset>"""
+
+LISTING = """<html><body><nav><a href="/nieuws/menu-item-123">Menu</a></nav>
+<a href="/">Home</a><a href="/tag/eredivisie">Tag</a>
+<a href="/nieuws/ueda-in-de-basis">Ueda in de basis</a>
+<a href="https://www.1908.nl/nieuws/2026/10/20/12345">Training</a></body></html>"""
+
+
+def parse_links(body: str):
+    from topscout.ingest.parsers.news import entries
+
+    return [e.url for e in entries(body.encode(), "https://www.1908.nl/nieuws")]
+
+
+def test_feeds_sitemaps_and_listing_pages_give_article_links():
+    assert parse_links(RSS)[:2] == [
+        "https://www.1908.nl/nieuws/steijn-onzeker?utm_source=rss",
+        "https://www.1908.nl/nieuws/oud-nieuws-123",
+    ]
+    assert parse_links(ATOM) == ["https://www.1908.nl/nieuws/hancko-fit"]
+    assert parse_links(SITEMAP) == ["https://www.1908.nl/nieuws/timber-ziek"]
+    assert parse_links(LISTING) == [
+        "/nieuws/ueda-in-de-basis",
+        "https://www.1908.nl/nieuws/2026/10/20/12345",
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel/></rss>',
+        '<?xml version="1.0"?><rss><channel><item>',
+        '<?xml version="1.0"?><sitemapindex><sitemap><loc>x</loc></sitemap></sitemapindex>',
+    ],
+)
+def test_entities_broken_feeds_and_sitemap_indexes_are_parse_errors(body):
+    from topscout.ingest.parsers.base import ParseError
+
+    with pytest.raises(ParseError):
+        parse_links(body)
+
+
+def feed_handler(
+    feed=RSS,
+    article=b"<html><article><p>" + b"Steijn traint apart. " * 20 + b"</p></article></html>",
+):
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, content=b"User-agent: *\nDisallow: /premium/\n")
+        if request.url.path == "/feed":
+            return httpx.Response(
+                200, content=feed.encode(), headers={"content-type": "application/rss+xml"}
+            )
+        return ok(article)
+
+    return handler
+
+
+NOW = datetime(2026, 10, 20, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Fetches are stamped with the test's time, as they are with the real one."""
+    at = {"now": NOW}
+    monkeypatch.setattr(news, "now", lambda: at["now"])
+    return at
+
+
+def test_discovery_stores_the_feed_and_queues_recent_articles_on_the_sources_hosts(session, clock):
+    source = make_source(session, enabled=True)
+    result = pipeline.discover(
+        session,
+        source,
+        http(feed_handler()),
+        NOW,
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(),
+    )
+    # Two links on the source's own host; the old post isn't queued, other hosts never are.
+    assert result["links"] == 2 and result["new_articles"] == 1
+    (art,) = session.scalars(select(m.NewsArticle)).all()
+    assert art.url == "https://www.1908.nl/nieuws/steijn-onzeker"  # tracking stripped
+    assert (art.status, art.next_fetch_at, art.title) == ("pending", NOW, "Steijn onzeker")
+    assert source.last_discovery_at == NOW and source.discovery_error is None
+    again = pipeline.discover(
+        session,
+        source,
+        http(feed_handler()),
+        NOW + timedelta(hours=1),
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(),
+    )
+    assert again["new_articles"] == 0
+
+
+def test_a_failing_discovery_is_recorded_on_the_source(session):
+    source = make_source(session, enabled=True)
+    broken = feed_handler(feed="<?xml version='1.0'?><rss><channel><item>")
+    result = pipeline.discover(
+        session,
+        source,
+        http(broken),
+        NOW,
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(),
+    )
+    assert "malformed XML" in result["error"]
+    assert source.discovery_failing_since == NOW and source.last_discovery_at is None
+
+
+def test_a_robots_disallow_on_discovery_pauses_the_source(session):
+    source = make_source(session, enabled=True, discovery_url="https://www.1908.nl/premium/feed")
+    pipeline.discover(
+        session,
+        source,
+        http(feed_handler()),
+        NOW,
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(),
+    )
+    assert (source.enabled, source.paused_reason) == (False, "robots")
+
+
+def test_due_sources_follow_their_interval_and_skip_paused_and_dropped_ones(session):
+    on = make_source(
+        session,
+        enabled=True,
+        interval_min=45,
+        last_discovery_attempt_at=NOW - timedelta(minutes=50),
+    )
+    make_source(
+        session,
+        name="soon",
+        enabled=True,
+        interval_min=45,
+        last_discovery_attempt_at=NOW - timedelta(minutes=10),
+    )
+    make_source(session, name="off", enabled=False)
+    make_source(session, name="dropped", enabled=True, trust="dropped")
+    assert pipeline.due_sources(session, NOW) == [on]
+
+
+def test_an_article_is_fetched_at_discovery_and_once_more_six_hours_later(session, clock):
+    source = make_source(session, enabled=True)
+    pipeline.discover(
+        session,
+        source,
+        http(feed_handler()),
+        NOW,
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(),
+    )
+    (art,) = pipeline.due_articles(session, NOW)
+    assert (
+        pipeline.fetch_article(
+            session,
+            art,
+            http(feed_handler()),
+            NOW,
+            pacer=pipeline.Pacer(lambda s: None),
+            resolver=resolver(),
+        )
+        == "new"
+    )
+    assert (art.fetches, art.status, art.first_seen_at) == (1, "fetched", art.last_fetched_at)
+    assert art.next_fetch_at == art.first_seen_at + timedelta(hours=6)
+    first_seen = art.first_seen_at
+    assert pipeline.due_articles(session, NOW + timedelta(hours=5)) == []
+    later = NOW + timedelta(hours=6, minutes=5)
+    clock["now"] = later
+    (again,) = pipeline.due_articles(session, later)
+    # The same body: a duplicate, which moves only last_seen and keeps the first-seen time.
+    assert (
+        pipeline.fetch_article(
+            session,
+            again,
+            http(feed_handler()),
+            later,
+            pacer=pipeline.Pacer(lambda s: None),
+            resolver=resolver(),
+        )
+        == "same"
+    )
+    assert (art.fetches, art.next_fetch_at, art.first_seen_at) == (2, None, first_seen)
+    assert (
+        session.scalar(
+            select(func.count())
+            .select_from(m.RawPayload)
+            .where(m.RawPayload.source == news.ARTICLE)
+        )
+        == 1
+    )
+
+
+def test_a_refused_article_url_is_never_fetched(session):
+    source = make_source(session, enabled=True)
+    art = m.NewsArticle(
+        source_id=source.id, url="https://www.1908.nl/x", discovered_at=NOW, next_fetch_at=NOW
+    )
+    session.add(art)
+    session.flush()
+    table = {"www.1908.nl": ["10.0.0.8"]}
+    outcome = pipeline.fetch_article(
+        session,
+        art,
+        http(feed_handler()),
+        NOW,
+        pacer=pipeline.Pacer(lambda s: None),
+        resolver=resolver(table),
+    )
+    assert outcome == "refused" and art.status == "fetch_failed" and art.next_fetch_at is None
+
+
+def test_the_pacer_spaces_requests_to_one_host():
+    clock = iter([0.0, 1.0, 4.0, 10.0])
+    slept = []
+    pacer = pipeline.Pacer(slept.append, lambda: next(clock))
+    for url in ("https://www.1908.nl/a", "https://www.1908.nl/b", "https://www.vi.nl/c"):
+        pacer.wait(url)
+    assert slept == [2.0]
+
+
+# --- the admin's queued jobs (R20, R28) ---------------------------------------------------------
+
+
+def test_test_discovery_keeps_its_result_with_the_revision_it_tested(session):
+    source = make_source(session, enabled=False, revision=3)
+    pipeline.test_discovery(session, source.id, 3, http(feed_handler()), NOW, resolver=resolver())
+    assert source.test_result["revision"] == 3 and source.test_result["links"] == 2
+    assert source.enabled is False  # a test never switches collection on
+
+
+def test_resume_rechecks_robots_and_applies_only_for_the_same_revision(session):
+    source = make_source(
+        session, enabled=False, paused_reason="robots", revision=5, resume_requested_at=NOW
+    )
+    assert (
+        pipeline.resume(session, source.id, 5, http(feed_handler()), NOW, resolver=resolver())
+        == "resumed"
+    )
+    assert (source.enabled, source.paused_reason, source.revision) == (True, None, 6)
+
+
+def test_resume_then_pause_stays_paused(session):
+    source = make_source(
+        session, enabled=False, paused_reason="owner", revision=5, resume_requested_at=NOW
+    )
+    pipeline.bump(source, NOW)  # the owner pressed Pause again before the job ran
+    source.resume_requested_at = None
+    assert (
+        pipeline.resume(session, source.id, 5, http(feed_handler()), NOW, resolver=resolver())
+        == "superseded"
+    )
+    assert source.enabled is False and source.resume_result["outcome"] == "superseded"
+
+
+def test_resume_is_refused_while_robots_still_disallows(session):
+    source = make_source(
+        session,
+        enabled=False,
+        paused_reason="robots",
+        revision=2,
+        resume_requested_at=NOW,
+        discovery_url="https://www.1908.nl/premium/feed",
+    )
+    assert (
+        pipeline.resume(session, source.id, 2, http(feed_handler()), NOW, resolver=resolver())
+        == "refused"
+    )
+    assert source.enabled is False and "disallows" in source.resume_result["reason"]

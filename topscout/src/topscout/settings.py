@@ -83,19 +83,24 @@ class Settings(BaseSettings):
     # The master switch (R6): off means no news fetching, extraction or warnings, and no
     # feed. On without a key: articles are fetched and stored, extraction waits.
     news_enabled: bool = False
+    # Who sees the feed while the switch is on (owner, 2026-10-20): "owner" lets the box
+    # collect articles for the golden set before friends see anything; "everyone" opens it.
+    news_feed: str = "owner"
     # Anthropic, for reading articles into claims. The key lives in the box's .env only.
     anthropic_api_key: str = ""
     news_model: str = "claude-haiku-5-5"
     # Spend per calendar month (UTC), in US dollars: an alert at 80%, extraction stops at
-    # 100% until the month turns or the cap is raised.
-    news_monthly_cap_usd: float = 10.0
-    # The golden set's precision bar a `topscout news eval` run must reach (R7, R17).
+    # 100% until the month turns or the cap is raised (owner, 2026-10-20: $5).
+    news_monthly_cap_usd: float = 5.0
+    # The golden set's precision bar a `topscout news eval` run must reach (R7, R17), with
+    # no wrong-player claim at all (owner, 2026-10-20).
     news_eval_bar: float = 0.9
     # Trust thresholds (the measure is fixed, the numbers are the owner's): the minimum
-    # informative claims per window and the gain over the baseline a source needs. Unset:
-    # the News tab says "no criteria set" and the rule proposes nothing (DR16).
-    news_trust_min_claims: int | None = None
-    news_trust_min_gain: float | None = None
+    # informative claims per window and the gain over the baseline a source needs (owner,
+    # 2026-10-20: 5 and +2). Unset: the News tab says "no criteria set" and the rule
+    # proposes nothing (DR16).
+    news_trust_min_claims: int | None = 5
+    news_trust_min_gain: float | None = 2.0
 
     @property
     def libpq_url(self) -> str:

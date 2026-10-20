@@ -684,6 +684,68 @@ def _openapi(args: argparse.Namespace) -> None:
         print(text, end="")
 
 
+def _news(args: argparse.Namespace) -> None:
+    """The news layer (slice 7): the golden-set eval, re-extraction and a status line."""
+    from topscout.core.db import session_scope
+    from topscout.ingest import news, news_llm
+    from topscout.settings import settings
+
+    s = settings()
+    now = datetime.now(UTC)
+    if args.action == "status":
+        with session_scope() as session:
+            run = news.latest_eval(session)
+            print(
+                f"news {'on' if s.news_enabled else 'off'} (feed: {s.news_feed}), "
+                f"key {'set' if s.anthropic_api_key else 'missing'}, model {s.news_model}"
+            )
+            print(
+                f"prompt {news_llm.PROMPT_VERSION}, labels {news.labels()[1][:12]}; eval: "
+                + (
+                    "none"
+                    if run is None
+                    else f"{'passed' if run.passed else 'failed'} {run.run_at:%Y-%m-%d %H:%M}"
+                )
+            )
+            print(
+                f"spend this month ${news.spend(session, now):.4f} of "
+                f"${s.news_monthly_cap_usd:.2f}; blocked: {news.blocked(session, now) or 'no'}"
+            )
+        return
+    if not s.anthropic_api_key:
+        raise SystemExit("TOPSCOUT_ANTHROPIC_API_KEY is not set (it lives in the box's .env)")
+    api = news_llm.client(s.anthropic_api_key)
+    with session_scope() as session:
+        if args.action == "eval":
+            run = news.run_eval(session, api, now)
+            print(run.report, end="")
+            if args.out:
+                Path(args.out).write_text(run.report)
+                print(f"wrote {args.out}")
+            return
+        todo = news.reextract_candidates(session)
+        cost = news.estimate(session, todo)
+        print(
+            f"{len(todo)} article(s) read by another prompt or model; "
+            f"estimated cost ${cost:.4f} with {news.extractor_version()}"
+        )
+        if not todo or not args.yes:
+            if todo:
+                print("run again with --yes to re-extract them")
+            return
+        reason = news.blocked(session, now)
+        if reason:
+            raise SystemExit(f"extraction is blocked: {reason}")
+        counts = {}
+        for art in todo:
+            if not news.check_budget(session, now):
+                print("the monthly cap is reached: stopping")
+                break
+            outcome = news.extract_article(session, art, api, now)
+            counts[outcome] = counts.get(outcome, 0) + 1
+        print(json.dumps(counts))
+
+
 def _api(args: argparse.Namespace) -> None:
     import uvicorn
 
@@ -853,6 +915,15 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("openapi", help="print (or --out) the API's OpenAPI spec")
     p.add_argument("--out")
     p.set_defaults(func=_openapi)
+
+    p = sub.add_parser("news", help="the news layer: eval, reextract, status (slice 7)")
+    nsub = p.add_subparsers(dest="action", required=True)
+    n = nsub.add_parser("eval", help="run the golden set against the real API (on the box)")
+    n.add_argument("--out", help="also write the report here (docs/news-eval/ as history)")
+    n = nsub.add_parser("reextract", help="re-read articles a previous prompt or model read")
+    n.add_argument("--yes", action="store_true", help="do it (without: only the estimate)")
+    nsub.add_parser("status", help="switch, key, eval and spend")
+    p.set_defaults(func=_news)
 
     p = sub.add_parser("api", help="run the HTTP API")
     p.add_argument("--host", default="0.0.0.0")

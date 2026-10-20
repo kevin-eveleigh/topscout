@@ -10,6 +10,7 @@ from topscout.ingest.parsers.availability import Blessures, FcUpdate, ScoritoAva
 from topscout.ingest.parsers.base import Parser
 from topscout.ingest.parsers.fotmob import FotmobLeague, FotmobMatch
 from topscout.ingest.parsers.lineups import SportsgamblerLineup, SportsgamblerList
+from topscout.ingest.parsers.news import NewsArticle, NewsListing
 from topscout.ingest.parsers.odds import OddsEvents, OddsQuotes
 from topscout.ingest.parsers.scorito_game import (
     GamePhases,
@@ -27,5 +28,6 @@ PARSERS: dict[str, Parser] = {
         TeamPlayers(), Prices(), Matches(), MatchOverview(), Points(),
         ScoritoAvailability(), Blessures(), FcUpdate(), OddsEvents(), OddsQuotes(),
         SportsgamblerList(), SportsgamblerLineup(), FotmobLeague(), FotmobMatch(),
+        NewsListing(), NewsArticle(),
     )
 }  # fmt: skip

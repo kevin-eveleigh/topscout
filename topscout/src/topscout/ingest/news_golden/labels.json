@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "The golden set (R7, R26): labels for stored article versions, keyed by the raw payload content hash. Drafted from posts stored on the box, reviewed by the owner.",
+  "articles": []
+}

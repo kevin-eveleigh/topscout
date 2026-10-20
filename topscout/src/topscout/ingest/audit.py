@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 from sqlalchemy import func, select
@@ -447,6 +447,7 @@ def run(session: Session, since: datetime, now: datetime) -> dict:
         "waiting": _match_names(session, acc["waiting"]),
         "lineups": lineups(session, season.id, since),
         "contradictions": contradictions(session, season.id, since),
+        "news": {w: leaderboard(session, season.id, now, w) for w in WINDOWS},
     }
 
 
@@ -551,4 +552,460 @@ def render(audit: dict) -> str:
             f"- Alert reversed within 48 h: {a['player']} {a['went']} "
             f"({a['sources']}, {a['at']:%m-%d %H:%M})"
         )
+    news = {
+        w: [r for r in rows if r["scored"] or r["pending"]]
+        for w, rows in audit.get("news", {}).items()
+    }
+    if any(news.values()):
+        out += ["", "## News sources", "", f"Earliness clock: {EARLINESS_CLOCK}.", ""]
+        for window, rows in news.items():
+            if not rows:
+                continue
+            out += [
+                f"**{window.capitalize()} window**",
+                "",
+                "| Source | Trust | Scored | Informative | Gain | First | Agreeing | Copies | "
+                "Unknown baseline | Doubtful Brier | Warnings right/sent | Clocks disagree |",
+                "|---|---|---|---|---|---|---|---|---|---|---|---|",
+            ]
+            for r in rows:
+                brier = f"{r['brier']:.3f} (n={r['doubtful']})" if r["brier"] is not None else "–"
+                out.append(
+                    f"| {r['name']} | {r['trust']} | {r['scored']} | {r['informative']} | "
+                    f"{r['gain']:+d} | {r['first']} | {r['agreeing']} | {r['copies']} | "
+                    f"{r['unknown_baseline']} | {brier} | {r['warnings_right']}/"
+                    f"{r['warnings_sent']} | {r['clock_disagree']} |"
+                )
+            out.append("")
     return "\n".join(out).rstrip() + "\n"
+
+
+# --- news claims (slice 7): one outcome rule, scored per window against the baseline ---------
+#
+# `claim_outcome` is the one rule the feed's ✓/✗ (against a confirmed lineup) and the
+# leaderboard (against who played) share (R19, R23, R24). A run of claims from one
+# source about one player, match and kind is scored once per window: its correctness
+# from its latest claim before the window closes, its earliness from its first, against
+# what the injury sites and lineups had said at that claim's time (R9). The lineup window
+# closes at the round's deadline, the captain window at the match's kickoff.
+
+SQUAD_STATES = ("start", "bench", "absent", "unknown", "not_starting")
+OUTCOMES: dict[str, dict[str, str]] = {
+    # value: squad -> right | wrong | undetermined (R23's table, R24's not_starting)
+    "start": {"start": "right", "bench": "wrong", "absent": "wrong", "not_starting": "wrong"},
+    "bench": {"start": "wrong", "bench": "right", "absent": "wrong"},
+    "not_in_squad": {"start": "wrong", "bench": "wrong", "absent": "right"},
+    "out": {"start": "wrong", "bench": "wrong", "absent": "right"},
+    "available": {"start": "right", "bench": "right", "absent": "wrong"},
+    "doubtful": {},  # never a hit or a miss: Brier only
+}
+INFORMATIVE = ("out", "bench", "not_in_squad")
+WINDOWS = ("lineup", "captain")
+EARLINESS_CLOCK = "published time when plausible, else first seen (R8: under review)"
+DOUBTFUL_START_RATE = 0.08  # rounds 8-9, until the audit has its own number
+
+
+def claim_outcome(value: str, squad: str) -> str:
+    return OUTCOMES.get(value, {}).get(squad, "undetermined")
+
+
+def _side(f: m.Fixture, club_id: int) -> str:
+    return "home" if f.home_club_id == club_id else "away"
+
+
+@dataclass(frozen=True)
+class LineupView:
+    observed_at: datetime
+    roles: dict[int, str]  # player -> starting | bench, this side
+    bench_listed: bool
+
+
+def lineup_views(session: Session, fixture_ids: list[int], kind: str) -> dict:
+    """(fixture, side) -> every version of this kind, oldest first (any source)."""
+    Lu, Lp = m.Lineup, m.LineupPlayer
+    versions = session.scalars(
+        select(Lu)
+        .where(Lu.fixture_id.in_(fixture_ids), Lu.kind == kind)
+        .order_by(Lu.observed_at, Lu.id)
+    ).all()
+    rows = defaultdict(list)
+    for lid, side, role, pid in session.execute(
+        select(Lp.lineup_id, Lp.side, Lp.role, Lp.player_id).where(
+            Lp.lineup_id.in_([v.id for v in versions])
+        )
+    ):
+        rows[lid].append((side, role, pid))
+    out: dict[tuple[int, str], list[LineupView]] = defaultdict(list)
+    for v in versions:
+        for side in ("home", "away"):
+            mine = [(role, pid) for s, role, pid in rows[v.id] if s == side]
+            if sum(r == "starting" for r, _ in mine) < 8:  # this version doesn't cover the side
+                continue
+            flag = v.bench_listed_home if side == "home" else v.bench_listed_away
+            listed = flag if flag is not None else any(r == "bench" for r, _ in mine)
+            roles = {pid: r for r, pid in mine if pid is not None}
+            out[(v.fixture_id, side)].append(LineupView(v.observed_at, roles, listed))
+    return out
+
+
+def lineup_squad(view: LineupView | None, player_id: int) -> str:
+    """A confirmed lineup's verdict on one player: in the XI, on the bench, out of the
+    squad only when the bench is listed (else not_starting), or unknown without one."""
+    if view is None:
+        return "unknown"
+    role = view.roles.get(player_id)
+    if role == "starting":
+        return "start"
+    if role == "bench":
+        return "bench"
+    return "absent" if view.bench_listed else "not_starting"
+
+
+def played_squads(session: Session, fixtures: list[m.Fixture]) -> dict[tuple[int, int], str]:
+    """(fixture, player) -> start | bench for a played match, from appearances of any
+    minutes plus the confirmed bench, so an unused substitute is "bench" (R23). A player
+    of a club whose match has its minutes in, and who is in neither, is absent; until
+    then (`_without_minutes`), everyone of that club is unknown."""
+    A = m.Appearance
+    ids = [f.id for f in fixtures if f.status == "played"]
+    out: dict[tuple[int, int], str] = {}
+    for fid, pid, started in session.execute(
+        select(A.fixture_id, A.player_id, A.started).where(A.fixture_id.in_(ids))
+    ):
+        out[(fid, pid)] = "start" if started else "bench"
+    for (fid, _side), views in lineup_views(session, ids, "confirmed").items():
+        for pid, role in views[-1].roles.items():
+            if role == "bench":
+                out.setdefault((fid, pid), "bench")
+    return out
+
+
+def outcome_after(session, claim_fixture: m.Fixture, club_id: int, player_id: int, ctx) -> str:
+    if claim_fixture.status != "played" or (claim_fixture.id, club_id) in ctx["pending"]:
+        return "unknown"
+    return ctx["squads"].get((claim_fixture.id, player_id), "absent")
+
+
+@dataclass
+class _Run:
+    source_id: int
+    player_id: int
+    club_id: int
+    fixture: m.Fixture
+    kind: str
+    value: str
+    first: m.NewsClaim
+    last: m.NewsClaim
+    window: str
+
+
+@dataclass
+class Scored:
+    run: _Run
+    outcome: str  # right | wrong | undetermined | unknown (not played yet)
+    baseline: str  # same | otherwise | unknown
+    baseline_available_clock: str  # the same, judged at available_at (R8's investigation)
+    no_injury_baseline: bool
+    independence: str = "first"  # first | agreeing | copy
+    started: bool | None = None
+
+    @property
+    def informative(self) -> bool:
+        v = self.run.value
+        return v in INFORMATIVE or (v == "start" and self.baseline == "otherwise")
+
+    @property
+    def early(self) -> bool:
+        return self.baseline == "otherwise"
+
+
+class Baseline:
+    """What the injury sites and lineups had said by a given time, loaded once per season
+    and evaluated in memory (the eng review's finding 12)."""
+
+    def __init__(self, session: Session, season_id: int, fixtures: list[m.Fixture], until):
+        statements = _statements(session, season_id, until)
+        self.by_player: dict[int, list[_St]] = defaultdict(list)
+        for s in statements:
+            if s.source in SOURCES[:2]:  # the injury sites
+                self.by_player[s.player_id].append(s)
+        S = m.AvailabilitySignal
+        # The clubs an injury site covers: those of the players it has listed this season.
+        L = m.MarketListing
+        self.covered = set(
+            session.scalars(
+                select(L.club_id)
+                .distinct()
+                .join(S, S.player_id == L.player_id)
+                .where(
+                    S.season_id == season_id, S.source.in_(SOURCES[:2]), L.season_id == season_id
+                )
+            )
+        )
+        F, A = m.Fixture, m.Appearance
+        self.played: dict[int, list[datetime]] = defaultdict(list)
+        for pid, kickoff in session.execute(
+            select(A.player_id, F.kickoff_at)
+            .join(F, F.id == A.fixture_id)
+            .where(F.season_id == season_id, A.minutes > 0)
+            .order_by(F.kickoff_at)
+        ):
+            self.played[pid].append(kickoff)
+        ids = [f.id for f in fixtures]
+        self.predicted = lineup_views(session, ids, "predicted")
+        self.confirmed = lineup_views(session, ids, "confirmed")
+
+    def injury(self, player_id: int, at: datetime) -> str | None:
+        mine = [s for s in self.by_player.get(player_id, []) if s.observed_at <= at]
+        last = max((k for k in self.played.get(player_id, []) if k < at), default=None)
+        eff = effective(mine, {player_id: last} if last else {})
+        s = eff.get(player_id)
+        return s.status if s is not None and s.status != "available" else None
+
+    def lineup_at(self, views, fixture: m.Fixture, club_id: int, at: datetime):
+        mine = [
+            v for v in views.get((fixture.id, _side(fixture, club_id)), []) if v.observed_at <= at
+        ]
+        return mine[-1] if mine else None
+
+    def judge(self, value: str, player_id: int, club_id: int, fixture: m.Fixture, at: datetime):
+        """(same | otherwise | unknown, no injury baseline) for a claim made at `at`."""
+        if self.lineup_at(self.confirmed, fixture, club_id, at) is not None:
+            return "same", False  # once a confirmed lineup is in, nothing is early
+        pred_view = self.lineup_at(self.predicted, fixture, club_id, at)
+        pred = None if pred_view is None else pred_view.roles.get(player_id, "")
+        listed = pred_view is not None and pred_view.bench_listed
+        covered = club_id in self.covered
+        inj = self.injury(player_id, at) if covered else None
+        if value in ("out", "doubtful", "available") and not covered:
+            if value == "doubtful" or pred_view is None:
+                return "unknown", True
+            in_squad = pred in ("starting", "bench") or (pred == "" and not listed)
+            if value == "out":
+                return ("same" if pred == "" and listed else "otherwise"), True
+            return ("same" if in_squad else "otherwise"), True
+        if value == "out":
+            return ("same" if inj == "out" else "otherwise"), False
+        if value == "doubtful":
+            return ("same" if inj == "doubtful" else "otherwise"), False
+        if value == "available":
+            return ("same" if inj is None else "otherwise"), False
+        if pred_view is None:
+            if value == "not_in_squad" and inj == "out":
+                return "same", False
+            return "unknown", False
+        if value == "start":
+            return ("same" if pred == "starting" else "otherwise"), False
+        if value == "bench":
+            if pred == "bench":
+                return "same", False
+            if pred == "" and not listed:
+                return "unknown", False  # the prediction has no bench (R9)
+            return "otherwise", False
+        # not_in_squad
+        if inj == "out" or (pred == "" and listed):
+            return "same", False
+        if pred == "" and not listed:
+            return "unknown", False
+        return "otherwise", False
+
+
+def _runs(claims: list[m.NewsClaim], fixtures: dict[int, m.Fixture], deadlines) -> list[_Run]:
+    groups: dict[tuple, list[m.NewsClaim]] = defaultdict(list)
+    for c in claims:
+        groups[(c.source_id, c.player_id, c.fixture_id, c.kind)].append(c)
+    out = []
+    for (source_id, player_id, fixture_id, kind), items in groups.items():
+        f = fixtures[fixture_id]
+        items.sort(key=lambda c: (c.ordering_at, c.id))
+        for window, closes in (("lineup", deadlines.get(f.round_id)), ("captain", f.kickoff_at)):
+            before = [c for c in items if closes is None or c.ordering_at < closes]
+            if not before:
+                continue
+            last = before[-1]
+            first = last
+            for c in reversed(before):  # the run: consecutive claims with the last one's value
+                if c.value != last.value:
+                    break
+                first = c
+            out.append(
+                _Run(source_id, player_id, last.club_id, f, kind, last.value, first, last, window)
+            )
+    return out
+
+
+def score_claims(session: Session, season_id: int, now: datetime) -> list[Scored]:
+    """Every source's runs this season, per window, scored where the match was played."""
+    C, F, L = m.NewsClaim, m.Fixture, m.MarketListing
+    claims = session.scalars(
+        select(C)
+        .join(F, F.id == C.fixture_id)
+        .where(F.season_id == season_id, C.status != "held", C.ordering_at <= now)
+    ).all()
+    if not claims:
+        return []
+    fixtures = {
+        f.id: f for f in session.scalars(select(F).where(F.id.in_({c.fixture_id for c in claims})))
+    }
+    deadlines = dict(
+        session.execute(
+            select(m.Round.id, m.Round.deadline_at).where(
+                m.Round.id.in_({f.round_id for f in fixtures.values()})
+            )
+        ).all()
+    )
+    baseline = Baseline(session, season_id, list(fixtures.values()), now)
+    played = [f for f in fixtures.values() if f.status == "played"]
+    ctx = {
+        "squads": played_squads(session, played),
+        "pending": _without_minutes(session, played),
+    }
+    out: list[Scored] = []
+    for run in _runs(claims, fixtures, deadlines):
+        f = run.fixture
+        # Unscorable: postponed, or he left the club before the match.
+        if f.status == "postponed":
+            continue
+        club_then = session.scalar(
+            select(L.club_id)
+            .where(
+                L.player_id == run.player_id,
+                L.season_id == season_id,
+                L.valid_from <= f.kickoff_at,
+                L.valid_to.is_(None) | (L.valid_to > f.kickoff_at),
+            )
+            .limit(1)
+        )
+        if club_then is not None and club_then != run.club_id:
+            continue
+        squad = outcome_after(session, f, run.club_id, run.player_id, ctx)
+        result = claim_outcome(run.value, squad) if squad != "unknown" else "unknown"
+        base, no_inj = baseline.judge(
+            run.value, run.player_id, run.club_id, f, run.first.ordering_at
+        )
+        base_avail, _ = baseline.judge(
+            run.value, run.player_id, run.club_id, f, run.first.available_at
+        )
+        started = None if squad == "unknown" else squad == "start"
+        out.append(Scored(run, result, base, base_avail, no_inj, started=started))
+    # First, agreeing or a copy (R10): per player, match, value and window.
+    by_call: dict[tuple, list[Scored]] = defaultdict(list)
+    for s in out:
+        by_call[(s.run.player_id, s.run.fixture.id, s.run.value, s.run.window)].append(s)
+    for items in by_call.values():
+        independent = []
+        for s in items:
+            if s.run.first.original_claim_id is not None:
+                s.independence = "copy"
+            else:
+                independent.append(s)
+        independent.sort(key=lambda s: (s.run.first.ordering_at, s.run.first.id))
+        for s in independent[1:]:
+            s.independence = "agreeing"
+    return out
+
+
+def warnings_sent(session: Session, season_id: int) -> list[dict]:
+    """Every captain early warning sent, scored on its own (R14): its triggering claim was
+    snapshotted at send time, and it was right when the captain didn't start."""
+    N, F = m.Notification, m.Fixture
+    rows = session.scalars(
+        select(N).where(N.kind == "captain_news", N.sent_at.is_not(None)).order_by(N.sent_at)
+    ).all()
+    out = []
+    for n in rows:
+        snap = (n.context or {}).get("claim") or {}
+        f = session.get(F, snap.get("fixture_id"))
+        if f is None or f.season_id != season_id:
+            continue
+        a = session.scalar(
+            select(m.Appearance).where(
+                m.Appearance.fixture_id == f.id, m.Appearance.player_id == snap.get("player_id")
+            )
+        )
+        if f.status != "played" or (f.id, snap.get("club_id")) in _without_minutes(session, [f]):
+            right = None
+        else:
+            right = a is None or not a.started
+        out.append({"source_id": snap.get("source_id"), "right": right, "sent_at": n.sent_at})
+    return out
+
+
+def leaderboard(
+    session: Session, season_id: int, now: datetime, window: str = "lineup"
+) -> list[dict]:
+    """Per source, for one window: scored runs, informative ones with a known baseline,
+    the gain over the baseline (right where it said otherwise, minus wrong there, minus
+    wrong warnings in the captain window), first and agreeing calls, copies, exclusions,
+    the doubtful Brier score and the warnings (DR15)."""
+    scored = [s for s in score_claims(session, season_id, now) if s.run.window == window]
+    warnings = warnings_sent(session, season_id) if window == "captain" else []
+    p_doubtful = _doubtful_rate(session, season_id)
+    rows = {}
+    for src in session.scalars(select(m.NewsSource).order_by(m.NewsSource.name)):
+        mine = [s for s in scored if s.run.source_id == src.id]
+        done = [s for s in mine if s.outcome in ("right", "wrong")]
+        counted = [
+            s
+            for s in done
+            if s.informative and s.baseline != "unknown" and not s.no_injury_baseline
+        ]
+        gain = sum(1 if s.outcome == "right" else -1 for s in counted if s.early)
+        mine_w = [w for w in warnings if w["source_id"] == src.id]
+        wrong_w = sum(1 for w in mine_w if w["right"] is False)
+        gain -= wrong_w
+        doubtful = [s for s in mine if s.run.value == "doubtful" and s.started is not None]
+        brier = (
+            sum((p_doubtful - (1.0 if s.started else 0.0)) ** 2 for s in doubtful) / len(doubtful)
+            if doubtful
+            else None
+        )
+        useful = [s.run.first.ordering_at for s in counted if s.early and s.outcome == "right"]
+        decided = [s for s in mine if s.outcome != "unknown"]
+        rows[src.id] = {
+            "source_id": src.id,
+            "name": src.name,
+            "trust": src.trust,
+            "scored": len(done),
+            "informative": len(counted),
+            "right": sum(s.outcome == "right" for s in done),
+            "wrong": sum(s.outcome == "wrong" for s in done),
+            "gain": gain,
+            "first": sum(
+                1 for s in counted if s.independence == "first" and s.early and s.outcome == "right"
+            ),
+            "agreeing": sum(1 for s in done if s.independence == "agreeing"),
+            "copies": sum(1 for s in done if s.independence == "copy"),
+            "unknown_baseline": sum(1 for s in done if s.informative and s.baseline == "unknown"),
+            "no_injury_baseline": sum(1 for s in done if s.no_injury_baseline),
+            "doubtful": len(doubtful),
+            "brier": brier,
+            "warnings_sent": len(mine_w),
+            "warnings_right": sum(1 for w in mine_w if w["right"] is True),
+            "last_useful": max(useful, default=None),
+            "clock_disagree": sum(1 for s in decided if s.baseline != s.baseline_available_clock),
+            "pending": sum(1 for s in mine if s.outcome == "unknown"),
+        }
+    return sorted(rows.values(), key=lambda r: (-r["gain"], -r["informative"], r["name"]))
+
+
+def _doubtful_rate(session: Session, season_id: int) -> float:
+    """How often an injury site's "doubtful" player started, to date (the Brier's p)."""
+    rows = accuracy(session, season_id, datetime(2000, 1, 1, tzinfo=UTC))["rows"]
+    doubtful = [r for r in rows if r["source"] == COMBINED and r["bucket"].startswith("doubtful")]
+    n = sum(r["n"] for r in doubtful)
+    return sum(r["started"] for r in doubtful) / n if n >= 10 else DOUBTFUL_START_RATE
+
+
+def proposal(row: dict, min_claims: int | None, min_gain: float | None) -> str | None:
+    """The trust rule's proposal for one window's row: trusted for a watched source that
+    meets both thresholds, watch for a trusted one that has the sample and misses the
+    gain; None without thresholds (DR16: "no criteria set")."""
+    if min_claims is None or min_gain is None or row["trust"] == "dropped":
+        return None
+    enough = row["informative"] >= min_claims
+    if row["trust"] == "watch" and enough and row["gain"] >= min_gain:
+        return "trusted"
+    if row["trust"] == "trusted" and enough and row["gain"] < min_gain:
+        return "watch"
+    return None

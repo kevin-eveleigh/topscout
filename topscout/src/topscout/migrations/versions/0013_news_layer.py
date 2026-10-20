@@ -99,6 +99,7 @@ def upgrade() -> None:
         sa.Column("trust_set_by_owner_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("revision", sa.Integer(), server_default="1", nullable=False),
+        sa.Column("last_discovery_attempt_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_discovery_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_discovery_links", sa.Integer(), nullable=True),
         sa.Column("discovery_error", sa.Text(), nullable=True),

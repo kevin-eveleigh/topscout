@@ -1061,6 +1061,7 @@ class NewsSource(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     revision: Mapped[int] = mapped_column(default=1, server_default="1")
     # Discovery's own record, for the News tab and "bronnen bekeken om" (R25).
+    last_discovery_attempt_at: Mapped[datetime | None]
     last_discovery_at: Mapped[datetime | None]
     last_discovery_links: Mapped[int | None]
     discovery_error: Mapped[str | None] = mapped_column(Text)
