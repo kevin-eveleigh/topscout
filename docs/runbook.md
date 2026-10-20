@@ -38,8 +38,8 @@ After that, the private key file on the Mac can be deleted; GitHub holds the onl
 ## Deploying
 
 Every push to `main` that passes CI deploys itself: `deploy/deploy.sh <sha>` pulls the
-image, runs `migrate` to completion, starts the API and the three workers, and waits up
-to 90 s for the API's health check.
+image, runs `migrate` to completion, starts the API and the four workers (alerts, solve,
+default, news), and waits up to 90 s for the API's health check.
 
 - **If it isn't healthy**, it redeploys the previous tag (`.deployed-tag`) and fails the job.
 - **After a good deploy it removes old images**, keeping the newest three tags (always this
@@ -77,9 +77,9 @@ to 90 s for the API's health check.
 - **Before every deploy**, `deploy.sh` dumps the database to `backups/pre-deploy-<time>-<sha>.dump` and keeps them 14 days. Restoring one undoes a bad migration without rolling back the whole box:
 
   ```
-  docker compose -f compose.prod.yaml stop api worker-alerts worker-solve worker-default
+  docker compose -f compose.prod.yaml stop api worker-alerts worker-solve worker-default worker-news
   docker compose -f compose.prod.yaml exec -T db pg_restore -U topscout -d topscout --clean --if-exists < backups/<dump>
-  docker compose -f compose.prod.yaml start api worker-alerts worker-solve worker-default
+  docker compose -f compose.prod.yaml start api worker-alerts worker-solve worker-default worker-news
   ```
 - **On demand:** `./deploy/backup.sh` writes a dump (and copies it off the box if `RESTIC_REPOSITORY` is ever set).
 - **Restore drill:** `./deploy/restore-drill.sh backups/<dump>` restores into a throwaway database and prints the revision and row counts. Last run on production: 2026-09-23 (a 9.6 MB dump, revision 0002, all counts matching).
@@ -269,3 +269,63 @@ drag the *TopScout sync* bookmarklet to the bookmarks bar.
 - **Local development:** `docker compose up -d db`, then start `api-dev` and `web-dev`
   (`.claude/launch.json`: the API with `TOPSCOUT_COOKIE_SECURE=false` on :8000, Vite on
   :5173 proxying `/api`). Without a Resend key the magic link is printed in the API log.
+
+## The news layer (slice 7)
+
+Design: `docs/designs/news-layer.md`. Club-close outlets are read by Claude into quoted,
+code-checked claims, shown as Opstellingsnieuws and scored per source; trusted sources
+can send the captain early warning. No claim changes a start chance or the advice.
+
+**Settings** (in the box's `.env`; `docker compose -f compose.prod.yaml up -d` applies them):
+
+| Setting | Default | What |
+|---|---|---|
+| `TOPSCOUT_NEWS_ENABLED` | `false` | The master switch (R6). Off: no news fetching, extraction or warnings, and no feed: the week page is exactly as before. |
+| `TOPSCOUT_NEWS_FEED` | `owner` | Who sees the feed, the early warning and its setting: `owner` (you alone, while articles are collected and the golden set is labelled) or `everyone`. |
+| `TOPSCOUT_ANTHROPIC_API_KEY` | empty | The LLM key, on the box only (never in CI). On with no key: articles are fetched and stored, extraction waits (`waiting_key`) and an info alert says so. |
+| `TOPSCOUT_NEWS_MODEL` | `claude-haiku-5-5` | The cheapest model that passes the golden set (owner, 2026-10-20). A new model needs a new eval. |
+| `TOPSCOUT_NEWS_MONTHLY_CAP_USD` | `5.0` | Spend per calendar month (UTC), live and eval calls alike: an alert at 80%, extraction stops at 100% (`waiting_budget`) until the month turns or the cap is raised; then the last 5 days' waiting articles are read, newest first. |
+| `TOPSCOUT_NEWS_EVAL_BAR` | `0.9` | The golden set's precision bar; a wrong-player claim fails the eval whatever the precision. |
+| `TOPSCOUT_NEWS_TRUST_MIN_CLAIMS`, `_MIN_GAIN` | `5`, `2.0` | When the rule proposes trust (per window: informative claims, gain over the baseline). Proposals only: you accept them in the News tab. |
+
+**The worker.** `worker-news` serves the `news` queue (concurrency 1): every 5 minutes it
+discovers due sources (each at its interval, two-thirds of it in the 48 hours before a
+deadline and on match days), fetches due articles (at discovery and once more 6 hours
+later) through the URL guard (https, the source's own hosts, public addresses only, at
+most 3 checked redirects, 5 MB), at most one request per host every 3 seconds, after
+robots.txt (cached 24 hours; a disallow pauses the source with an info alert), then
+reads up to 20 new article versions. `docker compose -f compose.prod.yaml logs -f worker-news`.
+
+**The eval gate.** Live extraction runs only while the latest `news_eval_run` for the
+current prompt version, model and golden labels passed. The labels ship in the package
+(`topscout/src/topscout/ingest/news_golden/labels.json`), keyed by the stored article
+version's content hash; the article texts are read from `raw_payload` on the box, so the
+eval runs there:
+
+```
+docker compose -f compose.prod.yaml exec -T worker-news topscout news eval > news-eval-$(date +%F).md
+```
+
+It prints the report (keep it in `docs/news-eval/` as history). Its calls are
+cached like live ones, so live extraction of the same texts costs nothing more. Changing
+the prompt (`news_llm.PROMPT_VERSION`), the model or the labels closes the gate until a
+new eval passes.
+
+- `topscout news status`: switch, feed, key, model, prompt, labels, the eval, the month's
+  spend and what blocks extraction.
+- `topscout news reextract`: the articles a previous prompt or model read, with a cost
+  estimate; `--yes` reads them again (on the box, behind the same gate and cap). A
+  reparse (`topscout reparse --source news`) never calls the LLM: it replays the stored
+  pages and reuses the cached readings.
+- **Sources** are added and tuned in the admin's News tab: saved off, "Test discovery",
+  then Resume. The terms of a site are checked by hand when it is added; robots.txt
+  automatically.
+- **Alerts:** `news_extract` (3 failed readings in an hour, or one source's last 3),
+  `news_budget`, `news_key`, `news_robots`, and the `stale` watch `news` (no news payload
+  for 6 hours: warning; 24 hours: critical) while the switch is on and a source collects.
+- **Off in a hurry:** `TOPSCOUT_NEWS_ENABLED=false` and `up -d`. Nothing else changes.
+- **Switching on (owner)**, in this order: the key and the switch in `.env` with
+  `TOPSCOUT_NEWS_FEED=owner`; add sources and enable them; after a few days of collected
+  posts, the golden labels are drafted from stored versions and reviewed; run the eval;
+  extraction opens; set `TOPSCOUT_NEWS_FEED=everyone` when the feed is ready for friends.
+

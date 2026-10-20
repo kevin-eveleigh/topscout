@@ -36,7 +36,9 @@ Top to bottom (owner's order):
    deadline shows "verschoven, was …".
 2. **Nieuws over je spelers**: one line per player who is out or doubtful, or changed in
    the last 7 days (red dot for out, amber for doubtful, green for fit again), with the
-   reason, expected return and when it changed. Hidden when there is nothing.
+   reason, expected return and when it changed. Hidden when there is nothing. A player
+   with reports in Opstellingsnieuws gets a link there ("2 berichten ↓"); without
+   reports the row is exactly as before.
 3. **Advies** on a pitch (owner, 2026-09-24: "more in the direction of Scorito", not a
    copy): the XI in formation, forwards at the top, each player as a shirt in his club's
    colours with his surname and xp, a C badge for the captain and a red or amber dot
@@ -57,6 +59,37 @@ Top to bottom (owner's order):
    for his position appear.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
    the week with the pick (no points blurb).
+   **Opstellingsnieuws** (slice 7, `docs/designs/news-layer.md` DR1-DR18): what club-close
+   outlets report about your own players' availability and role, read by an LLM into
+   quoted claims that code checks. Only while the news layer is open to you
+   (`TOPSCOUT_NEWS_ENABLED`, and `TOPSCOUT_NEWS_FEED`: the owner alone until it is set to
+   `everyone`); otherwise the section, its links and the week payload's `news` key don't
+   exist. Under the title, `.faint`: "Berichten uit de media. Nog niet meegerekend in je
+   advies en kansen." Reports never change a percentage, the advice or a shirt's dot.
+   - **Groups** carry the round number: before round N's deadline "Speelronde N"; after
+     it "Speelronde N · nog te spelen" (its matches not yet kicked off) above
+     "Speelronde N+1". A block leaves at its match's kickoff.
+   - **Blocks**, one per player and match, newest report first, in the page's `.news`
+     rows: name, club label, the match ("zo 25 okt vs PSV 14:30", "bij" for away). Under
+     it one line per source and kind, role before availability: "1908.nl: verwacht op de
+     bank · 3 u". A source that hasn't earned trust carries **gerucht**, a neutral outline
+     (`.tag.rumour`, never a status colour) that explains itself on tap; a trusted one has
+     no badge. The quote sits under its line, clamped to two lines; a tap opens it and
+     "Lees het artikel". "Bronnen zijn het oneens" when two sources disagree on the same
+     kind, or one has him out of the squad and another in it (fit again next to "op de
+     bank" is no clash). "Eerder (n)" lists the claims a source replaced. A claim the
+     outlet took back stays, struck through, "ingetrokken za 11:20", for the rest of the
+     round.
+   - **Confirmed lineup**: once in, the block's first line says "Bevestigd: bank" (basis,
+     niet in de selectie, or "niet in de basis" when the lineup lists no bench), and each
+     claim gets ✓ or ✗ (aria-labels "klopte", "klopte niet"), by the rule the leaderboard
+     scores with. A claim the lineup can't settle gets no mark.
+   - **Empty**: "Geen opstellingsnieuws over je spelers · bronnen bekeken om 14:05" (the
+     oldest last successful check among the sources). **Behind**: "Niet alle bronnen
+     bijgewerkt sinds do 14:05" when a source hasn't been checked for 6 hours or
+     extraction is blocked; the reports stay.
+   - The player detail under the pitch gets "2 berichten in Opstellingsnieuws ↓" when he
+     has reports.
    **Gouden wissels** (locked stretch only): the golden subs left and up to three plans,
    best first (since 2026-10-06; before, only the best), each with its swaps and the
    points it gains over keeping the +250 bonus per unused sub. Plans are for the next
@@ -138,7 +171,10 @@ accepts a pasted payload.
 ## Instellingen
 
 Telegram (link or unlink, and whether it is linked), notification switches (nudge, T-30,
-injuries, deadline moves, whether your captain starts), the bookmarklet (drag-to-bookmarks, with steps), the import
+injuries, deadline moves, whether your captain starts, and, only while the news layer is
+open to you, "Vroeg bericht over je kapitein": after the deadline, a trusted source's
+report that he won't start, with the same alternatives; the confirmed lineup still
+follows), the bookmarklet (drag-to-bookmarks, with steps), the import
 token for the direct-POST variant (create, rotate or revoke; shown once), the owner's
 invite link, and sign out.
 
@@ -147,3 +183,36 @@ invite link, and sign out.
 Email field, then "Check je mail". The verify page posts the token and shows the clear
 error for an invalid, used or expired link. `/join/<code>` shows the league's name
 first.
+
+## Admin: the News tab
+
+The server-rendered admin (English, tailnet only, `/admin?tab=news`), slice 7 (DR7,
+DR12, DR14-DR17):
+
+- **Status strip**: news on/off · feed audience · API key · eval passed for this prompt,
+  model and golden set, or waiting · spend against the month's cap · last news payload.
+  A pill that isn't ok says what to do (`topscout news eval`, a `.env` line) or links
+  to the open alert.
+- **Sources**: name, clubs or "general", kind, collection (collecting, paused by owner,
+  paused: robots, off when new), trust (with "set by owner" and the rule's proposal),
+  last article, a `no_body` count, the discovery error. "Add source" and each name open
+  `/admin/news/source/<id>` (`new`): identity, a required coverage choice (General or
+  the clubs), discovery (method, URL, interval), other hosts, an article-link pattern,
+  notes. Errors sit next to their field. A new source is saved off; "Test discovery"
+  queues one discovery on the news worker and shows "23 links · 21:40" (or the error)
+  after a reload, flagged when it tested an older version. Collection and trust are
+  separate controls: Pause / Resume (which re-checks robots.txt in the worker), and
+  Watch / Trust / Drop ("Its reports leave the feed and it is no longer fetched; its
+  history stays on the leaderboard."). A trust state set by hand shows "set by owner ·
+  Clear" and pauses the rule. A proposal has Accept and Keep; a stale or repeated
+  answer is refused.
+- **Leaderboard**: per window (Lineup, Captain), sorted by the gain over the baseline:
+  informative claims "n=7 of 10" (greyed below the minimum), gain, first, last useful
+  call, and the earliness clock in use. The evidence (right, wrong, agreeing, copies,
+  unknown baselines, the doubtful Brier, warnings sent and right) is on the source's
+  page.
+- **Claim review**: read-only, newest 50, filtered by reason with counts (unmatched
+  player, no fixture, quote not found, unsupported value, past match, held, withdrawn,
+  extraction failed), each with the source, the article and payload, the quote and the
+  proposed player and match. No approve button: fixes go into the matching rules or a
+  re-extraction.

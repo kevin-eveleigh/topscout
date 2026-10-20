@@ -56,7 +56,9 @@ as a live shadow. Left:
   data-fitted default length per reason, from the live signal history (round 8 on).
 ## News layer (slice 7)
 
-Design: `docs/designs/news-layer.md` (approved 2026-10-20, eng review the same day).
+Design: `docs/designs/news-layer.md` (approved 2026-10-20, eng review the same day). Built
+2026-10-21 (lanes A-G), shipped with `TOPSCOUT_NEWS_ENABLED` off; the feed stays the
+owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
 
 - **Feed news claims into the start chances (the model hook).** Deferred from slice 7 by
   the owner (eng review D1, 2026-10-20). Trigger: several live rounds of scored claims with
