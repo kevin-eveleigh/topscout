@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopScout News Layer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+.status { display: flex; flex-wrap: wrap; gap: 8px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px; }
+.mock { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 8px; font-size: 15px; max-width: 26rem; }
+.mock .h { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.mock .faint { color: var(--muted); font-size: 13px; }
+.mock .claim { padding-left: 19px; display: grid; gap: 2px; }
+.mock .quote { color: var(--muted); font-size: 14px; }
+.mock .tag { text-transform: none; letter-spacing: 0; font-family: var(--sans); font-size: 12px; }
+.mockwrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: start; }
+ol.steps { display: grid; gap: 12px; counter-reset: s; list-style: none; padding: 0; margin: 0; max-width: 72ch; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 12px; align-items: start; }
+ol.steps li::before { content: counter(s); width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font: 600 14px var(--sans); background: var(--zone); color: var(--muted); }
+ol.steps li.done::before { content: "✓"; background: var(--accent-soft); color: var(--accent); }
+ol.steps li.now::before { background: var(--warn-soft); color: var(--warn); }
+ol.steps b { display: block; }
+ol.steps span { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="index.html">TopScout <span>behind the scenes</span></a>
+  <nav aria-label="Pages"><ol>
+    <li><a href="index.html">Overview</a></li>
+    <li><a href="product.html">What it does</a></li>
+    <li><a href="system.html">How it runs</a></li>
+    <li><a href="projections.html">Projections</a></li>
+    <li><a href="solver.html">The solver</a></li>
+    <li><a href="news.html" aria-current="page">News layer</a></li>
+    <li><a href="choices.html">Choices</a></li>
+  </ol></nav>
+</div></header>
+
+<main>
+  <header class="page">
+    <div class="eyebrow">The newest layer · slice 7 · state 21 Oct 2026</div>
+    <h1>TopScout News Layer</h1>
+    <p class="lede">Club-close Dutch outlets report who trains apart, who is benched and who is back, often a day before any lineup site. TopScout reads those articles with Claude into short, quoted claims, checks every one in code, shows them on the week page, and keeps score of which sources turn out right and early.</p>
+    <p class="muted">The line it never crosses: a claim does not change a start chance, a projection or the advice. The model may only use news later if news beats the existing sources in the backtest, like every other model change.</p>
+    <div class="status" aria-label="Status on 21 October 2026">
+      <span class="tag ok">Live on the box</span>
+      <span class="tag ok">8 sources collecting</span>
+      <span class="tag live">Waiting for the evaluation set</span>
+      <span class="tag line">Feed: owner only</span>
+      <span class="tag line">$0.00 of $5 this month</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="head">
+      <h2>From article to claim</h2>
+      <p class="muted">Three stages. Collecting runs every 5 minutes on its own worker. Reading only starts once the evaluation has passed. Nothing a claim says changes a number the solver reads.</p>
+    </div>
+    <figure>
+      <div class="frame wide">
+        <svg viewBox="0 0 960 470" role="img" aria-label="Pipeline: sources are discovered and fetched through a URL guard and stored raw; a deterministic parser reads the text; a gate checks the switch, the key, the evaluation and the budget; Claude proposes claims, cached per text; code validates quote, name, player and fixture; claims feed Opstellingsnieuws, the captain early warning, the leaderboard and the claim review.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-soft" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <text class="zlabel" x="14" y="22">Collect</text>
+          <text class="zlabel" x="14" y="190">Read</text>
+          <text class="zlabel" x="14" y="358">Use</text>
+
+          <rect class="box" x="14" y="34" width="200" height="74" rx="8"/>
+          <text class="tt" x="28" y="62">News sources</text>
+          <text class="sm" x="28" y="82">curated in the admin News tab</text>
+          <text class="sm" x="28" y="98">club, kind, trust, interval</text>
+
+          <rect class="box" x="258" y="34" width="200" height="74" rx="8"/>
+          <text class="tt" x="272" y="62">Discovery</text>
+          <text class="sm" x="272" y="82">RSS, sitemap or listing page</text>
+          <text class="sm" x="272" y="98">posts of the last 3 days</text>
+
+          <rect class="box" x="502" y="34" width="200" height="74" rx="8"/>
+          <text class="tt" x="516" y="62">Article fetch</text>
+          <text class="sm" x="516" y="82">at discovery, then 6 h later</text>
+          <text class="sm" x="516" y="98">body text fingerprinted</text>
+
+          <rect class="box-acc" x="746" y="34" width="200" height="74" rx="8"/>
+          <text class="tt" x="760" y="62">Raw payload</text>
+          <text class="sm" x="760" y="82">every version stored as fetched</text>
+          <text class="sm" x="760" y="98">first seen = its fetch time</text>
+
+          <path class="edge" d="M214,71 L256,71" marker-end="url(#ah)"/>
+          <path class="edge" d="M458,71 L500,71" marker-end="url(#ah)"/>
+          <path class="edge" d="M702,71 L744,71" marker-end="url(#ah)"/>
+
+          <rect class="band-neg" x="258" y="122" width="444" height="28" rx="6"/>
+          <text class="lbl-neg" x="270" y="141">URL guard · https · own hosts · public addresses · robots.txt · 3 s per host</text>
+
+          <path class="edge" d="M846,108 L846,160 L114,160 L114,198" marker-end="url(#ah)"/>
+
+          <rect class="box" x="14" y="200" width="200" height="74" rx="8"/>
+          <text class="tt" x="28" y="228">Parser</text>
+          <text class="sm" x="28" y="248">title, published time, body</text>
+          <text class="sm" x="28" y="264">no LLM: reparse stays free</text>
+
+          <rect class="box-new" x="258" y="200" width="200" height="74" rx="8"/>
+          <text class="tt" x="272" y="228">Gate</text>
+          <text class="sm" x="272" y="248">switch · API key · eval · cap</text>
+          <text class="sm" x="272" y="264">blocked: articles wait</text>
+
+          <rect class="box-acc" x="502" y="200" width="200" height="74" rx="8"/>
+          <text class="tt" x="516" y="228">Claude Haiku 5.5</text>
+          <text class="sm" x="516" y="248">fixed JSON schema, quotes</text>
+          <text class="sm" x="516" y="264">cached per text, prompt, model</text>
+
+          <rect class="box-acc" x="746" y="200" width="200" height="74" rx="8"/>
+          <text class="tt" x="760" y="228">Claim rules</text>
+          <text class="sm" x="760" y="248">quote in text · name at quote</text>
+          <text class="sm" x="760" y="264">player · fixture · past match</text>
+
+          <path class="edge" d="M214,237 L256,237" marker-end="url(#ah)"/>
+          <path class="edge" d="M458,237 L500,237" marker-end="url(#ah)"/>
+          <path class="edge" d="M702,237 L744,237" marker-end="url(#ah)"/>
+
+          <text class="sm" x="758" y="300">rejected → claim review</text>
+          <path class="edge-soft" d="M846,274 L846,288"/>
+
+          <path class="edge" d="M846,306 L846,318 L114,318 L114,366" marker-end="url(#ah)"/>
+          <path class="edge" d="M358,318 L358,366" marker-end="url(#ah)"/>
+          <path class="edge" d="M602,318 L602,366" marker-end="url(#ah)"/>
+          <path class="edge" d="M846,318 L846,366" marker-end="url(#ah)"/>
+
+          <rect class="box-quiet" x="14" y="368" width="200" height="88" rx="8"/>
+          <text class="tt" x="28" y="396">Opstellingsnieuws</text>
+          <text class="sm" x="28" y="416">week page, your own players</text>
+          <text class="sm" x="28" y="432">"gerucht" until trusted</text>
+          <text class="sm" x="28" y="448">✓ / ✗ once the lineup is in</text>
+
+          <rect class="box-quiet" x="258" y="368" width="200" height="88" rx="8"/>
+          <text class="tt" x="272" y="396">Captain early warning</text>
+          <text class="sm" x="272" y="416">after the deadline only</text>
+          <text class="sm" x="272" y="432">trusted sources only</text>
+          <text class="sm" x="272" y="448">once, plus one correction</text>
+
+          <rect class="box-quiet" x="502" y="368" width="200" height="88" rx="8"/>
+          <text class="tt" x="516" y="396">Leaderboard</text>
+          <text class="sm" x="516" y="416">gain over the baseline</text>
+          <text class="sm" x="516" y="432">lineup and captain window</text>
+          <text class="sm" x="516" y="448">proposes trust; owner decides</text>
+
+          <rect class="box-quiet" x="746" y="368" width="200" height="88" rx="8"/>
+          <text class="tt" x="760" y="396">Admin News tab</text>
+          <text class="sm" x="760" y="416">status strip, sources</text>
+          <text class="sm" x="760" y="432">test discovery, resume</text>
+          <text class="sm" x="760" y="448">read-only claim review</text>
+        </svg>
+      </div>
+      <div class="key">
+        <span><svg width="14" height="14" aria-hidden="true"><rect x=".5" y=".5" width="13" height="13" rx="3" style="fill:var(--accent-soft);stroke:var(--accent)"/></svg>stored or decided by code</span>
+        <span><svg width="14" height="14" aria-hidden="true"><rect x=".5" y=".5" width="13" height="13" rx="3" style="fill:var(--warn-soft);stroke:var(--warn)"/></svg>gate: stops reading, never collecting</span>
+        <span><svg width="14" height="14" aria-hidden="true"><rect x=".5" y=".5" width="13" height="13" rx="3" style="fill:var(--neg-soft)"/></svg>safety on every request</span>
+      </div>
+      <figcaption><strong>The model reads; code decides.</strong> Claude only proposes claims against a fixed schema, each with the quote it rests on. Its answer is cached per article text, prompt and model, so a parser fix or a reparse never pays for the same reading twice and never changes a stored claim behind anyone's back. Every fetch goes through a guard that only allows public HTTPS addresses on the source's own hosts, because the box can also reach private networks.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>What a claim can say</h2>
+      <p class="muted">Two things only, per player and match: is he available, and what is his role. The model names what the text says; code maps it to a value by a fixed table and drops anything else.</p>
+    </div>
+    <div class="scroll boxed">
+      <table>
+        <thead><tr><th>The text says</th><th>Value</th><th>Kind</th><th>Right when</th></tr></thead>
+        <tbody>
+          <tr><td>injured, ill, suspended, personal reasons</td><td><span class="tag out">out</span></td><td>availability</td><td>not in the matchday squad</td></tr>
+          <tr><td>"traint apart", "twijfelgeval", a fitness test</td><td><span class="tag live">doubtful</span></td><td>availability</td><td>never a hit or a miss: Brier score only</td></tr>
+          <tr><td>"traint weer mee", "is fit"</td><td><span class="tag ok">available</span></td><td>availability</td><td>in the matchday squad</td></tr>
+          <tr><td>the coach names him in the XI</td><td><span class="tag ok">start</span></td><td>role</td><td>he started</td></tr>
+          <tr><td>"op de bank", loses his place</td><td><span class="tag live">bench</span></td><td>role</td><td>in the squad, didn't start</td></tr>
+          <tr><td>"niet in de selectie"</td><td><span class="tag out">not in squad</span></td><td>role</td><td>not in the matchday squad</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Checked before it counts</h2></div>
+    <div class="checks">
+      <div class="panel"><h3>The quote is real</h3><p class="muted">The quote must appear in the stored article, ignoring case, spacing and quote marks, and the player's surname must be in it or one sentence away.</p></div>
+      <div class="panel"><h3>The right match</h3><p class="muted">A named match wins; otherwise the club's next league match after the claim's time. A report about a played match only carries forward for an injury, illness or suspension.</p></div>
+      <div class="panel"><h3>Copies need evidence</h3><p class="muted">A later report is a copy only if it credits or links the first source, or quotes it almost word for word. Otherwise both count, as first and agreeing.</p></div>
+      <div class="panel"><h3>Edits are followed</h3><p class="muted">If the article's second fetch no longer says it, the claim is withdrawn: struck through in the feed, and a warning it caused gets one correction.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>How it looks on the week page</h2>
+      <p class="muted">The app is in Dutch. The section sits after "Kapitein en voorspelling" (captain and prediction), grouped per round, one block per player and match.</p>
+    </div>
+    <div class="mockwrap">
+      <div class="mock" aria-label="Example of the Opstellingsnieuws section">
+        <div class="h">Opstellingsnieuws</div>
+        <div class="faint">Berichten uit de media. Nog niet meegerekend in je advies en kansen.</div>
+        <b style="font-size:14px">Speelronde 9 · nog te spelen</b>
+        <div><b>Guus Til</b> <span class="faint">PSV</span><br><span class="faint">zo 25 okt bij AZ 14:30</span></div>
+        <div class="claim"><span>VI: verwacht op de bank · 6 u <span class="tag line">gerucht</span></span><span class="quote">“Guus Til begint zondag vermoedelijk op de bank…”</span></div>
+        <div class="claim"><span>1908.nl: weer fit · 2 u</span><span class="quote">“Til traint weer volledig mee…”</span></div>
+        <div class="faint">Example data</div>
+      </div>
+      <div class="panel">
+        <h3>Reading the example</h3>
+        <p class="muted">"Reports from the media. Not yet counted in your advice and chances." Two sources on one player and match: VI expects him on the bench (6 hours ago), 1908.nl says he is fit again (2 hours ago). VI hasn't earned trust yet, so its line carries <em>gerucht</em> (rumour) as a neutral outline, never a status colour. A trusted source gets no badge. When two sources clash on the same kind, the block says so.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>Trust is earned</h2>
+      <p class="muted">A source is scored against what the injury sites and lineups already said at the moment it spoke. Only calls the baseline didn't make count. The rule proposes; the owner accepts.</p>
+    </div>
+    <div class="scroll boxed">
+      <table>
+        <thead><tr><th>State</th><th>Collected and scored</th><th>In the feed</th><th>Captain warning</th></tr></thead>
+        <tbody>
+          <tr><td><b>watch</b> (new sources)</td><td>yes</td><td>yes, labelled <span class="tag line">gerucht</span></td><td>no</td></tr>
+          <tr><td><b>trusted</b></td><td>yes</td><td>yes, no label</td><td>yes</td></tr>
+          <tr><td><b>dropped</b></td><td>no</td><td>no</td><td>no</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Trust is proposed at 5 or more informative claims in a window and a gain of at least +2 over the baseline.</p>
+  </section>
+
+  <section>
+    <div class="head"><h2>Where it stands</h2></div>
+    <ol class="steps">
+      <li class="done"><div><b>Built and deployed</b><span>All lanes, the test suite green, the week page unchanged with the switch off.</span></div></li>
+      <li class="done"><div><b>Switched on, collecting</b><span>8 sources since 21 October: 1908.nl, AjaxShowTime, PSV Inside, ED, Tubantia, VoetbalPrimeur, VI and FCUpdate.</span></div></li>
+      <li class="now"><div><b>An evaluation set</b><span>50 to 100 stored articles labelled by hand: drafted by Claude, reviewed by the owner.</span></div></li>
+      <li><div><b>Evaluation on the box</b><span><code>topscout news eval</code>: precision 0.90 or better and no wrong-player claim opens reading.</span></div></li>
+      <li><div><b>Open the feed to friends</b><span>One setting, once the owner is happy with what they see.</span></div></li>
+      <li><div><b>Later: into the start chances</b><span>Only after several live rounds, and only if it beats the existing sources in the backtest.</span></div></li>
+    </ol>
+  </section>
+
+  <nav class="pager" aria-label="Previous and next page">
+    <a href="solver.html"><span>Previous</span><b>The solver</b></a>
+    <a class="next" href="choices.html"><span>Next</span><b>Choices</b></a>
+  </nav>
+</main>
+<footer class="site-foot">Design: <code>docs/designs/news-layer.md</code>, with its engineering and design reviews. Status as of 21 October 2026.</footer>
+<script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
+</body>
+</html>

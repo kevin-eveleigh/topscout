@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopScout Projections</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="index.html">TopScout <span>behind the scenes</span></a>
+  <nav aria-label="Pages"><ol>
+    <li><a href="index.html">Overview</a></li>
+    <li><a href="product.html">What it does</a></li>
+    <li><a href="system.html">How it runs</a></li>
+    <li><a href="projections.html" aria-current="page">Projections</a></li>
+    <li><a href="solver.html">The solver</a></li>
+    <li><a href="news.html">News layer</a></li>
+    <li><a href="choices.html">Choices</a></li>
+  </ol></nav>
+</div></header>
+
+<main>
+  <header class="page">
+    <div class="eyebrow">The model · v1 + situation factors · state 21 Oct 2026</div>
+    <h1>TopScout Projections</h1>
+    <p class="lede">Every recommendation TopScout makes rests on one number per player per round: <strong>xp</strong>, the Scorito points he is expected to score. This page shows where that number comes from, what goes into it, when it is recomputed, how the solver uses it, and how we know it is good enough.</p>
+    <p class="muted">The worked examples are real: production's live run 445 for round 8 of 2026-27, built on 26 September.</p>
+  </header>
+
+  <!-- 1. Pipeline -->
+  <section id="pipeline">
+    <div class="head">
+      <h2>From stored facts to a decision</h2>
+      <p class="muted">Projections read only the database, and only through one door: the as-of layer, which hands the model everything as it stood at a cutoff. The model is a pure function; its output is an immutable run the engine reads.</p>
+    </div>
+    <figure>
+      <div class="frame wide">
+        <svg viewBox="0 0 1180 430" role="img" aria-label="Stored data in Postgres passes through the as-of cutoff into the model (usage, situation factors, points per start, fixture, availability and lineups), which writes an immutable projection run; the run feeds the weekly advice, the player page, the drafts, the admin page and the backtests.">
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah-acc" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <rect class="zone" x="16" y="30" width="250" height="380" rx="10"/>
+          <text class="zlabel" x="30" y="52">Postgres · stored facts</text>
+          <g>
+            <rect class="box" x="32" y="66" width="218" height="46" rx="6"/><text class="tt" x="44" y="86">market_listing</text><text class="sm" x="44" y="102">price, club, position, from–to</text>
+            <rect class="box" x="32" y="120" width="218" height="46" rx="6"/><text class="tt" x="44" y="140">fixture + appearance</text><text class="sm" x="44" y="156">minutes, points by type, unused subs</text>
+            <rect class="box" x="32" y="174" width="218" height="46" rx="6"/><text class="tt" x="44" y="194">availability_signal</text><text class="sm" x="44" y="210">out / doubtful, by observed_at</text>
+            <rect class="box" x="32" y="228" width="218" height="46" rx="6"/><text class="tt" x="44" y="248">lineup</text><text class="sm" x="44" y="264">predicted, confirmed XI + bench</text>
+            <rect class="box" x="32" y="282" width="218" height="46" rx="6"/><text class="tt" x="44" y="302">odds_quote</text><text class="sm" x="44" y="318">by fetched_at (variant odds)</text>
+            <rect class="box" x="32" y="336" width="218" height="46" rx="6"/><text class="tt" x="44" y="356">fixture_xg, appearance_xg</text><text class="sm" x="44" y="372">FotMob xG per match, since 10 Oct</text>
+            <text class="sm" x="32" y="400">3 seasons: 2024-25, 2025-26, 2026-27</text>
+          </g>
+
+          <line class="cut" x1="300" y1="24" x2="300" y2="416"/>
+          <text class="lbl-warn" x="308" y="40">cutoff</text>
+          <text class="sm" x="308" y="56">as-of layer:</text>
+          <text class="sm" x="308" y="72">only what was</text>
+          <text class="sm" x="308" y="88">known then</text>
+
+          <rect class="zone" x="400" y="30" width="400" height="380" rx="10"/>
+          <text class="zlabel" x="414" y="52">model · pure function</text>
+          <rect class="box-acc" x="416" y="62" width="368" height="46" rx="6"/><text class="tt" x="430" y="81">1 · Usage</text><text class="sm" x="430" y="98">p_start, p_sub from his club's recent matches</text>
+          <rect class="box-new" x="416" y="114" width="368" height="46" rx="6"/><text class="tt" x="430" y="133">2 · Situation factors</text><text class="sm" x="430" y="150">fitted on 2024-25 · live since 26 Sep</text>
+          <rect class="box-acc" x="416" y="166" width="368" height="46" rx="6"/><text class="tt" x="430" y="185">3 · Points per appearance</text><text class="sm" x="430" y="202">five components, shrunk to a price prior</text>
+          <rect class="box-acc" x="416" y="218" width="368" height="46" rx="6"/><text class="tt" x="430" y="237">4 · Fixture</text><text class="sm" x="430" y="254">Poisson club strengths scale each component</text>
+          <rect class="box" x="416" y="270" width="368" height="46" rx="6"/><text class="tt" x="430" y="289">5 · Availability and lineups</text><text class="sm" x="430" y="306">live only: out, doubtful, predicted, confirmed XI</text>
+          <text class="mono" x="416" y="352">xp = Σ fixtures [ p_start·pts_start + p_sub·pts_sub ]</text>
+          <text class="sm" x="416" y="374">per player, per round, per fixture in that round</text>
+
+          <rect class="box-acc" x="850" y="150" width="140" height="110" rx="6"/>
+          <text class="tt" x="864" y="174">projection run</text>
+          <text class="sm" x="864" y="194">immutable</text>
+          <text class="sm" x="864" y="210">as_of, model, params</text>
+          <text class="sm" x="864" y="226">486 players ×</text>
+          <text class="sm" x="864" y="242">next round → half end</text>
+
+          <rect class="box" x="1024" y="46" width="146" height="50" rx="6"/><text class="tt" x="1036" y="67">weekly advice</text><text class="sm" x="1036" y="84">lineup, captain, subs</text>
+          <rect class="box" x="1024" y="110" width="146" height="50" rx="6"/><text class="tt" x="1036" y="131">player page</text><text class="sm" x="1036" y="148">"Hoe is dit berekend?"</text>
+          <rect class="box" x="1024" y="174" width="146" height="50" rx="6"/><text class="tt" x="1036" y="195">drafts</text><text class="sm" x="1036" y="212">slice 8, December</text>
+          <rect class="box" x="1024" y="238" width="146" height="50" rx="6"/><text class="tt" x="1036" y="259">admin page</text><text class="sm" x="1036" y="276">latest run, gate</text>
+          <rect class="box" x="1024" y="302" width="146" height="50" rx="6"/><text class="tt" x="1036" y="323">backtests</text><text class="sm" x="1036" y="340">gate, dev, live shadow</text>
+
+          <line class="edge-acc" x1="252" y1="200" x2="296" y2="200"/>
+          <line class="edge-acc" x1="304" y1="200" x2="396" y2="200" marker-end="url(#ag)"/>
+          <line class="edge-acc" x1="786" y1="205" x2="846" y2="205" marker-end="url(#ag)"/>
+          <path class="edge" d="M992,190 C1005,120 1008,75 1020,71" marker-end="url(#a)"/>
+          <path class="edge" d="M992,196 C1005,150 1008,140 1020,135" marker-end="url(#a)"/>
+          <path class="edge planned" d="M992,203 L1020,199" marker-end="url(#a)"/>
+          <path class="edge" d="M992,212 C1005,250 1008,262 1020,263" marker-end="url(#a)"/>
+          <path class="edge" d="M992,220 C1005,300 1008,325 1020,327" marker-end="url(#a)"/>
+        </svg>
+      </div>
+      <figcaption><strong>The cutoff is the whole trick.</strong> A live run is cut at "now"; a backtest round is cut at that round's deadline. The same code then cannot tell the two apart, so what the backtest proves is what the live system does. Leakage tests insert a later listing, signal, lineup, quote and result for every cut and check that none of them get through.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 2. Formula + worked example -->
+  <section id="formula">
+    <div class="head"><h2>One formula, worked through for Julian Brandt</h2></div>
+    <div class="formula">
+      <div class="big">xp = <b>p_start</b> × pts per start + <b>p_sub</b> × pts per sub appearance</div>
+      <div class="big">pts per start = Σ<sub>component</sub> rate × fixture multiplier</div>
+      <p class="muted">Summed over each of his club's fixtures in the round: a blank round is 0, a double round is two terms. Nothing else needs a special case.</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <span class="tag">Round 8 · Ajax – N.E.C. · Sat 10 Oct, 21:00</span>
+        <div class="scroll"><table>
+          <thead><tr><th>Component</th><th class="n">Rate / start</th><th class="n">× fixture</th><th class="n">= points</th></tr></thead>
+          <tbody>
+            <tr><td>Attack (goals, assists, pens)</td><td class="n">47.43</td><td class="n">0.971</td><td class="n">46.05</td></tr>
+            <tr><td>Clean sheet</td><td class="n">5.66</td><td class="n">0.885</td><td class="n">5.01</td></tr>
+            <tr><td>Goals conceded</td><td class="n neg">−3.52</td><td class="n">1.050</td><td class="n neg">−3.70</td></tr>
+            <tr><td>Result (win bonus)</td><td class="n">11.74</td><td class="n">0.969</td><td class="n">11.38</td></tr>
+            <tr><td>Base (minutes, cards)</td><td class="n">27.91</td><td class="n">1</td><td class="n">27.91</td></tr>
+            <tr class="total"><td>Points per start</td><td></td><td></td><td class="n">86.6</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <span class="tag">From points to xp</span>
+        <div class="scroll"><table>
+          <tbody>
+            <tr><td>p_start from his 7 Ajax matches (step 1)</td><td class="n">0.913</td></tr>
+            <tr><td>after situation factors: started last match, MID, 3M+ (step 2)</td><td class="n">0.944</td></tr>
+            <tr><td>p_start × 86.6</td><td class="n">81.7</td></tr>
+            <tr><td>p_sub × points per sub appearance</td><td class="n">0.056 × 26.0 = 1.5</td></tr>
+            <tr class="total"><td>xp, round 8</td><td class="n">83.2</td></tr>
+            <tr><td class="muted">Round 9 · away at Groningen</td><td class="n muted">79.3</td></tr>
+            <tr><td class="muted">Expected minutes · spread (band)</td><td class="n muted">76 min · ±86</td></tr>
+          </tbody>
+        </table></div>
+        <p class="muted">He tops the board for round 8, so the solver makes him captain of the owner's squad: 83.2 × 2 in the objective.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Usage -->
+  <section id="usage">
+    <div class="head"><h2>1 · Usage: will he start?</h2></div>
+    <div class="cols">
+      <figure>
+        <div class="frame">
+          <svg viewBox="0 0 520 250" role="img" aria-label="Recency weights for a player's last ten club matches, from 1.00 for the latest to 0.08 for the tenth; starts, sub appearances and absences marked below each bar.">
+            <line class="axis" x1="40" y1="170" x2="500" y2="170"/>
+            <g id="usage-bars"></g>
+            <text class="sm" x="40" y="236">latest match ←</text>
+            <text class="sm" x="500" y="236" text-anchor="end">→ ten matches ago</text>
+            <circle class="dot-acc" cx="44" cy="20" r="5"/><text class="sm" x="54" y="24">started</text>
+            <circle class="ring" cx="114" cy="20" r="5"/><text class="sm" x="124" y="24">came on</text>
+            <line class="grid" x1="176" y1="20" x2="188" y2="20" stroke-width="2"/><text class="sm" x="194" y="24">not used (counts as 0)</text>
+          </svg>
+        </div>
+        <figcaption><strong>Illustration:</strong> each older match counts 0.75 times the next one, so the last four matches carry about two thirds of the weight. For this pattern p_start works out to 0.78 before the prior is mixed in.</figcaption>
+      </figure>
+      <div class="panel">
+        <span class="tag ok">Tested by the gate</span>
+        <p><strong>Which matches count.</strong> His club's played matches since his current spell began (a winter transfer starts a new spell). A match he missed, injured or dropped, counts as a match not started: absence is information. Skipping matches he wasn't in the squad for was tried and made things clearly worse (idea 5 below): players back from injury really do start less at first.</p>
+        <p><strong>The prior season</strong> is appended as older matches at half weight, at the club he played most for. It matters early in a season and fades by itself.</p>
+        <p class="m">p_start = (Σ w·started + 2·prior) / (Σ w + 2)</p>
+        <p><strong>The prior</strong> is a straight line of start rate on price, fitted per position on everyone's data at the cutoff: expensive players start more. It counts as two matches.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Situation factors -->
+  <section id="situation">
+    <div class="head">
+      <h2>2 · Situation factors: correcting the percentage with history</h2>
+      <p class="muted">Step 1 squeezes start chances toward the middle: players it rated 10–30% started 7% of the time, players it rated 70–90% started 90%. Rather than invent another rule, a logistic regression learns from a whole season how much each situation should move the odds, on top of step 1's own number.</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <span class="tag live">Live since 26 Sep · v1 runs as the shadow</span>
+        <div class="scroll"><table>
+          <thead><tr><th>Situation at the deadline</th><th class="n">× odds of starting</th></tr></thead>
+          <tbody>
+            <tr><td>Started his last match</td><td class="n pos">×7.8</td></tr>
+            <tr><td>Came on in his last match</td><td class="n pos">×3.1</td></tr>
+            <tr><td>On the bench, not used</td><td class="n">×0.9</td></tr>
+            <tr><td>Missed the squad last match</td><td class="n">×1.3</td></tr>
+            <tr><td>Missed the squad 2–3 matches</td><td class="n neg">×0.48</td></tr>
+            <tr><td>Missed the squad 4+ matches</td><td class="n neg">×0.08</td></tr>
+            <tr><td>2nd match back after an absence</td><td class="n pos">×1.18</td></tr>
+            <tr><td>3rd match back after an absence</td><td class="n pos">×1.48</td></tr>
+            <tr><td>Fewer than 3 matches this season</td><td class="n pos">×1.35</td></tr>
+            <tr><td>Position, price band</td><td class="n">×0.87 – ×1.26</td></tr>
+          </tbody>
+        </table></div>
+        <p class="muted">Fitted on 2024-25 only (16,448 player-rounds), judged on 2025-26. Scorito lists unused subs with 0 minutes, which is what separates "on the bench" from "not in the squad". The sub chance gets the same treatment, as "comes on, given he doesn't start".</p>
+      </div>
+      <figure>
+        <div class="frame">
+          <svg viewBox="0 0 440 340" role="img" aria-label="Predicted start chance against the share that actually started, in six bands, for 2025-26: v1's points lie off the diagonal, too high at the bottom and too low near the top; with situation factors the points lie close to the diagonal.">
+            <g id="calib"></g>
+          </svg>
+        </div>
+        <figcaption><strong>Predicted against what happened</strong> (2025-26, 14,421 player-rounds, six bands). On the dashed line a prediction is exactly right. Start log loss drops 18% (0.389 → 0.320) and the 60 highest-xp players score 1.6 points more per round.</figcaption>
+      </figure>
+    </div>
+    <div class="panel">
+      <span class="tag">Regular starters back from an absence of 2+ matches</span>
+      <div class="scroll"><table>
+        <thead><tr><th>Match back</th><th class="n">Actually started</th><th class="n">Step 1 alone</th><th class="n">With factors</th></tr></thead>
+        <tbody>
+          <tr><td>1st, back in the squad (54% came on as a sub)</td><td class="n">25%</td><td class="n">36%</td><td class="n">7%*</td></tr>
+          <tr><td>2nd</td><td class="n">47%</td><td class="n">35%</td><td class="n">40%</td></tr>
+          <tr><td>3rd</td><td class="n">60%</td><td class="n">40%</td><td class="n">57%</td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted">* At the deadline before the first match back he is still in an absence streak, and only 2% of those players start. When a lineup names him or the injury sites clear him, step 5 lifts him for that match.</p>
+    </div>
+  </section>
+
+  <!-- 5. Points -->
+  <section id="points">
+    <div class="head">
+      <h2>3 · Points per appearance, in five components</h2>
+      <p class="muted">Scorito reports every appearance's points by type. Grouping them by what a fixture changes is what makes the fixture adjustment possible: a tough opponent cuts attack and clean sheets, not minutes.</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <div class="scroll"><table>
+          <thead><tr><th>Component</th><th>Scorito points types</th><th>Scaled by</th></tr></thead>
+          <tbody>
+            <tr><td>Attack</td><td class="m">2 goal · 3 · 4 assist · 14 pen</td><td>expected goals for</td></tr>
+            <tr><td>Clean sheet</td><td class="m">9 clean sheet · 8 pen save</td><td>chance of conceding 0</td></tr>
+            <tr><td>Conceded</td><td class="m">10 goals conceded</td><td>expected goals against</td></tr>
+            <tr><td>Result</td><td class="m">12 win (18 pts)</td><td>chance of a win</td></tr>
+            <tr><td>Base</td><td class="m">1 minutes · 5/6 cards · 7 · 11 · 13</td><td>not scaled</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <p class="m">rate = (his points + 8 × prior) / (his appearances + 8)</p>
+        <p><strong>Shrinkage.</strong> Eight appearances' worth of prior are mixed in, so a hat-trick in two starts doesn't make a star, while a season of evidence dominates. The prior is again a line on price, per position and component. Starts and sub appearances are kept apart: a sub scores a fraction of a start.</p>
+        <p><strong>History:</strong> every appearance this season counts fully, the prior season at half weight. Adding 2024-25 as that prior season was worth +1,454 points over the backtest.</p>
+        <p class="muted">Brandt (MID, 5.0M): attack 47.4, base 27.9 per start. Chávez (DEF, 2.5M): attack 20.5, clean sheet 14.0, conceded −10.6.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Fixture -->
+  <section id="fixture">
+    <div class="head"><h2>4 · The fixture: same player, different week</h2></div>
+    <div class="formula">
+      <div class="big">goals<sub>home</sub> ~ Poisson( exp( μ + <b>home</b> + <b>attack</b><sub>home</sub> − <b>defence</b><sub>away</sub> ) )</div>
+      <p class="muted">Club strengths are fitted on every result before the cutoff: this season in full, the prior season at half weight, older matches fading with a 120-day half-life, and a ridge pull toward average so five early results can't make a club a giant. Variant <code>odds</code> swaps in bookmaker odds where they were fetched before the cutoff.</p>
+      <p class="muted"><strong>The match-of-the-week pick</strong> (since 10 Oct) fits the same strengths on 0.2 × goals + 0.8 × expected goals (FotMob, per match) where no odds exist: 15,552 pick points against 14,336 on 369 test matches, 42 exact scores against 35. The projections keep goals only (idea 8 below).</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <span class="tag">Mateo Chávez · AZ · defender</span>
+        <div class="scroll"><table>
+          <thead><tr><th>Multiplier</th><th class="n">R8 at Feyenoord</th><th class="n">R9 at Cambuur</th></tr></thead>
+          <tbody>
+            <tr><td>Attack</td><td class="n">0.73</td><td class="n">1.37</td></tr>
+            <tr><td>Clean sheet</td><td class="n">0.51</td><td class="n">1.01</td></tr>
+            <tr><td>Goals conceded</td><td class="n">1.48</td><td class="n">0.94</td></tr>
+            <tr><td>Result</td><td class="n">0.56</td><td class="n">1.28</td></tr>
+            <tr class="total"><td>xp</td><td class="n">40.8</td><td class="n">71.2</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <p><strong>Relative to his own club.</strong> A multiplier compares this match with an average AZ match (every opponent, home and away), because his history was earned in AZ's average matches. So 1.0 means "a normal week for him", not "an average club".</p>
+        <p class="m">clean sheet × = e<sup>−λ against, this match</sup> / average e<sup>−λ against</sup></p>
+        <p><strong>Worth it:</strong> the same model without the fixture step scored 9% fewer realized points in the backtest (23,869 against 26,215, on the data before the Scorito backfill).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Availability -->
+  <section id="availability">
+    <div class="head">
+      <h2>5 · Availability and lineups</h2>
+      <p class="muted">Two injury sites and one lineup site, each read as of the cutoff. One rule decides which injury statement counts, shared by the model and the Telegram alerts (settled 25 Sep, after the first look at the live sources).</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <span class="tag">Which statement counts</span>
+        <div class="scroll"><table>
+          <tbody>
+            <tr><td><strong>blessuresenschorsingen leads</strong></td><td>when both sites list him: it grades a play probability (25/50/75%)</td></tr>
+            <tr><td><strong>fcupdate fills</strong></td><td>when only it lists him; it only says out or "niet fit"</td></tr>
+            <tr><td><strong>A match played voids</strong></td><td>a statement made before a match he then played, or one whose own return date he has played past</td></tr>
+          </tbody>
+        </table></div>
+        <p class="muted">Before, the most recent statement won, which in practice meant whichever site was fetched last: fcupdate won 17 of 21 disagreements by being read 3 seconds later. fcupdate also kept 11 players listed after they had played again.</p>
+      </div>
+      <div class="panel">
+        <span class="tag live">Live only · measured from round 8</span>
+        <div class="scroll"><table>
+          <thead><tr><th>Known at the cutoff</th><th>Effect on that match</th></tr></thead>
+          <tbody>
+            <tr><td>Out, no return date</td><td>p_start = p_sub = 0</td></tr>
+            <tr><td>Out or doubtful, return still ahead</td><td>applies to matches before that date</td></tr>
+            <tr><td>Return passed, not played since</td><td>the return slipped: next 10 days</td></tr>
+            <tr><td>Doubtful</td><td>usage × the play probability (default 0.5), next 10 days</td></tr>
+            <tr><td>Confirmed lineup</td><td>XI: p_start = 1 · bench: p_sub = 0.4 · missing: 0</td></tr>
+            <tr><td>Predicted lineup</td><td>p_start moves halfway to 0.9 (in the XI) or 0.1 (not)</td></tr>
+          </tbody>
+        </table></div>
+        <p class="muted">No injury or lineup history exists anywhere (sportsgambler keeps no archive), so these values can only be refit on rounds captured live. <code>topscout audit signals</code> scores each source against who actually played. Round 8, the first one captured: none of 42 players listed out started; confirmed lineups were 98% right and predicted ones 86%; too few doubtful players (6) to refit anything yet.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. When -->
+  <section id="when">
+    <div class="head"><h2>When runs are built</h2></div>
+    <figure>
+      <div class="frame wide">
+        <svg viewBox="0 0 1100 250" role="img" aria-label="A round week: the worker checks every 10 minutes and builds a run only when its inputs changed; in the final hour before the deadline one run is always built, plus the shadow.">
+          <text class="tt" x="16" y="84">checks</text><text class="sm" x="16" y="100">every 10 min, ~30 ms</text>
+          <text class="tt" x="16" y="154">runs built</text><text class="sm" x="16" y="170">inputs changed</text>
+          <g class="grid" id="week-grid"></g>
+          <g id="week"></g>
+          <line class="cut" x1="880" y1="36" x2="880" y2="210"/>
+          <text class="lbl-warn" x="886" y="48">deadline</text>
+          <rect x="826" y="58" width="54" height="140" style="fill:var(--warn-soft)" opacity=".7"/>
+          <text class="lbl-warn" x="826" y="228">final hour: one run + the shadow</text>
+        </svg>
+      </div>
+      <figcaption><strong>Rebuilt when it matters, not by the clock</strong> (an illustrative week). Every 10 minutes the default worker compares a cheap change token (the latest parse, the newest row of each table the model reads, the rounds, the date); most checks stop there. Only when something moved does it read the inputs as of now and fingerprint them. A changed price, result, injury or lineup gives a new run; an unchanged world gives none. In the hour before each deadline one run is always built, so every round keeps the run it was decided on, and next to it the <strong>shadow</strong>: the same data through v1 without situation factors, stored as a backtest run nobody's advice reads. A run takes 2–5 s and covers the next round to the end of its half-season.</figcaption>
+    </figure>
+    <div class="notes">
+      <div><b>Immutable</b><span class="muted">A run is never edited. A parser fix plus reparse marks later runs stale instead.</span></div>
+      <div><b>Pruned daily, 04:40</b><span class="muted">Runs older than 14 days go, except the latest, the last before each deadline, and any the backtests use.</span></div>
+      <div><b>Explained per player</b><span class="muted">Each run stores how every number was built, so the player page rebuilds it step by step, situation factors included.</span></div>
+      <div><b>Deterministic</b><span class="muted">Same inputs, same run, bit for bit: the gate gives identical totals on a laptop and on the production box.</span></div>
+    </div>
+  </section>
+
+  <!-- 9. Used -->
+  <section id="used">
+    <div class="head"><h2>How the engine uses xp</h2></div>
+    <div class="formula">
+      <div class="big">maximize Σ<sub>rounds</sub> Σ<sub>players</sub> xp · ( starter + ½ · bench + (m<sub>r</sub> − 1) · captain )</div>
+      <p class="muted">m<sub>r</sub> = 2, or 3 in super-captain rounds (11, 17, 26, 34 in 2026-27). The pool is the market listed at the run's cutoff; xp is the only number the solver reads, rounded to hundredths so every objective is an exact integer. <a href="solver.html">The solver page</a> shows how fast and how exact.</p>
+    </div>
+    <div class="scroll boxed"><table>
+      <thead><tr><th>Decision</th><th>Solve</th><th>Rounds read</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>This week's XI, bench, captain</td><td>lineup (squad fixed)</td><td>next round</td><td>live: the weekly co-coach</td></tr>
+        <tr><td>Golden-sub swaps (+250 each unused)</td><td>transfer</td><td>rest of the half</td><td>live: advice and the calculator</td></tr>
+        <tr><td>Free-round rebuild</td><td>round draft</td><td>one round</td><td>engine built; slice 8</td></tr>
+        <tr><td>Second-half lock squad</td><td>phase draft</td><td>rounds 23–34</td><td>engine built; slice 8</td></tr>
+        <tr><td>Lock/exclude costs, alternatives</td><td>decision tree, per run</td><td>as the draft</td><td>prototype; slice 8</td></tr>
+        <tr><td>Is a model change good enough?</td><td>round draft per backtest round</td><td>one round</td><td>the gate and the v2 trials below</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- 10. Gate -->
+  <section id="gate">
+    <div class="head">
+      <h2>How we know: the backtest gate</h2>
+      <p class="muted">For each of the old tool's 29 backtest rounds (2025-26 rounds 6–34), build the model's run as of that round's deadline, let the engine draft the best 18 and its lineup from each model's xp, and score both picks on the points Scorito actually awarded. Before trusting the harness, it recomputes the old tool's own recorded metric for all 12 of its imported runs, exactly.</p>
+    </div>
+    <figure>
+      <div class="frame">
+        <svg viewBox="0 0 760 208" role="img" aria-label="Realized points over 29 rounds: the old model's run 12, 26,417; v1 without the 2024-25 prior season, 26,120; v1, 27,574; v1 with situation factors, 27,434.">
+          <g id="totals"></g>
+        </svg>
+      </div>
+      <figcaption><strong>v1 passed by 1,157 points (+4.4%),</strong> but without the 2024-25 season, which the old tool never had, it is level with it (−1.1%). The situation factors score 140 points below v1: 15 rounds won, 14 lost, ahead in 42% of bootstrap resamples. A statistical tie, taken as a pass because the percentages friends see got far better.</figcaption>
+    </figure>
+    <figure>
+      <div class="frame wide">
+        <svg viewBox="0 0 900 300" role="img" aria-label="Per-round difference in realized points, v1 minus the old model, for rounds 6 to 34 of 2025-26; mostly small, with the largest gain of 643 in round 27 and the largest loss of 310 in round 12.">
+          <g id="folds"></g>
+        </svg>
+      </div>
+      <figcaption><strong>Per round, v1 minus the old model.</strong> Most rounds differ by less than one captain's haul, and the captain decides a lot: both models captain the same few stars, so the winner is often whichever star scored. A gap inside ±1,400 points over the 29 rounds (±5%) is noise, which is why model changes are judged first on the finer measures below.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 11. v2 -->
+  <section id="v2">
+    <div class="head">
+      <h2>Model v2: nine ideas, one shipped</h2>
+      <p class="muted">Each idea was written down before it was run, measured on its own against v1 on the gate's rounds, and kept on record whether it won or lost. It first had to win on two low-noise measures: the <strong>start log loss</strong> (how well p_start predicted who started, about 14,000 player-rounds) and the <strong>top-60 mean</strong> (the points of the 60 highest-xp players per round). Only then the gate.</p>
+    </div>
+    <div class="scroll boxed"><table>
+      <thead><tr><th>Idea</th><th class="n">Start log loss</th><th class="n">Top-60 mean</th><th class="n">Gate vs v1</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr><td>v1, the baseline</td><td class="n">0.389</td><td class="n">54.24</td><td class="n">27,574</td><td class="verdict muted">—</td></tr>
+        <tr><td>1 · Price estimate fades as matches pile up</td><td class="n pos">0.358</td><td class="n pos">55.04</td><td class="n neg">−668</td><td class="verdict neg">missed the gate</td></tr>
+        <tr><td>2 · … counting only matches since the price was set</td><td class="n">0.357</td><td class="n">54.82</td><td class="n">—</td><td class="verdict muted">lost to idea 1</td></tr>
+        <tr><td>3 · A sub chance from price or bench rate</td><td class="n">0.389</td><td class="n">54.27</td><td class="n">—</td><td class="verdict muted">a wash</td></tr>
+        <tr><td>4 · The real spread of outcomes</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="verdict muted">range already holds 82%</td></tr>
+        <tr><td>5 · Skip matches he missed the squad for</td><td class="n neg">0.490</td><td class="n neg">48.24</td><td class="n">—</td><td class="verdict neg">lost badly</td></tr>
+        <tr><td>6 · … only absences before his return</td><td class="n">0.387</td><td class="n neg">53.93</td><td class="n">—</td><td class="verdict muted">lost</td></tr>
+        <tr class="won"><td><strong>7 · Situation factors, fitted on 2024-25</strong></td><td class="n pos">0.320</td><td class="n pos">55.85</td><td class="n">−140 (tie)</td><td class="verdict pos">live, 26 Sep</td></tr>
+        <tr><td>8 · Club strengths from expected goals (w 0.8), on top of 7</td><td class="n">0.320</td><td class="n neg">55.28</td><td class="n">—</td><td class="verdict muted">lost; the pick uses it</td></tr>
+        <tr><td>9 · Attack points from xG and xA (v 0.5), on top of 7</td><td class="n">0.320</td><td class="n neg">55.74</td><td class="n">—</td><td class="verdict muted">lost</td></tr>
+      </tbody>
+    </table></div>
+    <p class="muted">Ideas 8 and 9 (10 Oct) used FotMob's per-match expected goals, which season totals could never test. Both predict their own target better out of sample (scores, attack points), yet the 60 highest-xp players scored less, so neither reached the gate. A half-season version, xG pulling over- and under-performers back to their chances, is planned for the winter draft (slice 8), written down before it is run.</p>
+    <p class="muted">The lesson from ideas 1 and 7: better percentages don't automatically pick better squads, because the squads differ by only one or two starters per round. The live shadow keeps comparing v1 and the situation factors on every played round (<code>topscout backtest live</code>). Round 8, the first: a split, with the factors better on start log loss (0.288 against 0.301) and v1 on the top-60 mean, so the factors stay live and the scoring goes on each round. Switching back is one setting.</p>
+  </section>
+
+  <section id="limits">
+    <div class="head"><h2>What it doesn't know yet</h2></div>
+    <div class="notes">
+      <div><b>Injury and lineup history</b><span class="muted">None exists anywhere, so the rules in step 5 are measured live from round 8, with the signal audit.</span></div>
+      <div><b>How long "out" lasts</b><span class="muted">"Out" without a return date counts as out for the rest of the half. The golden-sub calculator lets a user try their own return round until a data-fitted length per reason exists.</span></div>
+      <div><b>One season of factors</b><span class="muted">The situation factors come from 2024-25 alone. A refit on more seasons will be judged on 2026-27's live rounds, never on the rounds it was fitted on.</span></div>
+      <div><b>Odds</b><span class="muted">Only rounds 32–34 of 2025-26 have odds; the odds variant is built but unproven. Live runs use fixture strengths.</span></div>
+      <div><b>Set pieces, form streaks, managers</b><span class="muted">Not modelled. Any next idea gets written down first and judged like the nine above.</span></div>
+    </div>
+  </section>
+
+  <nav class="pager" aria-label="Previous and next page">
+    <a href="system.html"><span>Previous</span><b>How it runs</b></a>
+    <a class="next" href="solver.html"><span>Next</span><b>The solver</b></a>
+  </nav>
+</main>
+<footer class="site-foot">Source: <code>topscout/src/topscout/projections/</code> (asof.py, model.py, situations.py, live.py, backtest.py, devmetrics.py) and <code>docs/backtest.md</code> in the repo. Figures from production and the development database, 26 Sep to 16 Oct 2026.</footer>
+
+<script>
+(function(){
+  var NS="http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent, text){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent.appendChild(e);return e;}
+
+  // Usage weights: an illustrative pattern, latest first.
+  var pattern=["S","S","S","B","0","S","S","S","B","S"], g=document.getElementById("usage-bars");
+  pattern.forEach(function(p,k){var w=Math.pow(.75,k);
+    var x=48+k*45, h=w*120;
+    el("rect",{x:x,y:170-h,width:30,height:h,rx:3,"class":p==="0"?"bar-mute":"bar-acc",opacity:p==="0"?.5:1},g);
+    el("text",{x:x+15,y:162-h,"text-anchor":"middle","class":"mono"},g,w.toFixed(2));
+    if(p==="S") el("circle",{cx:x+15,cy:190,r:6,"class":"dot-acc"},g);
+    else if(p==="B") el("circle",{cx:x+15,cy:190,r:6,"class":"ring"},g);
+    else el("line",{x1:x+8,y1:190,x2:x+22,y2:190,"class":"grid","stroke-width":2},g);
+  });
+
+  // Calibration: predicted vs actual start rate per band, 2025-26.
+  var V1=[[.075,.013],[.162,.074],[.393,.371],[.607,.685],[.784,.896],[.946,.766]];
+  var V7=[[.035,.02],[.18,.174],[.385,.359],[.61,.578],[.841,.852],[.915,.908]];
+  var cg=document.getElementById("calib"), L=56, R=410, T=20, B=280;
+  function cx(v){return L+v*(R-L);} function cy(v){return B-v*(B-T);}
+  [0,.25,.5,.75,1].forEach(function(v){
+    el("line",{x1:cx(v),y1:T,x2:cx(v),y2:B,"class":"grid"},cg);
+    el("line",{x1:L,y1:cy(v),x2:R,y2:cy(v),"class":"grid"},cg);
+    el("text",{x:cx(v),y:B+16,"text-anchor":"middle","class":"sm"},cg,Math.round(v*100)+"%");
+    el("text",{x:L-8,y:cy(v)+4,"text-anchor":"end","class":"sm"},cg,Math.round(v*100)+"%");
+  });
+  el("line",{x1:cx(0),y1:cy(0),x2:cx(1),y2:cy(1),"class":"diag"},cg);
+  el("text",{x:(L+R)/2,y:B+34,"text-anchor":"middle","class":"sm"},cg,"predicted start chance");
+  el("text",{x:14,y:(T+B)/2,"text-anchor":"middle","class":"sm",transform:"rotate(-90 14 "+((T+B)/2)+")"},cg,"actually started");
+  V1.forEach(function(p,i){el("line",{x1:cx(p[0]),y1:cy(p[1]),x2:cx(V7[i][0]),y2:cy(V7[i][1]),"class":"grid","stroke-width":1.4},cg);});
+  V1.forEach(function(p){el("circle",{cx:cx(p[0]),cy:cy(p[1]),r:5,"class":"dot-mute"},cg);});
+  V7.forEach(function(p){el("circle",{cx:cx(p[0]),cy:cy(p[1]),r:5,"class":"dot-acc"},cg);});
+  el("circle",{cx:L+10,cy:T+6,r:5,"class":"dot-mute"},cg); el("text",{x:L+20,y:T+10,"class":"sm"},cg,"step 1 only (v1)");
+  el("circle",{cx:L+10,cy:T+24,r:5,"class":"dot-acc"},cg); el("text",{x:L+20,y:T+28,"class":"sm"},cg,"with situation factors");
+
+  // Week strip: checks and builds.
+  var wg=document.getElementById("week-grid"), wk=document.getElementById("week");
+  var days=["MON","TUE","WED","THU","FRI"], x0=120, dx=190;
+  days.forEach(function(d,i){var x=x0+i*dx; el("line",{x1:x,y1:36,x2:x,y2:210},wg); el("text",{x:x+95,y:30,"text-anchor":"middle","class":"sm"},wk,d);});
+  el("line",{x1:x0,y1:92,x2:1080,y2:92},wg); el("line",{x1:x0,y1:162,x2:1080,y2:162},wg);
+  for(var x=x0;x<=1080;x+=7) el("line",{x1:x,y1:86,x2:x,y2:98,"class":"axis"},wk);
+  var builds=[[160,"prices"],[290,"injury site"],[420,"results"],[540,"lineups predicted"],[700,"prices"],[770,"injury"],[852,"final hour"],[872,"confirmed XI"]];
+  builds.forEach(function(b,i){ el("circle",{cx:b[0],cy:162,r:6,"class":b[1]==="final hour"?"dot-warn":"dot-acc"},wk); if(i<6) el("text",{x:b[0],y:184,"text-anchor":"middle","class":"sm"},wk,b[1]);});
+  el("text",{x:852,y:132,"text-anchor":"end","class":"sm"},wk,"a run per change");
+
+  // Totals chart, from 0 so the real proportions show.
+  var TT=[["Old model, run 12",26417,"bar-mute"],["v1 without 2024-25",26120,"bar-mute"],["v1",27574,"bar-mute"],["v1 + situation factors (live)",27434,"bar-acc"]];
+  var tg=document.getElementById("totals"), TL=210, W=460, max=30000;
+  [0,10000,20000,30000].forEach(function(v){var x=TL+v/max*W; el("line",{x1:x,y1:10,x2:x,y2:168,"class":"grid"},tg); el("text",{x:x,y:188,"text-anchor":"middle","class":"sm"},tg,v.toLocaleString("en-US"));});
+  TT.forEach(function(t,i){var y=16+i*38; el("text",{x:TL-10,y:y+17,"text-anchor":"end"},tg,t[0]); el("rect",{x:TL,y:y,width:t[1]/max*W,height:24,rx:3,"class":t[2]},tg); el("text",{x:TL+t[1]/max*W+8,y:y+17,"class":"mono"},tg,t[1].toLocaleString("en-US"));});
+
+  // Per-round differences (v1 minus the old model), rounds 6..34.
+  var D=[148,109,17,20,-266,17,-310,57,-130,8,89,34,-45,-160,3,173,-122,-44,-71,133,-90,643,104,190,78,310,212,42,8];
+  var fg=document.getElementById("folds"), left=60, right=880, top=20, bot=250, lim=700;
+  function y(v){return top+(lim-v)/(2*lim)*(bot-top);}
+  [-600,-300,0,300,600].forEach(function(v){el("line",{x1:left,y1:y(v),x2:right,y2:y(v),"class":v===0?"axis":"grid"},fg); el("text",{x:left-8,y:y(v)+4,"text-anchor":"end","class":"sm"},fg,(v>0?"+":"")+v);});
+  var bw=(right-left)/D.length;
+  D.forEach(function(v,i){var x=left+i*bw+3, h=Math.abs(y(v)-y(0)); el("rect",{x:x,y:v>=0?y(v):y(0),width:bw-6,height:Math.max(h,1),rx:2,"class":v>=0?"bar-acc":"bar-neg"},fg); if((i+6)%2===0) el("text",{x:x+(bw-6)/2,y:bot+18,"text-anchor":"middle","class":"sm"},fg,i+6);});
+  el("text",{x:left,y:bot+36,"class":"sm"},fg,"2025-26 round");
+})();
+</script>
+<script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
+</body>
+</html>

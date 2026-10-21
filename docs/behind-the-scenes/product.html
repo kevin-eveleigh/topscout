@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopScout Weekly Co-Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+ol.week { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
+ol.week li { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 18px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+ol.week .when { font: 500 12px/1.5 var(--mono); color: var(--muted); padding-top: 2px; }
+ol.week b { display: block; }
+ol.week span.d { color: var(--muted); font-size: 14px; }
+@media (max-width: 560px) { ol.week li { grid-template-columns: minmax(0, 1fr); } }
+ol.order { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; max-width: 72ch; }
+ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
+.nl { font-style: italic; }
+</style>
+</head>
+<body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="index.html">TopScout <span>behind the scenes</span></a>
+  <nav aria-label="Pages"><ol>
+    <li><a href="index.html">Overview</a></li>
+    <li><a href="product.html" aria-current="page">What it does</a></li>
+    <li><a href="system.html">How it runs</a></li>
+    <li><a href="projections.html">Projections</a></li>
+    <li><a href="solver.html">The solver</a></li>
+    <li><a href="news.html">News layer</a></li>
+    <li><a href="choices.html">Choices</a></li>
+  </ol></nav>
+</div></header>
+
+<main>
+  <header class="page">
+    <div class="eyebrow">The product · weekly co-coach · live since 25 Sep 2026</div>
+    <h1>The weekly co-coach</h1>
+    <p class="lede">A friend gives TopScout their 18 players once. From then on it tells them, every round, which eleven to field, who to captain, what score to predict, and what changed about their players, on a phone-first web app and on Telegram.</p>
+    <p class="muted">The app is in Dutch, like the game and the people who play it; Dutch terms are translated where they appear. The screens below are the design boards each screen was approved from, with real data in them; where the shipped screen moved on from its board, the caption says how.</p>
+  </header>
+
+  <section>
+    <div class="head">
+      <span class="kicker">A friend's week</span>
+      <h2>What happens, and when</h2>
+    </div>
+    <ol class="week">
+      <li><span class="when">Once</span><div><b>Join, sign in, give the 18</b><span class="d">An invite link, a sign-in link by email, then the squad: picked by hand on the phone, or synced from scorito.com with a bookmarklet in one click. TopScout never asks for a Scorito password.</span></div></li>
+      <li><span class="when">Any day</span><div><b>The week page</b><span class="d">Fresh advice after every projection run, so it moves when prices, injuries or lineups do.</span></div></li>
+      <li><span class="when">Any day</span><div><b>Injury alerts</b><span class="d">A Telegram message when one of their players is ruled out, becomes doubtful or is fit again, once per change.</span></div></li>
+      <li><span class="when">Deadline day, 14:00</span><div><b>The nudge</b><span class="d">The whole advice in one message: XI by position, bench, tribune, captain and the match-of-the-week pick. <code>/advies</code> asks for it any time.</span></div></li>
+      <li><span class="when">30 min before</span><div><b>The deadline alert</b><span class="d">For each of their players in the first match: starting, bench or out from the confirmed lineups, next to what the advice had him as.</span></div></li>
+      <li><span class="when">After the deadline</span><div><b>The captain alert</b><span class="d">Scorito lets a captain be changed until his own match starts. If the captain is benched or missing, a message names a starting alternative whose match hasn't begun; if he starts, a short ✅.</span></div></li>
+      <li><span class="when">Monday</span><div><b>How the advice scored</b><span class="d">Last round's advice, scored on Scorito's official points.</span></div></li>
+      <li><span class="when">Locked stretch</span><div><b>Golden subs</b><span class="d">Whether a swap beats keeping the +250 bonus, and a calculator to try their own swaps and return dates.</span></div></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Deze week · this week</span>
+      <h2>One page that answers "do I need to do anything?"</h2>
+      <p class="muted">The home screen, top to bottom, in the order the owner settled in the design review:</p>
+    </div>
+    <ol class="order">
+      <li><strong>The round and its deadline</strong>, with a live countdown, and "verschoven, was …" (moved, was …) when the first match moves.</li>
+      <li><strong>News about your players</strong>: who is out, doubtful or fit again, with reason and expected return.</li>
+      <li><strong>The advice on a pitch</strong>: the XI in formation as shirts in club colours, each with surname and expected points, a C for the captain and a status dot; bench (counts 50%) and tribune below.</li>
+      <li><strong>Captain and prediction</strong>: the captain (×2 or ×3) and the match-of-the-week score.</li>
+      <li><strong>Opstellingsnieuws</strong> (lineup news): quoted media reports about their own players, from the <a href="news.html">news layer</a>; the owner sees it first.</li>
+      <li><strong>Golden subs</strong> in the locked stretch, then <strong>last round</strong>, then how old the projections and the squad are.</li>
+    </ol>
+    <figure>
+      <div class="shot"><img src="img/shot-week-v1.jpg" width="1280" height="1025" loading="lazy" alt="Design board with three directions for the week page on phone frames: A, a list with status first; B, the lineup on a green pitch; C, what changed since the last visit."></div>
+      <figcaption><strong>First round: three directions, with real data.</strong> A puts status first and lists the XI by line, B draws the lineup on a pitch, C leads with what changed since the last visit. A was the recommendation. All three still had an "Advies gebruikt" (advice used) button, which the review took out.</figcaption>
+    </figure>
+    <figure>
+      <div class="shot"><img src="img/shot-week-v3.jpg" width="1280" height="1048" loading="lazy" alt="Approved week-page board: round 9 with its deadline, news about two players, the advised XI by position with expected points and one player opened for detail; beside it the first-visit screen asking which 18 players you have."></div>
+      <figcaption><strong>The approved board: direction A without the button.</strong> Only facts about the friend's own players, no swaps relative to a lineup TopScout doesn't know, and the only sync status is how old the squad is. Right: a friend's first visit, which asks for the 18. The shipped page then took B's pitch for the advice ("more in the direction of Scorito, not a copy"), with the list's tap-for-detail kept.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Tap a player</span>
+      <h2>Every number can be opened</h2>
+      <p class="muted">A tap on a shirt shows his chances (starts, comes on, doesn't play), what each case is worth, the likely range, this match against his normal one, and the captain's double. Under it, <span class="nl">Hoe is dit berekend?</span> (how was this calculated?) opens the tables behind every number, read back from the explanation each projection run stores: his recent matches and their weights, the price estimate, the situation factors, each point type's own average, the blend and the match factor.</p>
+    </div>
+    <figure>
+      <div class="shot"><img src="img/shot-player.jpg" width="1280" height="1321" loading="lazy" alt="Design board with three variants of the player detail for three real players: A spells out the sum, B shows the chances as a bar with a spread scale, C starts with a sentence in plain language."></div>
+      <figcaption><strong>Three variants for three kinds of player:</strong> an uncertain starter (Arokodare), a sure captain (Brandt) and a defender with a hard away match (Chávez). A shows the sum, B the chances and the spread, C one plain sentence first. <strong>B shipped</strong>; the full sum sits one tap further, behind "Hoe is dit berekend?". The <a href="projections.html#formula">Projections page</a> works through Brandt's number step by step.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Wissel doorrekenen · work out a swap</span>
+      <h2>The golden-sub calculator</h2>
+      <p class="muted">In a locked stretch a squad can change only through golden subs, and each unused one is worth +250 at the end. The week page advises; the calculator lets a friend test their own idea against keeping the bonus, under their own guess of when an injured player returns.</p>
+    </div>
+    <figure>
+      <div class="shot"><img src="img/golden-sub-board.jpg" width="1300" height="1059" loading="lazy" alt="Design board for the golden-sub calculator on three phone frames: a filled-in plan with an injured player's return round and the total against keeping; choosing a replacement from a list sorted by points; the comparison with a confirm sheet."></div>
+      <figcaption><strong>The board as reviewed on 17 October.</strong> A: a plan with two swaps, the injured Pepi's return guessed for round 14, and the verdict "−118 points: keeping is better". B: picking who comes in, with players the budget or club limit rules out greyed and explained. C: a search with the friend's own estimates, and a sheet that records the swap. In review the owner settled that a golden sub is always for the next round, so the shipped calculator dropped the per-swap round chips. "Ik heb dit gedaan" (I did this) records the swap: the one place TopScout is told what a friend did, because it changes the squad.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Principles</span>
+      <h2>What the product holds to</h2>
+    </div>
+    <div class="notes">
+      <div><b>Squad, not lineup</b><span class="muted">TopScout knows the 18 and advises the lineup. Scorito gets nothing back, nobody reports what they fielded, and the advice is scored on its own.</span></div>
+      <div><b>Phone first</b><span class="muted">375 px wide, one column, 44 px touch targets; on a laptop the same column, centred.</span></div>
+      <div><b>Rules come from the server</b><span class="muted">The web app reads squad shape and formations from <code>/api/ruleset</code> and never hard-codes a rule.</span></div>
+      <div><b>Nothing shared between friends</b><span class="muted">A league is an invite group. Nobody sees anyone else's squad or advice.</span></div>
+      <div><b>No Scorito credentials</b><span class="muted">The bookmarklet reads the team in the friend's own logged-in browser; TopScout stores no Scorito login.</span></div>
+      <div><b>Shown, then explained</b><span class="muted">Every number on a screen has its working one tap away, from the stored run, never recomputed for display.</span></div>
+    </div>
+  </section>
+
+  <nav class="pager" aria-label="Previous and next page">
+    <a href="index.html"><span>Previous</span><b>Overview</b></a>
+    <a class="next" href="system.html"><span>Next</span><b>How it runs</b></a>
+  </nav>
+</main>
+<footer class="site-foot">Source: <code>docs/web.md</code> and the design boards from the reviews of 24 September, 25 September and 17 October 2026.</footer>
+<script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
+</body>
+</html>

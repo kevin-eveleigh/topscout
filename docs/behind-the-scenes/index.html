@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopScout Behind the Scenes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 10px 28px; font-size: 14px; }
+.rules div { display: grid; gap: 2px; align-content: start; }
+.rules b { font: 600 13px var(--mono); }
+ol.slices { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+ol.slices li { display: grid; grid-template-columns: 7.5rem 2.6rem minmax(0, 1fr); gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+ol.slices .when { font: 500 12px var(--mono); color: var(--muted); }
+ol.slices .n { font: 600 22px/1 var(--display); color: var(--accent); }
+ol.slices li.later .n { color: var(--line-strong); }
+ol.slices li.between .n { color: var(--muted); font-size: 15px; }
+ol.slices b { display: block; }
+ol.slices span.d { color: var(--muted); font-size: 14px; }
+@media (max-width: 560px) {
+  ol.slices li { grid-template-columns: 2.6rem minmax(0, 1fr); }
+  ol.slices .when { grid-column: 2; grid-row: 1; }
+  ol.slices .n { grid-row: 1 / span 2; }
+}
+</style>
+</head>
+<body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="index.html">TopScout <span>behind the scenes</span></a>
+  <nav aria-label="Pages"><ol>
+    <li><a href="index.html" aria-current="page">Overview</a></li>
+    <li><a href="product.html">What it does</a></li>
+    <li><a href="system.html">How it runs</a></li>
+    <li><a href="projections.html">Projections</a></li>
+    <li><a href="solver.html">The solver</a></li>
+    <li><a href="news.html">News layer</a></li>
+    <li><a href="choices.html">Choices</a></li>
+  </ol></nav>
+</div></header>
+
+<main>
+  <header class="page">
+    <div class="eyebrow">TopScout · behind the scenes · state 21 Oct 2026</div>
+    <h1>An exact co-coach for Scorito TopCoach</h1>
+    <p class="lede">TopScout helps a small, invite-only group of friends play Scorito TopCoach, the Eredivisie fantasy game. Every week it tells each of them which eleven to field, who to captain, which score to predict, whether a golden sub is worth its bonus, and what changed about their players. Every one of those answers is a proven optimum, not a guess from sampling.</p>
+    <p class="muted">It is a clean rebuild of an earlier private tool (a Laravel module that won the owner's league last season), started on 22 September 2026 by one developer working with Claude Code. These pages show what it does, how it runs, how its numbers are made and checked, and the choices behind it.</p>
+  </header>
+
+  <div class="tiles">
+    <div class="tile"><span class="label">Hardest draft, solved to proof</span><span class="value">8.3 s</span><span class="note">430 players × 13 rounds, one thread</span></div>
+    <div class="tile"><span class="label">Points over the old model</span><span class="value">+4.4%</span><span class="note">29 identical backtest rounds; a tie like for like</span></div>
+    <div class="tile"><span class="label">Start predictions sharpened</span><span class="value">−18%</span><span class="note">start log loss, from factors fitted on a past season</span></div>
+    <div class="tile"><span class="label">Built in</span><span class="value">7 slices</span><span class="note">30 days, each one usable on its own</span></div>
+  </div>
+
+  <section>
+    <div class="head">
+      <span class="kicker">The pages</span>
+      <h2>Six looks under the bonnet</h2>
+      <p class="muted">Each page stands on its own. In order they go from what a player sees to why it was built that way.</p>
+    </div>
+    <div class="cards">
+      <a class="card" href="product.html"><span class="kicker">1 · The product</span><h3>What it does</h3><p>The week page, the player explanation, the golden-sub calculator and the Telegram alerts, with the design boards they came from.</p><span class="go">Open →</span></a>
+      <a class="card" href="system.html"><span class="kicker">2 · Architecture</span><h3>How it runs</h3><p>From Scorito and four other sources into one Postgres, through workers, to the web app and Telegram; and how a round week turns around its deadline.</p><span class="go">Open →</span></a>
+      <a class="card" href="projections.html"><span class="kicker">3 · The model</span><h3>Projections</h3><p>Where each player's expected points come from, worked through for one real player, and the backtest gate every model change has to pass.</p><span class="go">Open →</span></a>
+      <a class="card" href="solver.html"><span class="kicker">4 · The engine</span><h3>The solver</h3><p>The first slice's bet: integer programs instead of sampling. Speed, the gain over the old optimizer, exact decision costs and the precomputed decision tree.</p><span class="go">Open →</span></a>
+      <a class="card" href="news.html"><span class="kicker">5 · The newest layer</span><h3>News layer</h3><p>Club-close Dutch outlets read by Claude into short quoted claims, checked in code, shown as rumours until a source earns trust.</p><span class="go">Open →</span></a>
+      <a class="card" href="choices.html"><span class="kicker">6 · The reasoning</span><h3>Choices</h3><p>The premises, the approaches turned down, the decisions that shaped the system, the ideas that lost, and what broke in production.</p><span class="go">Open →</span></a>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">The game</span>
+      <h2>What has to be decided</h2>
+      <p class="muted">The rules TopScout optimises against, as Scorito set them for 2026-27. They live in one versioned ruleset file that the solver, the scoring and the web app all read.</p>
+    </div>
+    <div class="rules">
+      <div><b>18 players</b><span class="muted">2 goalkeepers, 5 defenders, 6 midfielders, 5 forwards; at most 4 from one club; a budget per half-season (48M now).</span></div>
+      <div><b>11 · 4 · 3</b><span class="muted">Starters score 100%, the bench 50%, the tribune nothing. No automatic subs: the lineup is set by hand every round.</span></div>
+      <div><b>Captain ×2, sometimes ×3</b><span class="muted">Four super-captain rounds a season (11, 17, 26 and 34). The captain can still be changed until his own match kicks off.</span></div>
+      <div><b>Locked stretches</b><span class="muted">Rounds 5–17 and 23–34 play with a fixed squad; free changes in between. Two golden subs per half, each worth +250 if left unused.</span></div>
+      <div><b>Match of the week</b><span class="muted">64 points for the right outcome, 128 in total for the exact score.</span></div>
+      <div><b>The deadline</b><span class="muted">Each round closes at its first kickoff, and moves when that match does.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">How it was built</span>
+      <h2>Seven slices in thirty days</h2>
+      <p class="muted">Each slice ended with something running in production. The riskiest idea, the exact solver, went first.</p>
+    </div>
+    <ol class="slices">
+      <li><span class="when">22 Sep</span><span class="n">1</span><div><b>Engine spike</b><span class="d">The integer-programming models, measured on a real past squad decision: fast enough, and better than the old optimizer.</span></div></li>
+      <li><span class="when">23 Sep</span><span class="n">2</span><div><b>Foundations</b><span class="d">The shared schema, a one-time import of the old tool's history with a leakage audit, CI and deploys with rollback.</span></div></li>
+      <li><span class="when">23 Sep</span><span class="n">3</span><div><b>Ingest and the fetch agent</b><span class="d">Raw-first adapters for Scorito and the injury and lineup sites, versioned parsers, reparse, owner alerts.</span></div></li>
+      <li><span class="when">23–24 Sep</span><span class="n">4</span><div><b>Projections and the gate</b><span class="d">Model v1 and the identical-fold backtest it had to pass against the old model.</span></div></li>
+      <li><span class="when">24–25 Sep</span><span class="n">5</span><div><b>The weekly co-coach</b><span class="d">Sign-in, squad sync, the Dutch web app and Telegram: the friends launch.</span></div></li>
+      <li><span class="when">25–26 Sep</span><span class="n">6</span><div><b>Model v2 and the signal audit</b><span class="d">Situation factors fitted on a past season went live; seven other ideas lost and were recorded.</span></div></li>
+      <li class="between"><span class="when">6–19 Oct</span><span class="n">+</span><div><b>Living with it</b><span class="d">Expected-goals data from FotMob, a fix for a renamed Scorito API, the golden-sub calculator and the captain alert.</span></div></li>
+      <li><span class="when">20–21 Oct</span><span class="n">7</span><div><b>The news layer</b><span class="d">Designed and reviewed in a day, built in a day, now collecting while its evaluation set is labelled.</span></div></li>
+      <li class="later"><span class="when">Dec</span><span class="n">8</span><div><b>The draft</b><span class="d">Squad drafting for the winter free rounds and the second-half lock, due by 8 January 2027.</span></div></li>
+      <li class="later"><span class="when">~Mar</span><span class="n">9</span><div><b>Beat your league</b><span class="d">Rival-aware advice, parked: it only pays in the last few rounds of a season.</span></div></li>
+    </ol>
+  </section>
+
+  <nav class="pager" aria-label="Next page">
+    <span></span>
+    <a class="next" href="product.html"><span>Next</span><b>What it does</b></a>
+  </nav>
+</main>
+<footer class="site-foot">TopScout is an independent hobby project and is not affiliated with Scorito. Figures come from the project's own measurements and its production database, as of 21 October 2026.</footer>
+<script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
+</body>
+</html>

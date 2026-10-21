@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopScout Design Choices</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+ol.premises { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; counter-reset: p; }
+ol.premises li { counter-increment: p; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+ol.premises li::before { content: "Premise " counter(p); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+ol.premises p { font-size: 14px; color: var(--muted); }
+.approaches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.approaches .panel.chosen { border-color: var(--accent); background: var(--accent-soft); }
+.approaches .panel.chosen p { color: var(--ink); }
+.incidents { display: grid; gap: 12px; }
+.incident { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 6px 18px; padding: 14px 0; border-top: 1px solid var(--line); }
+.incident .when { font: 500 12px/1.6 var(--mono); color: var(--muted); }
+.incident h3 { margin-bottom: 4px; }
+.incident p { font-size: 14px; }
+.incident .fix { color: var(--muted); }
+@media (max-width: 560px) { .incident { grid-template-columns: minmax(0, 1fr); } }
+td b { font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="index.html">TopScout <span>behind the scenes</span></a>
+  <nav aria-label="Pages"><ol>
+    <li><a href="index.html">Overview</a></li>
+    <li><a href="product.html">What it does</a></li>
+    <li><a href="system.html">How it runs</a></li>
+    <li><a href="projections.html">Projections</a></li>
+    <li><a href="solver.html">The solver</a></li>
+    <li><a href="news.html">News layer</a></li>
+    <li><a href="choices.html" aria-current="page">Choices</a></li>
+  </ol></nav>
+</div></header>
+
+<main>
+  <header class="page">
+    <div class="eyebrow">The reasoning · design doc and review decisions · state 21 Oct 2026</div>
+    <h1>TopScout Design Choices</h1>
+    <p class="lede">The old tool worked: it won its league. It had also grown two databases kept in step by hand, a sampling optimizer whose answers wobbled, a UI chopped up to fit a 30-second request limit, and a news layer that never worked end to end. TopScout started as a clean rebuild with a written design, reviewed before each slice. This page collects the choices that shaped it and why they were made.</p>
+  </header>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Agreed 22 September</span>
+      <h2>Six premises</h2>
+      <p class="muted">Settled before any code, in a structured design session, and challenged by an independent cold read of the plan.</p>
+    </div>
+    <ol class="premises">
+      <li><strong>Three products, one engine</strong><p>The weekly co-coach, a round-mode draft for the free-change rounds, and a phase-mode draft for a locked stretch, all on the same integer-programming models.</p></li>
+      <li><strong>No analysis destinations</strong><p>The owner used the live tools, not the old analysis screens. What was useful in them now appears next to the decision it informs.</p></li>
+      <li><strong>Locks and excludes are core; modifiers are cut</strong><p>Per-club and per-player bonus settings were never used, and they would break the shared decision cache.</p></li>
+      <li><strong>A fresh codebase, not a port</strong><p>Old tests, decisions and measured facts are reference material, not a spec. The cold read argued for growing the old system instead; the owner kept the rebuild.</p></li>
+      <li><strong>Invite-only, at friends scale</strong><p>Public use is deferred but designed for: API first, a user id on every per-user row.</p></li>
+      <li><strong>The AI news layer is off the critical path</strong><p>Injury updates come from structured sources, deterministically. The LLM layer arrived last and never sets the numbers the solver uses, unless it one day earns that in the backtest.</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Approaches considered</span>
+      <h2>Why a Python engine with a React app</h2>
+    </div>
+    <div class="approaches">
+      <div class="panel"><span class="tag out">Rejected</span><h3>A · Python monolith, server-rendered</h3><p class="muted">FastAPI with server-rendered pages and HTMX. Fastest to friends, low risk. But interactive solve loops (lock a player, see the new squad and its cost) are awkward in it, and none of it carries over to a future app.</p></div>
+      <div class="panel chosen"><span class="tag ok">Chosen</span><h3>B · Python engine + API, React web app</h3><p>A pure engine package, one application package for API, workers and agent, Postgres on a VPS, and a React app on a TypeScript client generated from the API's OpenAPI spec. More work, medium risk, and every part is reusable.</p></div>
+      <div class="panel"><span class="tag out">Rejected</span><h3>C · Supabase with Python workers</h3><p class="muted">Managed auth, row-level security and realtime, with the engine as workers. Rejected for vendor lock-in and for business logic split across policies, edge functions and Python.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">The decisions that shaped it</span>
+      <h2>What was decided, and why</h2>
+    </div>
+    <div class="scroll boxed"><table>
+      <thead><tr><th>Decision</th><th>Why</th><th>See</th></tr></thead>
+      <tbody>
+        <tr><td><b>Exact integer programs, not sampling</b></td><td>The old optimizer's 47 sampled squads sat on a 2.5% plateau and its decision costs were noisy. A proven optimum gives one answer and an exact price for every lock or exclude.</td><td><a href="solver.html">Solver</a></td></tr>
+        <tr><td><b>The engine is a pure package</b></td><td>The models never import a database, the network or the web; an import contract in CI enforces it. That boundary is what makes them testable to the byte and reusable.</td><td><a href="solver.html#caveats">Solver</a></td></tr>
+        <tr><td><b>Answers are precomputed in a decision tree</b></td><td>Live re-solves were 78% of a 53-second first draft screen. Questions are the same for everyone, so the worker answers them after each projection run and a session reads a cache.</td><td><a href="solver.html#session">Solver</a></td></tr>
+        <tr><td><b>Same question, same answer</b></td><td>Integer objectives, one thread, a fixed tie-break and an oracle check on every solve. A shown decision can always be reproduced.</td><td><a href="solver.html#outcome">Solver</a></td></tr>
+        <tr><td><b>Raw first, versioned parsers, reparse</b></td><td>Every payload is kept as fetched and every row points back to it. A parser bug is fixed by bumping its version and replaying, never by one-off SQL.</td><td><a href="system.html#payload">System map</a></td></tr>
+        <tr><td><b>One Postgres as the only system of record</b></td><td>The old tool kept two databases in step by whole-table restores. Now there is one, and the laptop agent holds nothing but a spool.</td><td><a href="system.html#architecture">System map</a></td></tr>
+        <tr><td><b>Scorito is fetched from home, once</b></td><td>Scorito only answers home connections, so a small agent on the owner's laptop fetches it on a deadline-aware schedule and uploads raw payloads. The old tool stopped fetching the day the agent started: no double traffic.</td><td><a href="system.html#weekly-loop">System map</a></td></tr>
+        <tr><td><b>Rules are versioned data, not code</b></td><td>Budgets, lock rounds and super-captain rounds change mid-season. One ruleset file per season, versioned, checked against Scorito's own data, read by solver, scoring and web alike. The old tool had three copies that disagreed.</td><td><a href="index.html">Overview</a></td></tr>
+        <tr><td><b>Prices and market membership are point in time</b></td><td>Players leave the market between runs. A pool is built as of a moment, so a departed player can still be held and sold.</td><td><a href="solver.html#transfers">Solver</a></td></tr>
+        <tr><td><b>A new model, accepted only through a gate</b></td><td>No fallback to the old projections. The new model had to beat the old one on the old one's own 29 backtest rounds, scored on real points, with the same code path as live.</td><td><a href="projections.html#gate">Projections</a></td></tr>
+        <tr><td><b>Ideas are written down before they run</b></td><td>Each model idea is pre-registered, must win two low-noise measures fixed in advance, then the gate; losers are recorded so they aren't tried again.</td><td><a href="projections.html#v2">Projections</a></td></tr>
+        <tr><td><b>Fitted from data over hand-made rules</b></td><td>The owner's preference. The one change that shipped, situation factors, was learned from a past season rather than invented.</td><td><a href="projections.html#situation">Projections</a></td></tr>
+        <tr><td><b>One availability rule for model and alerts</b></td><td>Before, whichever injury site was fetched last won. Now one ranked rule, so the advice and the messages can never disagree.</td><td><a href="projections.html#availability">Projections</a></td></tr>
+        <tr><td><b>Alerts never wait behind solves</b></td><td>Separate queues and workers for alerts, solves, ingest and news. Deadline alerts are the launch promise.</td><td><a href="system.html#architecture">System map</a></td></tr>
+        <tr><td><b>Messages are keyed, not timed</b></td><td>Each message has one idempotency key, such as (round, deadline). A moved deadline cancels the old reminder instead of racing it.</td><td><a href="system.html#deadline-hour">System map</a></td></tr>
+        <tr><td><b>Narrow, revocable tokens</b></td><td>An ingest-only token for the agent, an import-only token for the bookmarklet, the Telegram secret, CORS for one origin. A leaked token exposes one capability, not an account.</td><td><a href="system.html#architecture">System map</a></td></tr>
+        <tr><td><b>Squad, not lineup</b></td><td>Nobody syncs every round, and Scorito gets nothing back. Tracking the 18 and scoring the advice on its own avoids asking friends to confirm anything weekly.</td><td><a href="product.html">Product</a></td></tr>
+        <tr><td><b>The web app at launch, not a bot first</b></td><td>The cold read suggested Telegram only. The owner chose the web app with sign-in for the launch, because the first impression is the product; Telegram carries the alerts.</td><td><a href="product.html">Product</a></td></tr>
+        <tr><td><b>The LLM proposes, code decides</b></td><td>Claude reads articles into claims with quotes; code checks the quote, the player and the match, and a source is only trusted after it beats the existing sources.</td><td><a href="news.html">News layer</a></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">Left out on purpose</span>
+      <h2>Considered and deferred</h2>
+    </div>
+    <div class="notes">
+      <div><b>Beat-your-league advice</b><span class="muted">The most interesting idea, and parked: rivals' squads only change the best pick through variance, it only pays in the last rounds, and a league of a few friends over half a season can't validate a win-probability claim.</span></div>
+      <div><b>Club and player modifiers</b><span class="muted">Unused, and they would force live solves instead of cache reads.</span></div>
+      <div><b>Web push and an app store build</b><span class="muted">Telegram carries the alerts; the app waits until the web app has proven itself.</span></div>
+      <div><b>Analysis screens</b><span class="muted">Board rankings, scenario tools and Monte Carlo views from the old tool. Not rebuilt.</span></div>
+      <div><b>An upside mode for scrapped trial rounds</b><span class="muted">Fielding the best team is always right, so it isn't modelled.</span></div>
+      <div><b>Expected goals in the projections</b><span class="muted">Tried twice and lost on one-round picks; kept for the match-of-the-week pick, and to be tried again over a half season.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">In production</span>
+      <h2>What broke, and what changed because of it</h2>
+    </div>
+    <div class="incidents">
+      <div class="incident"><span class="when">24 Sep</span><div><h3>A plain restart rolled production back two slices</h3><p>Bringing the stack up without a tag used a stale image. <span class="fix">Fix: the stack runs a tag that only the deploy script sets, so a restart always means the last good deploy.</span></p></div></div>
+      <div class="incident"><span class="when">25 Sep</span><div><h3>The site was down for seven hours after a reboot</h3><p>After unattended upgrades, another service claimed port 443 before the web server did, and nothing noticed. <span class="fix">Fix: the web server binds the public address explicitly, and a watchdog raises a critical owner alert when the public site stops answering.</span></p></div></div>
+      <div class="incident"><span class="when">25 Sep</span><div><h3>The injury source that won was the one read last</h3><p>The first look at live data showed fcupdate winning 17 of 21 disagreements only because it was fetched three seconds later, and listing players who had already played again. <span class="fix">Fix: one ranked availability rule, shared by model and alerts.</span></p></div></div>
+      <div class="incident"><span class="when">13–16 Oct</span><div><h3>Scorito moved its football API, and it took three days to notice</h3><p>The old host started refusing everyone, the owner's own browser included. The dead-man switch stayed green because uploads from the other Scorito hosts kept arriving. <span class="fix">Fix: per-host staleness watches, per-host backoff, and a critical alert when a host refuses the agent. The lesson recorded: a block that also hits your own browser may be a move, so look for a renamed host before assuming a ban, and never work around a real block.</span></p></div></div>
+      <div class="incident"><span class="when">16 Oct</span><div><h3>Played matches stuck at zero minutes</h3><p>Scorito left three of round 8's matches "live" with every player at 0 minutes for days, which made the audit read starters as unused. <span class="fix">Fix: the model, the audit and the live scoring leave such a match out until its minutes arrive.</span></p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="kicker">How the work was done</span>
+      <h2>One developer, Claude Code and written reviews</h2>
+    </div>
+    <div class="cols">
+      <div class="panel"><h3>A design before each slice</h3><p class="muted">Every slice began from a written brief and ended by folding what it settled back into one design doc. Engineering and design reviews ran on the plan before building; for the news layer, both reviews recorded every decision in a ledger.</p></div>
+      <div class="panel"><h3>The owner decides, in writing</h3><p class="muted">Game rules, gate rules, product calls and trade-offs went to the owner as questions with a recommendation, and the answers were recorded with their dates so they aren't asked twice.</p></div>
+      <div class="panel"><h3>Tests as the guard against sprawl</h3><p class="muted">Lint, import contracts and the fast tests run on every push and block the deploy; the slow solver suite (golden solves, determinism twenty times over) runs when the engine changes and weekly.</p></div>
+    </div>
+  </section>
+
+  <nav class="pager" aria-label="Previous and next page">
+    <a href="news.html"><span>Previous</span><b>News layer</b></a>
+    <a class="next" href="index.html"><span>Back to</span><b>Overview</b></a>
+  </nav>
+</main>
+<footer class="site-foot">Sources: the TopScout design doc (22 Sep 2026, revised through each slice), <code>docs/designs/news-layer.md</code>, <code>docs/backtest.md</code>, <code>TODOS.md</code> and the project's slice notes.</footer>
+<script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
+</body>
+</html>
