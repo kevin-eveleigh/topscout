@@ -45,6 +45,22 @@ def test_the_spa_and_its_caching(dist):
     assert client.get("/icon-999.png").status_code == 404
 
 
+def test_a_static_site_inside_the_web_root(dist):
+    site = dist / "docs" / "behind-the-scenes"
+    site.mkdir(parents=True)
+    (site / "index.html").write_text("<title>Behind the scenes</title>")
+    (site / "solver.html").write_text("<title>Solver</title>")
+    client = TestClient(api)
+    res = client.get("/docs/behind-the-scenes", follow_redirects=False)
+    assert res.status_code == 308 and res.headers["location"] == "/docs/behind-the-scenes/"
+    index = client.get("/docs/behind-the-scenes/")
+    assert index.status_code == 200 and "Behind the scenes" in index.text
+    assert index.headers["cache-control"] == "no-cache"
+    assert "Solver" in client.get("/docs/behind-the-scenes/solver.html").text
+    assert client.get("/docs/behind-the-scenes/missing.html").status_code == 404
+    assert "id=root" in client.get("/docs/").text  # no index there: the app, as before
+
+
 def test_api_paths_never_fall_back_to_the_app(dist):
     client = TestClient(api)
     res = client.get("/api/nope")

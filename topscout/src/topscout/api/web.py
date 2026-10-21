@@ -4,7 +4,9 @@ Shipping the PWA inside the API image means the client and the API it was genera
 against always deploy, and roll back, together. Hashed assets are cached for a year;
 `index.html` and the service worker are always revalidated, so a deploy is picked up on
 the next visit. Any other path that isn't an API route gets `index.html` (client-side
-routing). Without a build (development, tests) the old placeholder page answers `/`.
+routing). A folder with its own `index.html` (the behind-the-scenes pages, copied in at
+`docs/behind-the-scenes/`) is served as a static site. Without a build (development,
+tests) the old placeholder page answers `/`.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from functools import cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from topscout.api.home import PAGE
 from topscout.settings import settings
@@ -54,6 +56,12 @@ def spa(path: str) -> Response:
         if target.is_relative_to(root.resolve()) and target.is_file():
             hashed = path.startswith("assets/")
             return _file(target, IMMUTABLE if hashed else REVALIDATE)
+        if target.is_relative_to(root.resolve()) and (target / "index.html").is_file():
+            # A static site inside the web root (docs/behind-the-scenes/): its index, behind
+            # a trailing slash so the site's relative links resolve.
+            if not path.endswith("/"):
+                return RedirectResponse(f"/{path}/", status_code=308)
+            return _file(target / "index.html", REVALIDATE)
         if path.startswith("assets/") or "." in path.rsplit("/", 1)[-1]:
             raise HTTPException(404, "Not Found")  # a missing file, not a client route
     return _file(root / "index.html", REVALIDATE)

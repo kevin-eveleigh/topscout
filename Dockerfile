@@ -27,6 +27,8 @@ FROM python:3.13-slim
 RUN useradd --system --uid 10001 --no-create-home topscout
 COPY --from=build /app/.venv /app/.venv
 COPY --from=web /web/dist /app/web
+# The behind-the-scenes pages: plain static files, served from the web root as well.
+COPY docs/behind-the-scenes /app/web/docs/behind-the-scenes
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 WORKDIR /app
 USER topscout

@@ -17,7 +17,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/telegram/")) return;
+  // /docs/ is a separate static site: its pages must never be stored as the app shell.
+  if (["/api/", "/telegram/", "/docs/"].some((p) => url.pathname.startsWith(p))) return;
   if (event.request.mode === "navigate") {
     // Network first for the page, so a deploy is picked up at once; the shell offline.
     event.respondWith(

@@ -6,6 +6,7 @@
 .ruff_cache
 .import_linter_cache
 docs
+!docs/behind-the-scenes
 scripts
 tools
 engine/tests
