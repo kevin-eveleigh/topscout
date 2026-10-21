@@ -540,6 +540,7 @@ def test_resume_rechecks_robots_and_applies_only_for_the_same_revision(session):
         == "resumed"
     )
     assert (source.enabled, source.paused_reason, source.revision) == (True, None, 6)
+    assert source.resume_result["revision"] == 6  # not shown as "for an older version"
 
 
 def test_resume_then_pause_stays_paused(session):

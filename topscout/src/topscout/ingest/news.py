@@ -259,13 +259,15 @@ def resume(
             else "robots.txt did not answer"
         )
         source.resume_requested_at = None
-        source.resume_result = {**record, "outcome": "refused", "reason": reason}
         bump(source, now)
+        # The result belongs to the revision it produced, so it isn't shown as stale.
+        source.resume_result = {**record, "revision": source.revision, "outcome": "refused",
+                                "reason": reason}  # fmt: skip
         return "refused"
     source.enabled, source.paused_reason, source.paused_at = True, None, None
     source.resume_requested_at = None
-    source.resume_result = {**record, "outcome": "resumed"}
     bump(source, now)
+    source.resume_result = {**record, "revision": source.revision, "outcome": "resumed"}
     alerts.resolve(session, "news_robots", f"source:{source.id}", now=now)
     return "resumed"
 
