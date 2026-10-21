@@ -130,8 +130,14 @@ export function Login() {
       </section>
 
       <footer className="faint">
-        TopScout is een onafhankelijk hulpmiddel en niet verbonden aan Scorito. Je
-        Scorito-wachtwoord heeft TopScout nooit nodig.
+        <p>
+          TopScout is een onafhankelijk hulpmiddel en niet verbonden aan Scorito. Je
+          Scorito-wachtwoord heeft TopScout nooit nodig.
+        </p>
+        <p>
+          <a href="/docs/behind-the-scenes/">Achter de schermen</a>: hoe TopScout werkt en
+          waarom het zo gebouwd is (in het Engels).
+        </p>
       </footer>
     </main>
   );

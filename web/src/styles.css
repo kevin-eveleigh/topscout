@@ -309,7 +309,8 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .features span { color: var(--muted); font-size: 14px; }
 .invite-card { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 16px; }
 .invite-card h2 { font-size: 17px; }
-.landing footer { margin-top: 28px; }
+.landing footer { margin-top: 28px; display: grid; gap: 8px; }
+.landing footer p { margin: 0; }
 
 /* The golden-sub calculator, "Wissel doorrekenen" (docs/web.md, 2026-10-17). */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
