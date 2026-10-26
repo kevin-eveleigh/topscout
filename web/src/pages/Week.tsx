@@ -642,7 +642,7 @@ function GoldenSubs({ week }: { week: Week }) {
 function LastRound({ week }: { week: Week }) {
   const last = week.last_round;
   if (!last || last.recommended_points === null) return null;
-  const done = last.status === "scored";
+  const done = last.done;
   // The prediction counts on the score so far while its match is on.
   const predictionPoints = last.advice ? (last.advice.prediction_points ?? null) : last.recommended_prediction_points;
   const total = last.recommended_points + (predictionPoints ?? 0);

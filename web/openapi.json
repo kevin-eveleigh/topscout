@@ -1949,6 +1949,10 @@
        }
       ]
      },
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
      "points_actual": {
       "anyOf": [
        {
@@ -2009,6 +2013,7 @@
     "required": [
      "round",
      "status",
+     "done",
      "unconfirmed",
      "points_actual",
      "prediction_points",

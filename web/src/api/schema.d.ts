@@ -1124,6 +1124,8 @@ export interface components {
         /** RoundResult */
         RoundResult: {
             advice?: components["schemas"]["PastAdvice"] | null;
+            /** Done */
+            done: boolean;
             /** Points Actual */
             points_actual: number | null;
             /** Prediction Points */

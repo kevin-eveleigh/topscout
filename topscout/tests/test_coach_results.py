@@ -147,3 +147,23 @@ def test_the_prediction_scores_toto_and_exact():
         results.prediction_score({"home": 2, "away": 1}, m.Fixture(status="scheduled"), 64, 64)
         is None
     )
+
+
+def test_a_played_round_is_done_without_any_sync(session):
+    """Nobody syncs after the deadline: the selection stays `recommended`, but once every
+    match is played the week page shows the round as the previous one, not the current."""
+    world = cw.build(session)
+    user = cw.user(session)
+    run, now = cw.run_before(session, world, 5)
+    selection.set_squad(session, user.id, cw.squad_ids(world), now)
+    team = teams.team_for(session, user.id, world.season.id)
+    recommend.recommend(session, team, world.rounds[5], run, now)
+    during = pw.deadline(5) + timedelta(hours=2)
+    results.score_recent(session, during)
+    assert week._last_result(session, team, during)["done"] is False
+    play_round(session, world, 5)
+    after = pw.deadline(5) + timedelta(days=4)
+    results.score_recent(session, after)
+    last = week._last_result(session, team, after)
+    assert last["status"] == "recommended" and last["done"] is True
+    assert last["recommended_points"] is not None

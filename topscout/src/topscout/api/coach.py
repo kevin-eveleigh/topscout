@@ -344,6 +344,7 @@ class PastAdvice(BaseModel):
 class RoundResult(BaseModel):
     round: int
     status: str
+    done: bool  # every match played (or definitive), whatever the selection's status
     unconfirmed: bool
     points_actual: float | None
     prediction_points: int | None

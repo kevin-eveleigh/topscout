@@ -333,6 +333,9 @@ def _last_result(session, team, now) -> dict | None:
     return {
         "round": rnd.number,
         "status": sel.status,
+        # All its matches played (or Scorito called it definitive). Not `status == "scored"`:
+        # a round nobody synced keeps its selection `recommended` after it is scored.
+        "done": results.complete(session, rnd, now),
         "unconfirmed": sel.unconfirmed,
         "points_actual": num(sel.points_actual),
         "prediction_points": sel.prediction_points,

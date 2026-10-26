@@ -101,7 +101,9 @@ Top to bottom (owner's order):
    bounds it, doubtful only lowers the next few days. Under the plans "Zelf een wissel doorrekenen"
    opens the calculator, and a plan whose swaps are all for the next round (every plan
    since 2026-10-17) has "Doorrekenen", which opens it with that plan filled in.
-5. **Vorige ronde**: what the advice scored, and the prediction's points.
+5. **Vorige ronde**: what the advice scored, and the prediction's points. It reads
+   "Huidige ronde … (nog niet alle wedstrijden gespeeld)" until every match is played (or
+   Scorito calls the round definitive), whether or not anyone synced.
 6. Footer: "Projecties van …", "Selectie van …" with a link to update it.
 
 States:
