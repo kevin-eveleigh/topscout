@@ -5,8 +5,10 @@ import { ApiError } from "./api/client";
 import { useMe } from "./api/hooks";
 import { GoldenSubsPage } from "./pages/GoldenSubs";
 import { Join } from "./pages/Join";
+import { LineupPage } from "./pages/Lineup";
 import { Login } from "./pages/Login";
 import { Picker } from "./pages/Picker";
+import { RoundsPage } from "./pages/Rounds";
 import { Settings } from "./pages/Settings";
 import { SyncLanding } from "./pages/Sync";
 import { Verify } from "./pages/Verify";
@@ -99,6 +101,8 @@ export function App() {
         <Route path="/" element={<Private signedOut={<Login />}><WeekPage /></Private>} />
         <Route path="/selectie" element={<Private tabs={false}><Picker /></Private>} />
         <Route path="/gouden-wissels" element={<Private tabs={false}><GoldenSubsPage /></Private>} />
+        <Route path="/opstelling/:ronde" element={<Private tabs={false}><LineupPage /></Private>} />
+        <Route path="/rondes" element={<Private tabs={false}><RoundsPage /></Private>} />
         <Route path="/instellingen" element={<Private><Settings /></Private>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

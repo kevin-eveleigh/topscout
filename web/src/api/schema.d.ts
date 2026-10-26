@@ -126,6 +126,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rounds */
+        get: operations["rounds_api_rounds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{number}/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lineup */
+        get: operations["get_lineup_api_rounds__number__lineup_get"];
+        /** Put Lineup */
+        put: operations["put_lineup_api_rounds__number__lineup_put"];
+        post?: never;
+        /** Clear Lineup */
+        delete: operations["clear_lineup_api_rounds__number__lineup_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{number}/lineup/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Use Advice */
+        post: operations["use_advice_api_rounds__number__lineup_advice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ruleset": {
         parameters: {
             query?: never;
@@ -723,6 +776,40 @@ export interface components {
                 [key: string]: number | null;
             };
         };
+        /** Comparison */
+        Comparison: {
+            /** Players */
+            players: components["schemas"]["Difference"][];
+            prediction: components["schemas"]["PredictionDifference"] | null;
+            /** Same */
+            same: boolean;
+        };
+        /**
+         * Difference
+         * @description A player whose role or captaincy differs between the entry and the advice.
+         */
+        Difference: {
+            /** Advice Captain */
+            advice_captain: boolean;
+            /** Advice Points */
+            advice_points?: number | null;
+            /** Advice Role */
+            advice_role: string;
+            /** Captain */
+            captain: boolean;
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Points */
+            points?: number | null;
+            /** Position */
+            position: string;
+            /** Role */
+            role: string;
+        };
         /** DoneIn */
         DoneIn: {
             /** Ins */
@@ -804,12 +891,106 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** History */
+        History: {
+            /** Advice Points */
+            advice_points: number | null;
+            /** Advice Used */
+            advice_used: number;
+            /** Compared */
+            compared: number;
+            /** Points */
+            points: number | null;
+            /** Rounds */
+            rounds: components["schemas"]["HistoryRound"][];
+            /** Season */
+            season: string;
+        };
+        /** HistoryRound */
+        HistoryRound: {
+            /** Advice Points */
+            advice_points: number | null;
+            differences: components["schemas"]["Comparison"] | null;
+            /** Done */
+            done: boolean;
+            /** Entered */
+            entered: boolean;
+            /** Has Advice */
+            has_advice: boolean;
+            /** Points */
+            points: number | null;
+            /** Round */
+            round: number;
+            /** Same As Advice */
+            same_as_advice: boolean | null;
+            /** Source */
+            source: string | null;
+            /** Unconfirmed */
+            unconfirmed: boolean;
+        };
         /** Invite */
         Invite: {
             /** League */
             league?: string | null;
             /** Valid */
             valid: boolean;
+        };
+        /** Lineup */
+        Lineup: {
+            advice_prediction: components["schemas"]["Score"] | null;
+            /**
+             * Deadline At
+             * Format: date-time
+             */
+            deadline_at: string;
+            /** Deadline Passed */
+            deadline_passed: boolean;
+            differences: components["schemas"]["Comparison"] | null;
+            /** Entered */
+            entered: boolean;
+            /** Has Advice */
+            has_advice: boolean;
+            match: components["schemas"]["MatchOfTheWeek"] | null;
+            /** Players */
+            players: components["schemas"]["LineupPlayer"][];
+            prediction: components["schemas"]["Score"] | null;
+            /** Round */
+            round: number;
+            /** Source */
+            source: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** LineupIn */
+        LineupIn: {
+            /** Bench */
+            bench: number[];
+            /** Captain Player Id */
+            captain_player_id: number;
+            prediction?: components["schemas"]["Score"] | null;
+            /** Xi */
+            xi: number[];
+        };
+        /** LineupPlayer */
+        LineupPlayer: {
+            /** Advice Captain */
+            advice_captain: boolean;
+            /** Advice Role */
+            advice_role: string | null;
+            /** Captain */
+            captain: boolean;
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Role */
+            role: string | null;
+            /** Xp */
+            xp?: number | null;
         };
         /** LinkRequest */
         LinkRequest: {
@@ -830,6 +1011,15 @@ export interface components {
             position: string;
             /** Price */
             price: number;
+        };
+        /** MatchOfTheWeek */
+        MatchOfTheWeek: {
+            /** Away Club */
+            away_club: string;
+            /** Home Club */
+            home_club: string;
+            /** Kickoff At */
+            kickoff_at: string | null;
         };
         /** Me */
         Me: {
@@ -1054,6 +1244,11 @@ export interface components {
             /** P Outcome */
             p_outcome?: number | null;
         };
+        /** PredictionDifference */
+        PredictionDifference: {
+            advice: components["schemas"]["Score"] | null;
+            mine: components["schemas"]["Score"] | null;
+        };
         /** Prefs */
         Prefs: {
             /**
@@ -1124,18 +1319,28 @@ export interface components {
         /** RoundResult */
         RoundResult: {
             advice?: components["schemas"]["PastAdvice"] | null;
+            differences?: components["schemas"]["Comparison"] | null;
             /** Done */
             done: boolean;
+            /**
+             * Entered
+             * @default false
+             */
+            entered: boolean;
             /** Points Actual */
             points_actual: number | null;
             /** Prediction Points */
             prediction_points: number | null;
+            /** Prediction Points Live */
+            prediction_points_live?: number | null;
             /** Recommended Points */
             recommended_points: number | null;
             /** Recommended Prediction Points */
             recommended_prediction_points: number | null;
             /** Round */
             round: number;
+            /** Source */
+            source?: string | null;
             /** Status */
             status: string;
             /** Unconfirmed */
@@ -1181,6 +1386,13 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Score */
+        Score: {
+            /** Away */
+            away: number;
+            /** Home */
+            home: number;
+        };
         /** SearchIn */
         SearchIn: {
             /** Returns */
@@ -1195,6 +1407,12 @@ export interface components {
         };
         /** SelectionOut */
         SelectionOut: {
+            /**
+             * Advice Changed
+             * @default false
+             */
+            advice_changed: boolean;
+            differences?: components["schemas"]["Comparison"] | null;
             /** Locked At */
             locked_at: string | null;
             /** Matches Recommendation */
@@ -1213,6 +1431,8 @@ export interface components {
             status: string;
             /** Submitted At */
             submitted_at: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** Sent */
         Sent: {
@@ -1591,6 +1811,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketPlayer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rounds_api_rounds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
+                };
+            };
+        };
+    };
+    get_lineup_api_rounds__number__lineup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lineup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_lineup_api_rounds__number__lineup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lineup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_lineup_api_rounds__number__lineup_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_advice_api_rounds__number__lineup_advice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lineup"];
                 };
             };
             /** @description Validation Error */

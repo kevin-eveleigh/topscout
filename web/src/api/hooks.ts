@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Schemas } from "./client";
 import { api, unwrap } from "./client";
 
 export const useMe = () =>
@@ -67,3 +68,41 @@ export function useEmailReminders() {
     },
   });
 }
+
+// What you fielded (docs/web.md, "Jouw opstelling"): one round's entry, and every round.
+export const useLineup = (round: number | null) =>
+  useQuery({
+    queryKey: ["lineup", round],
+    enabled: round !== null,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/rounds/{number}/lineup", { params: { path: { number: round! } } })),
+  });
+
+export const useRounds = () =>
+  useQuery({ queryKey: ["rounds"], queryFn: async () => unwrap(await api.GET("/api/rounds")) });
+
+function useLineupChange<V>(fn: (vars: V) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of ["week", "rounds", "lineup"]) qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}
+
+export const useSaveLineup = () =>
+  useLineupChange(async (v: { round: number; body: Schemas["LineupIn"] }) =>
+    unwrap(await api.PUT("/api/rounds/{number}/lineup", { params: { path: { number: v.round } }, body: v.body })),
+  );
+
+export const useAdviceUsed = () =>
+  useLineupChange(async (round: number) =>
+    unwrap(await api.POST("/api/rounds/{number}/lineup/advice", { params: { path: { number: round } } })),
+  );
+
+export const useClearLineup = () =>
+  useLineupChange(async (round: number) => {
+    const res = await api.DELETE("/api/rounds/{number}/lineup", { params: { path: { number: round } } });
+    if (!res.response.ok) throw new Error("Wissen lukte niet. Probeer het opnieuw.");
+  });

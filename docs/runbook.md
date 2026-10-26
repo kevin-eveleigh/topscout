@@ -177,8 +177,9 @@ comes first) and that match hasn't kicked off, each user whose captain plays in 
 one message: "✅ Kapitein X staat in de basis", or "⚠️ Kapitein X speelt niet (op de
 bank / niet in de selectie). Wissel je kapitein vóór HH:MM!" with the best one or two of
 their XI whose match hasn't started (`notify/captain.py`). The captain checked is the one
-from the user's last sync after the deadline, else TopScout's advised captain; the
-message says which. A lineup that only shows after kickoff sends nothing (a message
+of the user's own lineup: entered in TopScout ("Jouw opstelling", whenever) or synced
+after the deadline, the newer of the two; else TopScout's advised captain. The message
+says which. A lineup that only shows after kickoff sends nothing (a message
 still unsent at kickoff is cancelled `too_late`). Switch: *Speelt je kapitein?* in
 Instellingen (on by default). To see what went out in a round, on the box
 (`ssh topscout`, `cd /srv/topscout`):

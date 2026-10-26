@@ -706,6 +706,116 @@
     "title": "CandidatesIn",
     "type": "object"
    },
+   "Comparison": {
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/Difference"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PredictionDifference"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "same": {
+      "title": "Same",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "same",
+     "players",
+     "prediction"
+    ],
+    "title": "Comparison",
+    "type": "object"
+   },
+   "Difference": {
+    "description": "A player whose role or captaincy differs between the entry and the advice.",
+    "properties": {
+     "advice_captain": {
+      "title": "Advice Captain",
+      "type": "boolean"
+     },
+     "advice_points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Points"
+     },
+     "advice_role": {
+      "title": "Advice Role",
+      "type": "string"
+     },
+     "captain": {
+      "title": "Captain",
+      "type": "boolean"
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "role",
+     "captain",
+     "advice_role",
+     "advice_captain"
+    ],
+    "title": "Difference",
+    "type": "object"
+   },
    "DoneIn": {
     "properties": {
      "ins": {
@@ -990,6 +1100,153 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "History": {
+    "properties": {
+     "advice_points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Points"
+     },
+     "advice_used": {
+      "title": "Advice Used",
+      "type": "integer"
+     },
+     "compared": {
+      "title": "Compared",
+      "type": "integer"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/HistoryRound"
+      },
+      "title": "Rounds",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "rounds",
+     "compared",
+     "advice_used",
+     "points",
+     "advice_points"
+    ],
+    "title": "History",
+    "type": "object"
+   },
+   "HistoryRound": {
+    "properties": {
+     "advice_points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Points"
+     },
+     "differences": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Comparison"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
+     "entered": {
+      "title": "Entered",
+      "type": "boolean"
+     },
+     "has_advice": {
+      "title": "Has Advice",
+      "type": "boolean"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "same_as_advice": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Same As Advice"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "unconfirmed": {
+      "title": "Unconfirmed",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "round",
+     "done",
+     "entered",
+     "has_advice",
+     "source",
+     "unconfirmed",
+     "same_as_advice",
+     "points",
+     "advice_points",
+     "differences"
+    ],
+    "title": "HistoryRound",
+    "type": "object"
+   },
    "Invite": {
     "properties": {
      "league": {
@@ -1012,6 +1269,236 @@
      "valid"
     ],
     "title": "Invite",
+    "type": "object"
+   },
+   "Lineup": {
+    "properties": {
+     "advice_prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Score"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "deadline_at": {
+      "format": "date-time",
+      "title": "Deadline At",
+      "type": "string"
+     },
+     "deadline_passed": {
+      "title": "Deadline Passed",
+      "type": "boolean"
+     },
+     "differences": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Comparison"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "entered": {
+      "title": "Entered",
+      "type": "boolean"
+     },
+     "has_advice": {
+      "title": "Has Advice",
+      "type": "boolean"
+     },
+     "match": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MatchOfTheWeek"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/LineupPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Score"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "required": [
+     "round",
+     "deadline_at",
+     "deadline_passed",
+     "entered",
+     "source",
+     "updated_at",
+     "has_advice",
+     "players",
+     "prediction",
+     "advice_prediction",
+     "match",
+     "differences"
+    ],
+    "title": "Lineup",
+    "type": "object"
+   },
+   "LineupIn": {
+    "properties": {
+     "bench": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Bench",
+      "type": "array"
+     },
+     "captain_player_id": {
+      "title": "Captain Player Id",
+      "type": "integer"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Score"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "xi": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Xi",
+      "type": "array"
+     }
+    },
+    "required": [
+     "xi",
+     "bench",
+     "captain_player_id"
+    ],
+    "title": "LineupIn",
+    "type": "object"
+   },
+   "LineupPlayer": {
+    "properties": {
+     "advice_captain": {
+      "title": "Advice Captain",
+      "type": "boolean"
+     },
+     "advice_role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Role"
+     },
+     "captain": {
+      "title": "Captain",
+      "type": "boolean"
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     },
+     "xp": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Xp"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "role",
+     "captain",
+     "advice_role",
+     "advice_captain"
+    ],
+    "title": "LineupPlayer",
     "type": "object"
    },
    "LinkRequest": {
@@ -1071,6 +1558,37 @@
      "price"
     ],
     "title": "MarketPlayer",
+    "type": "object"
+   },
+   "MatchOfTheWeek": {
+    "properties": {
+     "away_club": {
+      "title": "Away Club",
+      "type": "string"
+     },
+     "home_club": {
+      "title": "Home Club",
+      "type": "string"
+     },
+     "kickoff_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff At"
+     }
+    },
+    "required": [
+     "home_club",
+     "away_club",
+     "kickoff_at"
+    ],
+    "title": "MatchOfTheWeek",
     "type": "object"
    },
    "Me": {
@@ -1795,6 +2313,36 @@
     "title": "Prediction",
     "type": "object"
    },
+   "PredictionDifference": {
+    "properties": {
+     "advice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Score"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Score"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "mine",
+     "advice"
+    ],
+    "title": "PredictionDifference",
+    "type": "object"
+   },
    "Prefs": {
     "properties": {
      "availability": {
@@ -1949,8 +2497,23 @@
        }
       ]
      },
+     "differences": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Comparison"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "done": {
       "title": "Done",
+      "type": "boolean"
+     },
+     "entered": {
+      "default": false,
+      "title": "Entered",
       "type": "boolean"
      },
      "points_actual": {
@@ -1974,6 +2537,17 @@
        }
       ],
       "title": "Prediction Points"
+     },
+     "prediction_points_live": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prediction Points Live"
      },
      "recommended_points": {
       "anyOf": [
@@ -2000,6 +2574,17 @@
      "round": {
       "title": "Round",
       "type": "integer"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
      },
      "status": {
       "title": "Status",
@@ -2121,6 +2706,28 @@
     "title": "Ruleset",
     "type": "object"
    },
+   "Score": {
+    "properties": {
+     "away": {
+      "maximum": 20.0,
+      "minimum": 0.0,
+      "title": "Away",
+      "type": "integer"
+     },
+     "home": {
+      "maximum": 20.0,
+      "minimum": 0.0,
+      "title": "Home",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "home",
+     "away"
+    ],
+    "title": "Score",
+    "type": "object"
+   },
    "SearchIn": {
     "properties": {
      "returns": {
@@ -2159,6 +2766,21 @@
    },
    "SelectionOut": {
     "properties": {
+     "advice_changed": {
+      "default": false,
+      "title": "Advice Changed",
+      "type": "boolean"
+     },
+     "differences": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Comparison"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "locked_at": {
       "anyOf": [
        {
@@ -2233,6 +2855,18 @@
        }
       ],
       "title": "Submitted At"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
      }
     },
     "required": [
@@ -3097,6 +3731,194 @@
      }
     },
     "summary": "Players",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rounds": {
+   "get": {
+    "operationId": "rounds_api_rounds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/History"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Rounds",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rounds/{number}/lineup": {
+   "delete": {
+    "operationId": "clear_lineup_api_rounds__number__lineup_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Clear Lineup",
+    "tags": [
+     "coach"
+    ]
+   },
+   "get": {
+    "operationId": "get_lineup_api_rounds__number__lineup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Lineup"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Lineup",
+    "tags": [
+     "coach"
+    ]
+   },
+   "put": {
+    "operationId": "put_lineup_api_rounds__number__lineup_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LineupIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Lineup"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Lineup",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rounds/{number}/lineup/advice": {
+   "post": {
+    "operationId": "use_advice_api_rounds__number__lineup_advice_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Lineup"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Use Advice",
     "tags": [
      "coach"
     ]

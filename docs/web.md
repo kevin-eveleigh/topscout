@@ -6,13 +6,15 @@ Settled in `/plan-design-review` on 2026-09-24 with the owner. Wireframes:
 ## Principles
 
 - **Dutch** throughout (web, email, Telegram). The owner's ops alerts stay English.
-- **Squad, not lineup.** TopScout knows your 18 and advises your lineup. It does not track
-  what you fielded: Scorito gets nothing back, and nobody syncs every round (owner,
-  2026-09-24). So there is no "I used the advice" button and no swap advice relative to
-  your lineup; only facts about your players. The lineup sync still works and is kept
-  when someone sends one, but nothing depends on it.
-  One exception (owner, 2026-10-17): the golden-sub calculator's **"Ik heb dit gedaan"**
-  records golden subs made in Scorito, a squad change, not a lineup.
+- **What you fielded, when you say so** (owner, 2026-10-26; before, "Squad, not lineup",
+  2026-09-24). TopScout knows your 18 and advises your lineup. Scorito gets nothing back and
+  nobody syncs every round, so you tell TopScout what you fielded: "Ja, opgesteld" (the
+  advice as it stands) or your own basis, bank, tribune, captain and prediction (see
+  "Jouw opstelling" below). It is stored like a sync, as the round's selection with source
+  `manual`; the newest of a sync and an entry wins (`coach/lineup.py`). Nothing entered
+  means unknown, never "used the advice": such a round has only the advice's points. Still
+  no swap advice relative to your lineup. The golden-sub calculator's **"Ik heb dit
+  gedaan"** (owner, 2026-10-17) records golden subs made in Scorito, a squad change.
 - **Phone first**, 375 px wide, one column, 44 px touch targets. On a laptop the same
   column is centred, max 34 rem.
 - **Rules come from `/api/ruleset`**; the web never hard-codes a squad shape or formation.
@@ -27,7 +29,8 @@ Numbers use tabular figures and a decimal comma (`8,4`). Times are Europe/Amster
 ## Navigation
 
 Two tabs at the bottom: **Deze week** and **Instellingen**. Sign-in, join, `/sync`, the
-squad picker and the golden-sub calculator are full-screen flows outside the tabs.
+squad picker, the golden-sub calculator, "Opstelling invullen" and "Alle rondes" are
+full-screen flows outside the tabs.
 
 ## Deze week (home)
 
@@ -57,6 +60,25 @@ Top to bottom (owner's order):
    point type his own average, the estimate, the blend, the match factor and the result,
    for a start and for a sub appearance; and the final sum. Only point types that count
    for his position appear.
+   **Jouw opstelling** (A2 with the C1 editor, owner 2026-10-26; board:
+   `lineup-history-board.html` in the session notes): under the dugout a dark bar asks
+   "Staat dit zo in Scorito?" with **Ja, opgesteld** (stores the advice) and **Anders…**.
+   Once entered, the bar says "✓ Zo opgesteld in Scorito · <when>" ("Gesynct uit Scorito"
+   for a sync) or "Je stelde anders op: n verschillen · Bekijk", and an **Advies | Mijn
+   opstelling** switch with "Wijzigen" sits above the pitch. "Mijn opstelling" draws your
+   lineup on the same pitch, a player not as advised with an amber name tag, and lists the
+   differences under it ("Basis: Chery i.p.v. Taylor", "Kapitein: Til i.p.v. Pepi",
+   "Voorspelling: 1-1 i.p.v. 2-1"; a swap counts once). When the advice changes after you
+   entered, the bar says so with **Nieuw advies gebruiken** and **Wijzigen**.
+   **Anders…** and **Wijzigen** turn the pitch into the editor in place: tap a player, then
+   the one to swap him with (the bar on top says "Taylor wisselen: tik een speler op de
+   bank of tribune"). A swap keeps 11 / 4 / 3, so only the formation can break: partners
+   that keep it legal get a dashed outline, the others are greyed with the reason under
+   the pitch ("De Busser kan niet: dan 2 keepers in de basis."). A chosen basis player
+   gets "Maak kapitein"; a captain moved out of the basis leaves no captain, and saving
+   waits for one. The match of the week has two steppers (0-20), starting at the
+   advice's pick. A sticky bar above the tabs: "Gelijk aan het advies" or "n verschillen
+   met het advies · terug naar het advies", **Opslaan** and **Annuleer**.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
    the week with the pick (no points blurb). In a super-captain round (x3; owner,
    2026-10-26) the section is "Superkapitein en voorspelling", its panel is outlined in
@@ -106,7 +128,14 @@ Top to bottom (owner's order):
    since 2026-10-17) has "Doorrekenen", which opens it with that plan filled in.
 5. **Vorige ronde**: what the advice scored, and the prediction's points. It reads
    "Huidige ronde … (nog niet alle wedstrijden gespeeld)" until every match is played (or
-   Scorito calls the round definitive), whether or not anyone synced.
+   Scorito calls the round definitive), whether or not anyone synced. With what you
+   fielded (B2, owner 2026-10-26): "Ronde 9: jij scoorde 499, het advies 506 · −7" and a
+   table "Waar het verschil zat" of only the players whose role or captaincy differed
+   (role and points counted on both sides) and the prediction when it differed; "je
+   gebruikte het advies · 506 punten" when it was the advice; nothing entered: "Wat
+   stelde jij op?" with **Advies gebruikt** and **Invullen**. Both predictions count on
+   the score so far while the match is on. "Bekijk het advies" stays; under it "Alle
+   rondes →" and "Wijzigen".
 6. Footer: "Projecties van …", "Selectie van …" with a link to update it.
 
 States:
@@ -117,6 +146,20 @@ States:
 - **No legal lineup**: "Geen geldige opstelling mogelijk" and which positions fall short.
 - **Between seasons / no round**: "Geen speelronde gepland."
 - **Offline or error**: the last good data stays, with a small "niet bijgewerkt" line.
+
+## Opstelling invullen and Alle rondes (owner, 2026-10-26)
+
+- **`/opstelling/:ronde`**, outside the tabs: any round of the season up to the coming one,
+  with the editor of "Jouw opstelling" ("Wat je in Scorito had staan. Begint bij het
+  advies." / "Ingevuld <when> · Wissen"). Saved after the deadline, the round is scored at
+  once. A round without an advice (before you had a team) can't be entered.
+- **`/rondes`, "Alle rondes"** (D1), outside the tabs: a summary ("Seizoen 2026-27 · 5 van 9
+  rondes ingevuld · 2× het advies gebruikt", the gap in large type, "jij 2.534 · advies
+  2.527", counted only over finished rounds you entered: like for like), then a table
+  Ronde | Jij | Advies | ±, newest first, lineup plus prediction. "= advies" marks a round
+  you played as advised, "loopt nog" one still being played; a round not entered shows
+  "Invullen" (or "–" without an advice). Tap a round that differed for the same table as
+  Vorige ronde and "Wijzigen". Private: nothing is shared with the league.
 
 ## Wissel doorrekenen (golden-sub calculator)
 

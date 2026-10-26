@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session
 
 from engine.ruleset import POSITIONS
 from topscout.api.deps import Viewer, current_user, throttle
-from topscout.coach import calculator, selection, sync, teams
-from topscout.coach.week import week_view
+from topscout.coach import calculator, lineup, selection, sync, teams
+from topscout.coach.week import history_view, lineup_view, week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
 from topscout.core.db import session_scope
@@ -302,15 +302,49 @@ class RecommendationOut(BaseModel):
     transfer: TransferOut | None = None
 
 
+class Score(BaseModel):
+    home: int = Field(ge=0, le=20)
+    away: int = Field(ge=0, le=20)
+
+
+class Difference(BaseModel):
+    """A player whose role or captaincy differs between the entry and the advice."""
+
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    role: str  # xi | bench | tribune, as entered
+    captain: bool
+    advice_role: str
+    advice_captain: bool
+    points: float | None = None  # what he counted as entered; None while still to play
+    advice_points: float | None = None  # what he counted in the advice
+
+
+class PredictionDifference(BaseModel):
+    mine: Score | None
+    advice: Score | None
+
+
+class Comparison(BaseModel):
+    same: bool  # lineup, captain and prediction all as the advice: "advies gebruikt"
+    players: list[Difference]
+    prediction: PredictionDifference | None
+
+
 class SelectionOut(BaseModel):
     status: str
-    source: str | None
+    source: str | None  # sync | manual
     submitted_at: datetime | None
     locked_at: datetime | None
+    updated_at: datetime | None = None
     roles_known: bool
     players: list[PlayerLine]
     prediction: dict[str, int] | None
     matches_recommendation: bool | None
+    differences: Comparison | None = None
+    advice_changed: bool = False  # entered by hand, then the advice changed
 
 
 class AvailabilityOut(BaseModel):
@@ -351,6 +385,10 @@ class RoundResult(BaseModel):
     recommended_points: float | None
     recommended_prediction_points: int | None
     advice: PastAdvice | None = None
+    entered: bool = False  # a lineup is known (entered by hand or synced)
+    source: str | None = None  # sync | manual
+    prediction_points_live: int | None = None  # the entered prediction, on the score so far
+    differences: Comparison | None = None  # the entry against the advice, with points
 
 
 class NewsClaimLine(BaseModel):
@@ -448,6 +486,130 @@ def seen(body: Seen, user: Viewer = Depends(current_user)) -> Response:
         team = session.get(m.Team, rec.team_id)
         sel = selection.selection_for(session, team, session.get(m.Round, rec.round_id), _now())
         sel.seen_recommendation_id = rec.id
+    return Response(status_code=204)
+
+
+# --- what you fielded (owner, 2026-10-26) -----------------------------------------------------
+
+
+class LineupPlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    role: str | None  # as entered, else as advised
+    captain: bool
+    advice_role: str | None
+    advice_captain: bool
+    xp: float | None = None
+
+
+class MatchOfTheWeek(BaseModel):
+    home_club: str
+    away_club: str
+    kickoff_at: datetime | None
+
+
+class Lineup(BaseModel):
+    round: int
+    deadline_at: datetime
+    deadline_passed: bool
+    entered: bool
+    source: str | None
+    updated_at: datetime | None
+    has_advice: bool
+    players: list[LineupPlayer]
+    prediction: Score | None
+    advice_prediction: Score | None
+    match: MatchOfTheWeek | None
+    differences: Comparison | None
+
+
+class LineupIn(BaseModel):
+    xi: list[int]
+    bench: list[int]
+    captain_player_id: int
+    prediction: Score | None = None
+
+
+class HistoryRound(BaseModel):
+    round: int
+    done: bool
+    entered: bool
+    has_advice: bool  # without one (before you had a team) there is nothing to enter from
+    source: str | None
+    unconfirmed: bool
+    same_as_advice: bool | None
+    points: float | None  # lineup + prediction, as entered
+    advice_points: float | None
+    differences: Comparison | None
+
+
+class History(BaseModel):
+    season: str
+    rounds: list[HistoryRound]  # newest first
+    compared: int  # finished rounds with both scores: the season comparison's rounds
+    advice_used: int
+    points: float | None
+    advice_points: float | None
+
+
+def _round(session: Session, user_id: int, number: int) -> tuple[m.Team, m.Round]:
+    found = lineup.round_of(session, user_id, number, _now())
+    if found is None:
+        raise HTTPException(404, "Deze ronde kun je (nog) niet invullen.")
+    return found
+
+
+@router.get("/rounds", response_model=History)
+def rounds(user: Viewer = Depends(current_user)) -> History:
+    with session_scope() as session:
+        season = teams.current_season(session, _now())
+        team = season and session.scalar(
+            select(m.Team).where(m.Team.user_id == user.id, m.Team.season_id == season.id)
+        )
+        if not team:
+            raise HTTPException(404, "Geen team dit seizoen.")
+        return History(**history_view(session, team, _now()))
+
+
+@router.get("/rounds/{number}/lineup", response_model=Lineup)
+def get_lineup(number: int, user: Viewer = Depends(current_user)) -> Lineup:
+    with session_scope() as session:
+        team, rnd = _round(session, user.id, number)
+        return Lineup(**lineup_view(session, team, rnd, _now()))
+
+
+@router.put("/rounds/{number}/lineup", response_model=Lineup)
+def put_lineup(number: int, body: LineupIn, user: Viewer = Depends(current_user)) -> Lineup:
+    with session_scope() as session:  # an error rolls back
+        team, rnd = _round(session, user.id, number)
+        pred = body.prediction.model_dump() if body.prediction else None
+        try:
+            lineup.save(
+                session, team, rnd, body.xi, body.bench, body.captain_player_id, pred, _now()
+            )
+        except lineup.LineupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Lineup(**lineup_view(session, team, rnd, _now()))
+
+
+@router.post("/rounds/{number}/lineup/advice", response_model=Lineup)
+def use_advice(number: int, user: Viewer = Depends(current_user)) -> Lineup:
+    with session_scope() as session:
+        team, rnd = _round(session, user.id, number)
+        try:
+            lineup.use_advice(session, team, rnd, _now())
+        except lineup.LineupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Lineup(**lineup_view(session, team, rnd, _now()))
+
+
+@router.delete("/rounds/{number}/lineup", status_code=204)
+def clear_lineup(number: int, user: Viewer = Depends(current_user)) -> Response:
+    with session_scope() as session:
+        team, rnd = _round(session, user.id, number)
+        lineup.clear(session, team, rnd, _now())
     return Response(status_code=204)
 
 

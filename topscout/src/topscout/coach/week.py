@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.prediction import points as prediction_points_for
-from topscout.coach import explain, news_feed, results, teams
+from topscout.coach import explain, lineup, news_feed, results, teams
 from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
 from topscout.notify import news as newsfeed
@@ -160,23 +160,26 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
              "role": slots.get(p), "captain": p == sel.captain_player_id}
             for p in squad
         ]  # fmt: skip
-        matches = None
-        if rec is not None and rec.status == "ok" and slots:
-            matches = (
-                set(rec.starters) == {p for p, r in slots.items() if r == "xi"}
-                and set(rec.bench) == {p for p, r in slots.items() if r == "bench"}
-                and rec.captain_player_id == sel.captain_player_id
-            )
+        judged = lineup.advice(session, team, rnd, sel)
+        cmp = lineup.compare(session, rnd, team.season_id, sel, judged, points=False)
         out["selection"] = {
             "status": sel.status,
             "source": sel.source,
             "submitted_at": sel.submitted_at,
             "locked_at": sel.locked_at,
+            "updated_at": sel.updated_at,
             "roles_known": bool(slots),
             "players": sorted(lines, key=_order),
             "prediction": sel.prediction,
-            "matches_recommendation": matches,
-        }
+            # The lineup, captain and prediction all equal the advice (None: no advice).
+            "matches_recommendation": cmp["same"] if cmp else None,
+            "differences": _named(session, cmp, info, team.season_id, now),
+            # Entered by hand, then the advice changed ("Nieuw advies gebruiken").
+            "advice_changed": bool(
+                sel.source == "manual" and cmp and not cmp["same"]
+                and judged.created_at > sel.updated_at
+            ),
+        }  # fmt: skip
     out["availability"] = _availability(session, squad, info, now)
     out["last_round"] = _last_result(session, team, now)
     if newsfeed.visible_to(session, user_id):
@@ -330,6 +333,9 @@ def _last_result(session, team, now) -> dict | None:
         return None
     num = lambda v: float(v) if v is not None else None  # noqa: E731
     rnd = session.get(m.Round, sel.round_id)
+    entered = bool(lineup.roles_of(session, sel))
+    toto, extra = prediction_points_for(teams.ruleset_for(session, rnd.season_id))
+    motw = match_of_the_week(session, rnd)
     return {
         "round": rnd.number,
         "status": sel.status,
@@ -342,6 +348,41 @@ def _last_result(session, team, now) -> dict | None:
         "recommended_points": num(sel.recommended_points),
         "recommended_prediction_points": sel.recommended_prediction_points,
         "advice": _past_advice(session, team, sel, rnd),
+        "entered": entered,
+        "source": sel.source if entered else None,
+        # The entered prediction on the score so far, like the advice's (`advice`).
+        "prediction_points_live": results.prediction_score(
+            sel.prediction, motw, toto, extra, live=True
+        )
+        if entered
+        else None,
+        "differences": _named(
+            session,
+            lineup.compare(
+                session,
+                rnd,
+                team.season_id,
+                sel,
+                lineup.advice(session, team, rnd, sel),
+                points=True,
+            ),
+            {},
+            team.season_id,
+            rnd.deadline_at,
+        ),
+    }
+
+
+def _named(session, cmp: dict | None, info: dict, season_id: int, at: datetime) -> dict | None:
+    """A comparison (`lineup.compare`) with each player's name, club and position."""
+    if cmp is None:
+        return None
+    missing = [p["player_id"] for p in cmp["players"] if p["player_id"] not in info]
+    names = {**_names(session, missing, at, season_id), **info}
+    unknown = {"name": "?", "club": None, "position": "?"}
+    return {
+        **cmp,
+        "players": [{**p, **names.get(p["player_id"], unknown)} for p in cmp["players"]],
     }
 
 
@@ -355,26 +396,13 @@ def _past_advice(
     if rec is None or rec.status != "ok":
         return None
     rules = teams.ruleset_for(session, rnd.season_id)
-    factor = rules.captain_factor_for(rnd.number)
-    pts = results.round_points(session, rnd)
     ids = [*rec.starters, *rec.bench]
     meta = _names(session, ids, rnd.deadline_at, team.season_id)
-    club_of = {
-        p: lst.club_id
-        for p, lst in teams.listings_for(session, team.season_id, ids, rnd.deadline_at).items()
-    }
-    fixtures = session.scalars(select(m.Fixture).where(m.Fixture.round_id == rnd.id)).all()
-    pending = {
-        c for f in fixtures if f.status != "played" for c in (f.home_club_id, f.away_club_id)
-    }
+    counted = results.counter(session, rnd, team.season_id, ids)
 
     def line(pid: int, role: str) -> dict:
         captain = pid == rec.captain_player_id
-        weight = rules.bench_weight if role == "bench" else factor if captain else 1
-        raw = pts.get(pid)
-        if raw is None and club_of.get(pid) not in pending:
-            raw = 0  # his club played (or had no match) and he did not score
-        points = None if raw is None else float(raw * weight)
+        points = counted(pid, role, captain)
         return {"player_id": pid, **meta[pid], "role": role, "captain": captain, "points": points}
 
     pos = {"GK": 0, "DEF": 1, "MID": 2, "FWD": 3}
@@ -394,3 +422,68 @@ def _past_advice(
         "live": scored and motw.status != "played",
         "prediction_points": results.prediction_score(rec.prediction, motw, toto, extra, live=True),
     }
+
+
+def lineup_view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> dict[str, Any]:
+    """`/opstelling/N`: the round's 18 with what was entered, else the advice to start
+    from, and the advice's own roles to mark the differences."""
+    sel = lineup.selection_of(session, team, rnd)
+    rec = lineup.advice(session, team, rnd, sel)
+    roles = lineup.roles_of(session, sel)
+    adv = lineup.advice_roles(rec) if rec else {}
+    entered = bool(roles)
+    ids = lineup.squad(session, team, rnd, sel, rec)
+    at = now if now < rnd.deadline_at else rnd.deadline_at
+    info = _names(session, ids, at, team.season_id)
+    captain = sel.captain_player_id if entered else rec.captain_player_id if rec else None
+    xp = rec.detail.get("players", {}) if rec else {}
+    players = [
+        {"player_id": p, **info[p], "role": roles.get(p) or adv.get(p), "captain": p == captain,
+         "advice_role": adv.get(p), "advice_captain": bool(rec) and p == rec.captain_player_id,
+         "xp": xp.get(str(p), {}).get("xp")}
+        for p in ids
+    ]  # fmt: skip
+    motw = match_of_the_week(session, rnd)
+    clubs = dict(session.execute(select(m.Club.id, m.Club.short_name)).all())
+    score = lambda pred: {"home": pred["home"], "away": pred["away"]} if pred else None  # noqa: E731
+    return {
+        "round": rnd.number,
+        "deadline_at": rnd.deadline_at,
+        "deadline_passed": now >= rnd.deadline_at,
+        "entered": entered,
+        "source": sel.source if entered else None,
+        "updated_at": sel.updated_at if entered else None,
+        "has_advice": rec is not None,
+        "players": sorted(players, key=_order),
+        "prediction": score(sel.prediction if entered else rec.prediction if rec else None),
+        "advice_prediction": score(rec.prediction) if rec else None,
+        "match": {
+            "home_club": clubs.get(motw.home_club_id, "?"),
+            "away_club": clubs.get(motw.away_club_id, "?"),
+            "kickoff_at": motw.kickoff_at,
+        }
+        if motw
+        else None,
+        "differences": _named(
+            session,
+            lineup.compare(session, rnd, team.season_id, sel, rec, points=False),
+            info,
+            team.season_id,
+            at,
+        ),
+    }
+
+
+def history_view(session: Session, team: m.Team, now: datetime) -> dict[str, Any]:
+    """`/rondes`: every played round, the user's points next to the advice's."""
+    out = lineup.history(session, team, now)
+    rounds = {
+        r.number: r
+        for r in session.scalars(select(m.Round).where(m.Round.season_id == team.season_id))
+    }
+    for row in out["rounds"]:
+        row["differences"] = _named(
+            session, row["differences"], {}, team.season_id, rounds[row["round"]].deadline_at
+        )
+    out["season"] = session.get(m.Season, team.season_id).slug
+    return out

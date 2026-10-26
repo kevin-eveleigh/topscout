@@ -35,8 +35,8 @@ from topscout.projections import live
 @dataclass(frozen=True)
 class Checked:
     player_id: int
-    source: str  # sync | advice
-    synced_at: datetime | None  # when the sync that set him arrived
+    source: str  # sync | manual | advice
+    synced_at: datetime | None  # when the sync (or the entry) that set him arrived
     xi: list[int]
 
 
@@ -64,7 +64,11 @@ def checked(session: Session, team: m.Team, rnd: m.Round) -> Checked | None:
             m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
         )
     )
-    synced = sel is not None and sel.source == "sync" and sel.locked_at is not None
+    # A sync counts from after the deadline; a lineup entered by hand (coach/lineup.py)
+    # whenever it was entered: it is the user's own word.
+    synced = sel is not None and (
+        (sel.source == "sync" and sel.locked_at is not None) or sel.source == "manual"
+    )
     xi: list[int] = []
     if synced:
         xi = list(
@@ -80,7 +84,8 @@ def checked(session: Session, team: m.Team, rnd: m.Round) -> Checked | None:
     if not xi and ok:
         xi = list(rec.starters)
     if synced and sel.captain_player_id is not None:
-        return Checked(sel.captain_player_id, "sync", sel.locked_at, xi)
+        at = sel.locked_at if sel.source == "sync" else sel.updated_at
+        return Checked(sel.captain_player_id, sel.source, at, xi)
     if ok and rec.captain_player_id is not None:
         return Checked(rec.captain_player_id, "advice", None, xi)
     return None

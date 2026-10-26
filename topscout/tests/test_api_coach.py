@@ -109,6 +109,52 @@ def test_the_friend_onboarding_path(client, world):
     assert not client.get("/api/week").json()["recommendation"]["changed_since_seen"]
 
 
+def test_what_you_fielded(client, world):
+    """ "Advies gebruikt", an own lineup, a refused one, the rounds page and "Wissen"."""
+    uid = sign_in(client)
+    client.post("/api/sync", json={"payload": cw.payload(world, 5), "via": "bookmarklet"})
+    recommend_now(uid)
+    entry = client.post("/api/rounds/5/lineup/advice")
+    assert entry.status_code == 200, entry.text
+    body = entry.json()
+    assert body["entered"] and body["source"] == "manual" and body["differences"]["same"]
+    assert len(body["players"]) == 18 and not body["deadline_passed"]
+    week = client.get("/api/week").json()
+    assert week["selection"]["source"] == "manual" and week["selection"]["matches_recommendation"]
+
+    xi = [p["player_id"] for p in body["players"] if p["role"] == "xi"]
+    bench = [p["player_id"] for p in body["players"] if p["role"] == "bench"]
+    other = next(
+        p for p in xi if not any(q["captain"] and q["player_id"] == p for q in body["players"])
+    )
+    res = client.put(
+        "/api/rounds/5/lineup",
+        json={
+            "xi": xi,
+            "bench": bench,
+            "captain_player_id": other,
+            "prediction": {"home": 3, "away": 3},
+        },
+    )
+    assert res.status_code == 200, res.text
+    diff = res.json()["differences"]
+    assert not diff["same"] and diff["prediction"] is None  # no match of the week here
+    assert {p["player_id"] for p in diff["players"] if p["captain"]} == {other}
+
+    bad = client.put(
+        "/api/rounds/5/lineup", json={"xi": xi[:10], "bench": bench, "captain_player_id": other}
+    )
+    assert bad.status_code == 422 and "basisspelers" in bad.json()["detail"]
+    assert client.get("/api/rounds/6/lineup").status_code == 404  # after the next round
+
+    rounds = client.get("/api/rounds").json()
+    assert rounds["season"] and rounds["compared"] == 0
+    assert all(not r["entered"] for r in rounds["rounds"])  # rounds 1-4: nothing entered
+
+    assert client.delete("/api/rounds/5/lineup").status_code == 204
+    assert not client.get("/api/rounds/5/lineup").json()["entered"]
+
+
 def test_someone_elses_recommendation_is_not_theirs_to_mark(client, world):
     uid = sign_in(client, "a@example.nl")
     client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})
@@ -256,6 +302,8 @@ def test_me_shows_the_owners_invite_code(client, world):
 def test_coach_routes_need_a_session(client):
     for method, path in [("get", "/api/week"), ("get", "/api/me"), ("get", "/api/settings"),
                          ("post", "/api/sync"), ("get", "/api/players"),
-                         ("post", "/api/settings/import-token")]:  # fmt: skip
+                         ("post", "/api/settings/import-token"), ("get", "/api/rounds"),
+                         ("get", "/api/rounds/5/lineup"),
+                         ("post", "/api/rounds/5/lineup/advice")]:  # fmt: skip
         assert getattr(client, method)(path).status_code == 401, path
     assert {"https://www.scorito.com", "https://scorito.com"} == coach_api.SCORITO_ORIGINS

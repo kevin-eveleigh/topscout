@@ -301,7 +301,7 @@ def _apply(session, team, rnd, parsed: Parsed, row, now, duplicate) -> Applied:
         )
         session.add(selection)
         session.flush()
-    changed = _set_selection(session, selection, roster.id, roles, captain, parsed.prediction)
+    changed = set_selection(session, selection, roster.id, roles, captain, parsed.prediction)
     if changed or selection.status != status or selection.sync_id != row.id:
         selection.status = status
         selection.source = "sync"
@@ -325,7 +325,7 @@ def _apply(session, team, rnd, parsed: Parsed, row, now, duplicate) -> Applied:
     )
 
 
-def _set_selection(session, selection, roster_id, roles, captain, prediction) -> bool:
+def set_selection(session, selection, roster_id, roles, captain, prediction) -> bool:
     """Write the lineup into the selection; True when anything changed."""
     old = dict(
         session.execute(

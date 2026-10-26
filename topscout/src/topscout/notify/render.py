@@ -220,6 +220,8 @@ def captain(session, row, now):
     if row.context["source"] == "sync":
         synced = f" ({when(ck.synced_at)})" if ck.synced_at else ""
         which = f"Gecheckt: de kapitein uit je laatste sync{synced}."
+    elif row.context["source"] == "manual":
+        which = "Gecheckt: de kapitein die je in TopScout invulde."
     else:
         which = "Gecheckt: de kapitein uit het TopScout-advies (geen sync na de deadline)."
     name = esc(call.name)

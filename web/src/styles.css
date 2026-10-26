@@ -370,3 +370,63 @@ button.gs-cmp { cursor: pointer; }
 .gs-hint { font-size: 16px; font-weight: 600; }
 .gs-issue { color: var(--red); font-weight: 600; }
 .gs-done { margin-top: 8px; min-height: 44px; line-height: 44px; font-size: 15px; }
+
+/* What you fielded (docs/web.md, "Jouw opstelling", owner 2026-10-26): the advice/mine
+   switch and the bar under the dugout (A2), the editor on the same pitch (C1), the
+   difference table (B2) and "Alle rondes" (D1). */
+.lu-switch { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.seg button { min-height: 40px; padding: 0 12px; border: 0; background: none; font-size: 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); font-weight: 600; }
+.lu-link { background: none; border: 0; color: var(--accent); font-weight: 600; min-height: 44px; padding: 0 2px; cursor: pointer; white-space: nowrap; }
+.lu-link.on-dark { color: #8fd4a5; min-height: 0; padding: 0; }
+.lu-diffs { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
+.lu-diffs li { padding: 2px 0; }
+.lu-diffs b { color: var(--fg); font-weight: 600; }
+.lu-q { color: var(--muted); font-size: 14px; }
+.lu-links { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; }
+.lu-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.btn.compact { min-height: 44px; line-height: 44px; font-size: 15px; }
+.confirm-bar {
+  background: #1f2a22; color: #d7e6da; border-radius: 0 0 16px 16px; margin-top: -10px;
+  padding: 10px 12px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.confirm-bar > span { flex: 1 0 100%; font-size: 14px; }
+.confirm-bar .when { color: #8fae98; }
+.confirm-bar .btn { flex: 1; width: auto; }
+.confirm-bar .btn.secondary { background: transparent; color: #d7e6da; border-color: #4b5b4f; }
+.token.diff .tag-name { background: #fbf0d6; color: #6b4a00; }
+.token.dim { opacity: 0.35; cursor: default; }
+.token.target .kit::after { content: ""; position: absolute; inset: -5px -7px; border: 2px dashed #fff; border-radius: 10px; }
+.lu-status { font-size: 14px; background: var(--accent-soft); border-radius: 10px; padding: 8px 10px; margin: 0; }
+.sheet { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+.sheet b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pred { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pred > span:first-child { white-space: nowrap; font-weight: 600; }
+.stepper { display: inline-flex; align-items: center; gap: 2px; }
+.stepper button { width: 40px; height: 44px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; font-size: 18px; cursor: pointer; }
+.stepper button:disabled { opacity: 0.4; cursor: default; }
+.stepper b { width: 28px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+.savebar {
+  position: sticky; bottom: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--line);
+  margin: 16px -16px 0; padding: 10px 16px max(14px, env(safe-area-inset-bottom));
+}
+.savebar > span { display: block; margin-bottom: 8px; }
+.savebar .bad { color: var(--red); font-weight: 600; font-size: 14px; }
+.delta { font-weight: 700; font-variant-numeric: tabular-nums; }
+.delta.up { color: var(--accent); } .delta.down { color: var(--red); } .delta.eq { color: var(--muted); }
+.hsum { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.hsum-line { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; }
+.hsum .big { font-size: 30px; font-weight: 800; }
+.htable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 12px; }
+.htable th { text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.htable th:first-child, .htable td:first-child { text-align: left; }
+.htable td { text-align: right; padding: 0 4px; height: 48px; border-bottom: 1px solid var(--line); }
+.htable tr.open td { border-bottom: 0; }
+.htable td.exp { height: auto; text-align: left; padding: 0 0 10px; }
+.htable a { display: inline-flex; align-items: center; min-height: 44px; }
+.row-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; min-height: 44px; cursor: pointer; }
+.same { font-size: 12px; color: var(--accent); font-weight: 600; margin-left: 6px; }
+.miss { color: var(--faint); }
+.more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.savebar.in-tabs { bottom: calc(49px + env(safe-area-inset-bottom)); }

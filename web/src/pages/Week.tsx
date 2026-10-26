@@ -1,13 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { PlayerLine, Week } from "../api/client";
 import { api, unwrap } from "../api/client";
-import { useEmailReminders, useLinkTelegram, useMe, useWeek } from "../api/hooks";
+import { useAdviceUsed, useEmailReminders, useLineup, useLinkTelegram, useMe, useWeek } from "../api/hooks";
+import { Delta, DiffTable } from "../components/Compare";
 import { Shirt } from "../components/Shirt";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 import { planLink } from "../goldenSubs";
+import { describe, surname } from "../lineup";
+import { LineupEditor } from "./Lineup";
 import { Opstellingsnieuws, reportsLabel } from "./WeekNews";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
@@ -54,8 +58,7 @@ export function WeekPage() {
           <News week={data} />
           {rec ? (
             rec.status === "ok" ? (
-              <Advice players={rec.players} round={data.round} selected={selected} onPick={pick}
-                      reports={data.news?.counts} />
+              <YourLineup week={data} selected={selected} onPick={pick} />
             ) : (
               <p className="notice warn" role="status">
                 Met je huidige selectie is geen geldige opstelling mogelijk (bijvoorbeeld te weinig
@@ -220,25 +223,19 @@ function lineupNote(notes: string[]): string {
   return `${kind === "confirmed" ? "bevestigd" : "voorspeld"}: ${r}`;
 }
 
-/** "Stijn van Gassel" -> "van Gassel": the surname, as on a shirt. */
-function surname(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return parts.length > 1 ? parts.slice(1).join(" ") : name;
-}
-
 function status(p: PlayerLine): "red" | "amber" | null {
   const t = tags(p);
   if (t.some((x) => x.tone === "red")) return "red";
   return t.length ? "amber" : null;
 }
 
-function Token({ p, selected, onSelect, small = false }: {
-  p: PlayerLine; selected: boolean; onSelect: () => void; small?: boolean;
+function Token({ p, selected, onSelect, small = false, diff = false }: {
+  p: PlayerLine; selected: boolean; onSelect: () => void; small?: boolean; diff?: boolean;
 }) {
   const dot = status(p);
   return (
-    <button className={`token${small ? " small" : ""}`} aria-pressed={selected} onClick={onSelect}
-            aria-label={`${p.name}, ${p.club ?? ""}, ${num(p.xp)} verwachte punten${p.captain ? ", kapitein" : ""}`}>
+    <button className={`token${small ? " small" : ""}${diff ? " diff" : ""}`} aria-pressed={selected} onClick={onSelect}
+            aria-label={`${p.name}, ${p.club ?? ""}, ${num(p.xp)} verwachte punten${p.captain ? ", kapitein" : ""}${diff ? ", anders dan het advies" : ""}`}>
       <span className="kit">
         <Shirt club={p.club} size={small ? 36 : 46} />
         {p.captain && <span className="cap on-kit" aria-hidden="true">C</span>}
@@ -433,9 +430,112 @@ const LINES = ["FWD", "MID", "DEF", "GK"] as const;
 
 /** The advice on a pitch: the XI in formation (forwards at the top), the bench and the
  * tribune below. Tap a player for the why. */
-function Advice({ players, round, selected, onPick: pick, reports }: {
+/** The advice on the pitch, and what you fielded in Scorito (A2 with the C1 editor, owner
+ * 2026-10-26): a bar under the dugout asks whether it stands like this in Scorito; once
+ * entered, a switch shows your own lineup on the same pitch (amber: not as advised), and
+ * "Anders…" or "Wijzigen" turns the pitch into the editor, in place. */
+export function YourLineup({ week, selected, onPick }: {
+  week: Week; selected: number | null; onPick: (id: number) => void;
+}) {
+  const rec = week.recommendation!;
+  const sel = week.selection;
+  const entered = !!sel?.roles_known;
+  const [view, setView] = useState<"advice" | "mine">("advice");
+  const [editing, setEditing] = useState(false);
+  const used = useAdviceUsed();
+  const lineup = useLineup(editing ? week.round : null);
+  const round = week.round!;
+
+  if (editing) {
+    return (
+      <section>
+        <div className="pitch-head">
+          <h3 className="section-title" style={{ margin: 0 }}>Jouw opstelling ronde {round}</h3>
+        </div>
+        {lineup.data ? (
+          <LineupEditor key={lineup.data.updated_at ?? "new"} data={lineup.data} inTabs
+                        onDone={() => { setEditing(false); setView("mine"); }} onCancel={() => setEditing(false)} />
+        ) : lineup.isError ? (
+          <p className="notice error" role="alert">{lineup.error.message}</p>
+        ) : (
+          <div className="skeleton" style={{ height: 320 }} aria-busy="true" />
+        )}
+      </section>
+    );
+  }
+
+  const mine = entered && view === "mine";
+  const roles = new Map((sel?.players ?? []).map((p) => [p.player_id, p]));
+  const players: PlayerLine[] = mine
+    ? rec.players.map((p) => ({ ...p, role: roles.get(p.player_id)?.role ?? "tribune",
+                                captain: !!roles.get(p.player_id)?.captain }))  // fmt: skip
+    : rec.players;
+  const diff = mine ? new Set(sel?.differences?.players.map((p) => p.player_id)) : undefined;
+  const lines = sel?.differences ? describe(sel.differences) : [];
+  const n = lines.length;
+  const head = entered && (
+    <div className="lu-switch">
+      <div className="seg" role="group" aria-label="Welke opstelling">
+        <button aria-pressed={!mine} onClick={() => setView("advice")}>Advies</button>
+        <button aria-pressed={mine} onClick={() => setView("mine")}>Mijn opstelling</button>
+      </div>
+      <button className="lu-link" onClick={() => setEditing(true)}>Wijzigen</button>
+    </div>
+  );
+  const adviceUsed = () => used.mutate(round, { onSuccess: () => setView("advice") });
+  let bar: ReactNode;
+  if (mine) {
+    bar = n > 0 && (
+      <ul className="lu-diffs">
+        {lines.map((l) => (
+          <li key={l.label + l.mine}>{l.label}: <b>{l.mine}</b>{l.advice && ` i.p.v. ${l.advice}`}</li>
+        ))}
+      </ul>
+    );
+  } else if (!entered) {
+    bar = (
+      <div className="confirm-bar">
+        <span>Staat dit zo in Scorito?</span>
+        <button className="btn compact" disabled={used.isPending} onClick={adviceUsed}>Ja, opgesteld</button>
+        <button className="btn secondary compact" onClick={() => setEditing(true)}>Anders…</button>
+      </div>
+    );
+  } else if (sel?.advice_changed) {
+    bar = (
+      <div className="confirm-bar">
+        <span>Het advies is gewijzigd nadat je je opstelling invulde.</span>
+        <button className="btn compact" disabled={used.isPending} onClick={adviceUsed}>Nieuw advies gebruiken</button>
+        <button className="btn secondary compact" onClick={() => setEditing(true)}>Wijzigen</button>
+      </div>
+    );
+  } else {
+    const how = sel?.source === "sync" ? "Gesynct uit Scorito" : "Zo opgesteld in Scorito";
+    bar = (
+      <div className="confirm-bar">
+        <span>
+          {sel?.matches_recommendation ? `✓ ${how}` : `Je stelde anders op: ${n} ${n === 1 ? "verschil" : "verschillen"}`}
+          {sel?.updated_at && <span className="when"> · {stamp(sel.updated_at)}</span>}
+          {!sel?.matches_recommendation && (
+            <> · <button className="lu-link on-dark" onClick={() => setView("mine")}>Bekijk</button></>
+          )}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <Advice players={players} round={week.round} selected={selected} onPick={onPick}
+            reports={week.news?.counts} title={mine ? "Mijn opstelling" : undefined} diff={diff} head={head}>
+      {mine && n > 0 && <p className="faint" style={{ margin: "8px 0 0" }}>Amber: anders dan het advies.</p>}
+      {bar}
+      {used.isError && <p className="notice error" role="alert">{used.error.message}</p>}
+    </Advice>
+  );
+}
+
+function Advice({ players, round, selected, onPick: pick, reports, title, diff, head, children }: {
   players: PlayerLine[]; round: number | null; selected: number | null; onPick: (id: number) => void;
-  reports?: Record<string, number>;
+  reports?: Record<string, number>; title?: string; diff?: Set<number>; head?: ReactNode;
+  children?: ReactNode;
 }) {
   const xi = players.filter((p) => p.role === "xi");
   const bench = players.filter((p) => p.role === "bench");
@@ -447,14 +547,16 @@ function Advice({ players, round, selected, onPick: pick, reports }: {
   return (
     <section>
       <div className="pitch-head">
-        <h3 className="section-title" style={{ margin: 0 }}>Advies opstelling{round !== null && ` ronde ${round}`}</h3>
+        <h3 className="section-title" style={{ margin: 0 }}>{title ?? "Advies opstelling"}{round !== null && ` ronde ${round}`}</h3>
         <span className="faint">Formatie {formation}</span>
       </div>
+      {head}
       <div className="pitch">
         {LINES.map((pos) => (
           <div key={pos} className="pitch-line">
             {byLine(pos).map((p) => (
-              <Token key={p.player_id} p={p} selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+              <Token key={p.player_id} p={p} selected={selected === p.player_id} onSelect={() => pick(p.player_id)}
+                     diff={diff?.has(p.player_id)} />
             ))}
           </div>
         ))}
@@ -464,16 +566,19 @@ function Advice({ players, round, selected, onPick: pick, reports }: {
         <div className="dugout-title">Bank <span>telt 50%</span></div>
         <div className="pitch-line">
           {bench.map((p) => (
-            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)}
+                   diff={diff?.has(p.player_id)} />
           ))}
         </div>
         <div className="dugout-title">Tribune</div>
         <div className="pitch-line">
           {tribune.map((p) => (
-            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)} />
+            <Token key={p.player_id} p={p} small selected={selected === p.player_id} onSelect={() => pick(p.player_id)}
+                   diff={diff?.has(p.player_id)} />
           ))}
         </div>
       </div>
+      {children}
       <p className="faint" style={{ margin: "8px 0 0" }}>
         Toont de verwachte punten per speler, klik op een speler voor meer informatie.
       </p>
@@ -647,23 +752,60 @@ function GoldenSubs({ week }: { week: Week }) {
   );
 }
 
-function LastRound({ week }: { week: Week }) {
+/** The round just played (B2, owner 2026-10-26): your points next to the advice's and,
+ * when you fielded something else, only the players where the difference was. Nothing
+ * entered: the advice's score and "Wat stelde jij op?". */
+export function LastRound({ week }: { week: Week }) {
+  const used = useAdviceUsed();
   const last = week.last_round;
   if (!last || last.recommended_points === null) return null;
   const done = last.done;
   // The prediction counts on the score so far while its match is on.
   const predictionPoints = last.advice ? (last.advice.prediction_points ?? null) : last.recommended_prediction_points;
   const total = last.recommended_points + (predictionPoints ?? 0);
+  const minePrediction = last.prediction_points_live ?? last.prediction_points ?? null;
+  const mine = last.entered && last.points_actual !== null ? last.points_actual + (minePrediction ?? 0) : null;
+  const pending = !done && " (nog niet alle wedstrijden gespeeld)";
+  const strong = (v: number) => <b style={{ color: "var(--fg)" }}>{num(v, v % 1 ? 1 : 0)}</b>;
+  const cmp = last.differences;
   return (
     <section>
       <h3 className="section-title">{done ? "Vorige ronde" : "Huidige ronde"}</h3>
-      <p className="muted" style={{ margin: 0 }}>
-        Ronde {last.round}: het advies scoorde <b style={{ color: "var(--fg)" }}>{num(total, total % 1 ? 1 : 0)}</b> punten
-        {!done && " (nog niet alle wedstrijden gespeeld)"}
-      </p>
+      {mine === null ? (
+        <>
+          <p className="muted" style={{ margin: 0 }}>
+            Ronde {last.round}: het advies scoorde {strong(total)} punten{pending}
+          </p>
+          <p className="lu-q" style={{ margin: "8px 0" }}>Wat stelde jij op?</p>
+          <div className="btn-row">
+            <button className="btn compact" disabled={used.isPending} onClick={() => used.mutate(last.round)}>
+              Advies gebruikt
+            </button>
+            <Link className="btn secondary compact" to={`/opstelling/${last.round}`}>Invullen</Link>
+          </div>
+          {used.isError && <p className="notice error" role="alert">{used.error.message}</p>}
+        </>
+      ) : cmp?.same ? (
+        <p className="muted" style={{ margin: 0 }}>
+          Ronde {last.round}: je gebruikte het advies · {strong(mine)} punten{pending}
+        </p>
+      ) : (
+        <>
+          <p className="muted" style={{ margin: 0 }}>
+            Ronde {last.round}: jij scoorde {strong(mine)}, het advies {strong(total)} · <Delta v={mine - total} />{pending}
+          </p>
+          {cmp && (
+            <DiffTable cmp={cmp} delta={mine - total} prediction={{ mine: minePrediction, advice: predictionPoints }} />
+          )}
+        </>
+      )}
       {last.advice && (
         <PastAdviceList advice={last.advice} total={total} />
       )}
+      <p className="lu-links">
+        <Link to="/rondes">Alle rondes →</Link>
+        {mine !== null && <Link to={`/opstelling/${last.round}`}>Wijzigen</Link>}
+      </p>
     </section>
   );
 }
