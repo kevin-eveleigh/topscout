@@ -58,7 +58,10 @@ Top to bottom (owner's order):
    for a start and for a sub appearance; and the final sum. Only point types that count
    for his position appear.
 4. **Kapitein en voorspelling**: captain (x2 or x3), expected total, and the match of
-   the week with the pick (no points blurb).
+   the week with the pick (no points blurb). In a super-captain round (x3; owner,
+   2026-10-26) the section is "Superkapitein en voorspelling", its panel is outlined in
+   the accent, a line says "Superkapitein-weekend · je kapitein telt deze ronde ×3 in
+   plaats van ×2", and the label reads "superkapitein ×3".
    **Opstellingsnieuws** (slice 7, `docs/designs/news-layer.md` DR1-DR18): what club-close
    outlets report about your own players' availability and role, read by an LLM into
    quoted claims that code checks. Only while the news layer is open to you

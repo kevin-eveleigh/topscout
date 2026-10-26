@@ -481,16 +481,24 @@ function Advice({ players, round, selected, onPick: pick, reports }: {
   );
 }
 
-function CaptainAndPrediction({ week, selected, onPick }: {
+export function CaptainAndPrediction({ week, selected, onPick }: {
   week: Week; selected: number | null; onPick: (id: number) => void;
 }) {
   const rec = week.recommendation!;
   const captain = rec.players.find((p) => p.captain);
   const pred = rec.prediction;
+  const factor = rec.captain_factor ?? week.captain_factor;
+  // A super-captain round (the captain counts more than double) gets a marked panel.
+  const isSuper = factor !== null && factor !== undefined && factor > 2;
   return (
     <section>
-      <h3 className="section-title">Kapitein en voorspelling</h3>
-      <div className="panel">
+      <h3 className="section-title">{isSuper ? "Superkapitein en voorspelling" : "Kapitein en voorspelling"}</h3>
+      <div className={isSuper ? "panel super" : "panel"}>
+        {isSuper && (
+          <p className="super-note">
+            <b>Superkapitein-weekend</b> · je kapitein telt deze ronde ×{factor} in plaats van ×2
+          </p>
+        )}
         <div className="split">
           <div className="big">
             {captain ? (
@@ -499,7 +507,7 @@ function CaptainAndPrediction({ week, selected, onPick }: {
                 {captain.name}
               </button>
             ) : "–"}
-            <span className="muted" style={{ display: "block", fontSize: 13, fontWeight: 400 }}>kapitein ×{rec.captain_factor ?? week.captain_factor}</span>
+            <span className="muted" style={{ display: "block", fontSize: 13, fontWeight: 400 }}>{isSuper ? "superkapitein" : "kapitein"} ×{factor}</span>
           </div>
           <div className="muted">Totaal verwacht: <b className="num" style={{ color: "var(--fg)", fontSize: 18 }}>{num(rec.expected_points)}</b></div>
         </div>

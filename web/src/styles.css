@@ -131,6 +131,10 @@ h2 { font-size: 20px; margin: 0 0 6px; }
 .panel .split { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .panel .sub { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; color: var(--muted); }
 .panel .sub b { color: var(--fg); }
+/* Super-captain round: the captain section is outlined in the accent so it isn't missed. */
+.panel.super { border: 2px solid var(--accent); background: var(--accent-soft); }
+.panel.super .sub { border-top-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.super-note { margin: 0 0 8px; font-size: 14px; color: var(--accent); }
 
 .footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
 
