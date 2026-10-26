@@ -981,14 +981,20 @@ export interface components {
             captain: boolean;
             /** Club */
             club: string | null;
+            /** Fixtures */
+            fixtures?: components["schemas"]["FixtureLine"][];
             /** Name */
             name: string;
+            /** P Start */
+            p_start?: number | null;
             /** Player Id */
             player_id: number;
             /** Position */
             position: string;
             /** Role */
             role: string | null;
+            /** Vs Normal */
+            vs_normal?: number | null;
             /** Xp */
             xp?: number | null;
         };

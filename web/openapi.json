@@ -1453,9 +1453,27 @@
       ],
       "title": "Club"
      },
+     "fixtures": {
+      "items": {
+       "$ref": "#/components/schemas/FixtureLine"
+      },
+      "title": "Fixtures",
+      "type": "array"
+     },
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "p_start": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P Start"
      },
      "player_id": {
       "title": "Player Id",
@@ -1475,6 +1493,17 @@
        }
       ],
       "title": "Role"
+     },
+     "vs_normal": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vs Normal"
      },
      "xp": {
       "anyOf": [

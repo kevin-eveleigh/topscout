@@ -4,7 +4,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import type { Schemas } from "../api/client";
 import { useClearLineup, useLineup, useRuleset, useSaveLineup } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
-import { num, stamp } from "../format";
+import { ShirtLegend, ShirtRows } from "../components/ShirtRows";
+import { stamp } from "../format";
 import type { Bounds, LineupPlayer, Role, Roles, Score } from "../lineup";
 import { compare, describe, formation, surname, swap } from "../lineup";
 
@@ -145,9 +146,10 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
         )}
       </p>
       <div className="pitch-head" style={{ marginTop: 8 }}>
-        <span className="faint">Amber: anders dan het advies</span>
+        <span className="faint">Amber naam: anders dan het advies</span>
         <span className="faint">Formatie {formation(players, roles)}</span>
       </div>
+      <ShirtLegend />
       <div className="pitch">
         {LINES.map((pos) => (
           <div key={pos} className="pitch-line">
@@ -228,7 +230,7 @@ function SwapToken({ p, small, captain, diff, selected, target, dim, onTap }: {
         {captain && <span className="cap on-kit" aria-hidden="true">C</span>}
       </span>
       <span className="tag-name">{surname(p.name)}</span>
-      <span className="tag-xp">{num(p.xp)}</span>
+      <ShirtRows xp={p.xp} start={p.p_start} fixtures={p.fixtures ?? []} vsNormal={p.vs_normal} />
     </button>
   );
 }

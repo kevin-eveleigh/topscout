@@ -8,6 +8,7 @@ import { api, unwrap } from "../api/client";
 import { useAdviceUsed, useEmailReminders, useLineup, useLinkTelegram, useMe, useWeek } from "../api/hooks";
 import { Delta, DiffTable } from "../components/Compare";
 import { Shirt } from "../components/Shirt";
+import { matchBand, ShirtLegend, ShirtRows, signedPct } from "../components/ShirtRows";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 import { planLink } from "../goldenSubs";
 import { describe, surname } from "../lineup";
@@ -223,6 +224,12 @@ function lineupNote(notes: string[]): string {
   return `${kind === "confirmed" ? "bevestigd" : "voorspeld"}: ${r}`;
 }
 
+/** The points if he starts in this match against his normal match (the detail's ±). */
+function vsNormal(p: PlayerLine): number | null {
+  const b = p.breakdown;
+  return b && b.normal_start ? b.pts_start / b.normal_start - 1 : null;
+}
+
 function status(p: PlayerLine): "red" | "amber" | null {
   const t = tags(p);
   if (t.some((x) => x.tone === "red")) return "red";
@@ -242,7 +249,8 @@ function Token({ p, selected, onSelect, small = false, diff = false }: {
         {dot && <span className={`flag ${dot}`} aria-hidden="true" />}
       </span>
       <span className="tag-name">{surname(p.name)}</span>
-      <span className="tag-xp">{num(p.xp)}</span>
+      <ShirtRows xp={p.xp} start={p.breakdown?.start_chance ?? p.p_start} fixtures={p.fixtures ?? []}
+                 vsNormal={vsNormal(p)} />
     </button>
   );
 }
@@ -287,8 +295,7 @@ function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
     return <div ref={ref} className="detail pitch-detail" aria-live="polite">{head}{sub}</div>;
   }
   const none = Math.max(0, 1 - b.start_chance - b.sub_chance);
-  const vsNormal = b.normal_start ? b.pts_start / b.normal_start - 1 : 0;
-  const tone = vsNormal <= -0.1 ? "down" : vsNormal >= 0.1 ? "up" : "flat";
+  const vs = vsNormal(p) ?? 0;
   const seg = (v: number) => ({ width: `${Math.max(v * 100, v > 0 ? 6 : 0)}%` });
   return (
     <div ref={ref} className="detail pitch-detail" aria-live="polite">
@@ -315,7 +322,7 @@ function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
       {f && (
         <div className="matchline">
           <span>{f.home ? "Thuis" : "Uit"} tegen {f.opponent}{f.kickoff_at && <small>{when(f.kickoff_at)}</small>}</span>
-          <b className={tone}>{vsNormal >= 0 ? "+" : "−"}{Math.abs(Math.round(vsNormal * 100))}% t.o.v. normaal</b>
+          <b className={matchBand(vs)}>{signedPct(vs)} t.o.v. normaal</b>
         </div>
       )}
       {p.captain && (
@@ -550,6 +557,7 @@ function Advice({ players, round, selected, onPick: pick, reports, title, diff, 
         <h3 className="section-title" style={{ margin: 0 }}>{title ?? "Advies opstelling"}{round !== null && ` ronde ${round}`}</h3>
         <span className="faint">Formatie {formation}</span>
       </div>
+      <ShirtLegend />
       {head}
       <div className="pitch">
         {LINES.map((pos) => (
@@ -579,9 +587,6 @@ function Advice({ players, round, selected, onPick: pick, reports, title, diff, 
         </div>
       </div>
       {children}
-      <p className="faint" style={{ margin: "8px 0 0" }}>
-        Toont de verwachte punten per speler, klik op een speler voor meer informatie.
-      </p>
     </section>
   );
 }

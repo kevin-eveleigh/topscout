@@ -502,6 +502,9 @@ class LineupPlayer(BaseModel):
     advice_role: str | None
     advice_captain: bool
     xp: float | None = None
+    p_start: float | None = None
+    vs_normal: float | None = None  # points if he starts in this match against his normal one
+    fixtures: list[FixtureLine] = Field(default_factory=list)
 
 
 class MatchOfTheWeek(BaseModel):

@@ -436,11 +436,30 @@ def lineup_view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> 
     at = now if now < rnd.deadline_at else rnd.deadline_at
     info = _names(session, ids, at, team.season_id)
     captain = sel.captain_player_id if entered else rec.captain_player_id if rec else None
-    xp = rec.detail.get("players", {}) if rec else {}
+    detail = rec.detail.get("players", {}) if rec else {}
+    fixtures = _fixtures(session, detail.values())
+
+    def labels(p: int) -> dict:
+        """What the shirt's rows show, as on Deze week: xP, the start chance, and each
+        match with the points if he starts against his normal match (the detail's ±)."""
+        d = detail.get(str(p))
+        if not d:
+            return {}
+        b = explain.breakdown(session, d, info[p]["club"])
+        fx = [f for f in d.get("fixtures", []) if isinstance(f, dict) and f.get("id") in fixtures]
+        return {
+            "xp": d.get("xp"),
+            "p_start": b["start_chance"] if b else d.get("p_start"),
+            "vs_normal": b["pts_start"] / b["normal_start"] - 1
+            if b and b["normal_start"]
+            else None,
+            "fixtures": [_fixture_line(fixtures, f, info[p]["club"]) for f in fx],
+        }
+
     players = [
         {"player_id": p, **info[p], "role": roles.get(p) or adv.get(p), "captain": p == captain,
          "advice_role": adv.get(p), "advice_captain": bool(rec) and p == rec.captain_player_id,
-         "xp": xp.get(str(p), {}).get("xp")}
+         **labels(p)}
         for p in ids
     ]  # fmt: skip
     motw = match_of_the_week(session, rnd)

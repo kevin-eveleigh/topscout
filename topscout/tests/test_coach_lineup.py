@@ -203,3 +203,13 @@ def test_an_own_prediction_is_a_difference(session):
     cmp = lineup.compare(session, rnd, team.season_id, sel, rec, points=False)
     assert not cmp["same"] and cmp["players"] == []
     assert cmp["prediction"]["mine"] == {"home": 7, "away": 7}
+
+
+def test_the_editor_shows_what_deze_week_shows_on_a_shirt(session):
+    _, _, team, rnd, rec, now = advised(session)
+    view = week.lineup_view(session, team, rnd, now)
+    by_id = {p["player_id"]: p for p in view["players"]}
+    starter = by_id[rec.starters[0]]
+    assert starter["xp"] is not None and 0 <= starter["p_start"] <= 1
+    assert starter["fixtures"] and {"opponent", "home"} <= set(starter["fixtures"][0])
+    assert starter["vs_normal"] is None or starter["vs_normal"] > -1

@@ -44,10 +44,19 @@ Top to bottom (owner's order):
    reports the row is exactly as before.
 3. **Advies** on a pitch (owner, 2026-09-24: "more in the direction of Scorito", not a
    copy): the XI in formation, forwards at the top, each player as a shirt in his club's
-   colours with his surname and xp, a C badge for the captain and a red or amber dot
-   when something matters (out, doubtful, bench expected, not on the market). The
-   formation (e.g. 3-4-3) sits above the pitch. Bench (telt 50%) and tribune follow as
-   smaller shirts on a dark strip. **Tap a player** for the detail under the pitch
+   colours with a C badge for the captain and a red or amber dot when something matters
+   (out, doubtful, bench expected, not on the market). Under the shirt his surname and
+   two rows (B2, owner 2026-10-26: people kept asking what the numbers meant): **"xP
+   68,0 93%"**, the expected points and the start chance as coloured text (green from
+   70%, amber from 40%, red below), and **"vs AZ +7%"** ("bij AJA" away, "+1" for a
+   second match, "speelt niet" without one), the points if he starts in this match
+   against his normal match, the detail's "t.o.v. normaal" (green from +10%, red from
+   −10%, else grey). Five shirts side by side and the bench get slightly smaller type
+   so the rows fit at 375 px. The formation (e.g. 3-4-3) sits above the pitch, and under
+   the title the key: "xP verwachte punten · % kans op een basisplaats · vs/bij de
+   tegenstander, met ± t.o.v. een normale wedstrijd. Tik op een speler voor meer
+   informatie." Bench (telt 50%) and tribune follow as smaller shirts on a dark strip.
+   "Mijn opstelling" and the editor draw the same shirts. **Tap a player** for the detail under the pitch
    (variant B, owner 2026-09-25): a bar of start / invaller / speelt niet, the points in
    each case, "meestal tussen X en Y" (the model's own 10th-90th percentile, floored at
    0), the match against his normal match, and the captain's double. **"Hoe is dit

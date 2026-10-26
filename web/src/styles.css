@@ -214,7 +214,7 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 }
 .pitch-line { display: flex; justify-content: space-around; align-items: flex-start; gap: 2px; min-height: 92px; position: relative; z-index: 1; }
 .token {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 1 86px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 1 104px; min-width: 0;
   min-height: 44px; padding: 4px 2px; border: 0; background: none; cursor: pointer; border-radius: 10px;
   font: inherit; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
 }
@@ -226,12 +226,33 @@ textarea { min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .token .tag-name {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background: #fff; color: #1b1f1a; font-size: 12px; font-weight: 600; line-height: 1.5;
-  padding: 0 6px; border-radius: 6px 6px 0 0;
+  padding: 0 6px; border-radius: 6px;
 }
-.token .tag-xp {
-  background: #1b1f1a; color: #fff; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
-  line-height: 1.5; padding: 0 6px; border-radius: 0 0 6px 6px; min-width: 38px; text-align: center; margin-top: -2px;
+/* The two rows under the name (B2, owner 2026-10-26): "xP 68,0 93%" and "vs AZ +7%". */
+.token .info {
+  max-width: 100%; overflow: hidden; white-space: nowrap; margin-top: 2px; padding: 0 5px;
+  border-radius: 5px; background: rgba(0, 0, 0, .42); color: #fff; font-size: 10.5px; font-weight: 600;
+  line-height: 1.45; font-variant-numeric: tabular-nums;
 }
+.dugout .token .info { background: rgba(255, 255, 255, .12); }
+.token .info .k { font-weight: 500; opacity: .7; margin-right: 3px; }
+.token .info .start, .token .info .pct { margin-left: 4px; font-weight: 750; }
+.token .info .hi, .token .info .up { color: #8fe0a8; }
+.token .info .mid { color: #ffd34d; }
+.token .info .lo, .token .info .down { color: #ffa39c; }
+.token .info .flat { color: rgba(255, 255, 255, .6); }
+/* Five shirts side by side, and the bench's smaller shirts: tighter rows so they don't
+   run into each other at 375 px (measured: "xP 113,9 99%" five across, "bij AJA −31%"
+   on the bench). */
+.dugout .token .info { font-size: 9.5px; padding: 0 3px; letter-spacing: -0.2px; }
+.pitch-line:has(> :nth-child(5)) { gap: 1px; }
+.pitch-line:has(> :nth-child(5)) .token { padding: 4px 0; }
+.pitch-line:has(> :nth-child(5)) .token .info { font-size: 9px; padding: 0 2px; letter-spacing: -0.3px; }
+.pitch-line:has(> :nth-child(5)) .token .info .k { margin-right: 2px; }
+.pitch-line:has(> :nth-child(5)) .token .info .start,
+.pitch-line:has(> :nth-child(5)) .token .info .pct { margin-left: 2px; }
+.legend-top { font-size: 13px; color: var(--muted); margin: 0 0 8px; line-height: 1.4; }
+.legend-top b { color: var(--fg); font-weight: 650; }
 .token.small .tag-name { font-size: 11px; }
 .dugout { background: #1f2a22; border-radius: 0 0 16px 16px; padding: 8px 4px 10px; }
 .dugout .pitch-line { min-height: 80px; }
