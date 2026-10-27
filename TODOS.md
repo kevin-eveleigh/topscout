@@ -96,7 +96,9 @@ owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
   owner's rule a sync from before the deadline doesn't count as "what they fielded": such
   a user gets the advised captain checked. Settled (owner, 2026-10-19): syncs are rare
   (usually once, to load the squad), so the advised captain stays first unless there is
-  a sync after the deadline.
+  a sync after the deadline. Since 2026-10-26 a captain the user entered in TopScout
+  ("Jouw opstelling", whenever entered) counts too; check those messages say "de kapitein
+  die je in TopScout invulde".
 
 ## Ingest
 

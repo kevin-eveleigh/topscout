@@ -39,7 +39,7 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
 
 <main>
   <header class="page">
-    <div class="eyebrow">The product · weekly co-coach · live since 25 Sep 2026</div>
+    <div class="eyebrow">The product · weekly co-coach · live since 25 Sep 2026 · state 27 Oct 2026</div>
     <h1>The weekly co-coach</h1>
     <p class="lede">A friend gives TopScout their 18 players once. From then on it tells them, every round, which eleven to field, who to captain, what score to predict, and what changed about their players, on a phone-first web app and on Telegram.</p>
     <p class="muted">The app is in Dutch, like the game and the people who play it; Dutch terms are translated where they appear. The screens below are the design boards each screen was approved from, with real data in them; where the shipped screen moved on from its board, the caption says how.</p>
@@ -53,11 +53,12 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
     <ol class="week">
       <li><span class="when">Once</span><div><b>Join, sign in, give the 18</b><span class="d">An invite link, a sign-in link by email, then the squad: picked by hand on the phone, or synced from scorito.com with a bookmarklet in one click. TopScout never asks for a Scorito password.</span></div></li>
       <li><span class="when">Any day</span><div><b>The week page</b><span class="d">Fresh advice after every projection run, so it moves when prices, injuries or lineups do.</span></div></li>
+      <li><span class="when">Before the deadline</span><div><b>Say what they fielded</b><span class="d">One tap under the pitch if Scorito stands as advised, or swap players on the same pitch if not. Optional: a round with nothing entered stays unknown, never assumed to be the advice.</span></div></li>
       <li><span class="when">Any day</span><div><b>Injury alerts</b><span class="d">A Telegram message when one of their players is ruled out, becomes doubtful or is fit again, once per change.</span></div></li>
       <li><span class="when">Deadline day, 14:00</span><div><b>The nudge</b><span class="d">The whole advice in one message: XI by position, bench, tribune, captain and the match-of-the-week pick. <code>/advies</code> asks for it any time.</span></div></li>
       <li><span class="when">30 min before</span><div><b>The deadline alert</b><span class="d">For each of their players in the first match: starting, bench or out from the confirmed lineups, next to what the advice had him as.</span></div></li>
       <li><span class="when">After the deadline</span><div><b>The captain alert</b><span class="d">Scorito lets a captain be changed until his own match starts. If the captain is benched or missing, a message names a starting alternative whose match hasn't begun; if he starts, a short ✅.</span></div></li>
-      <li><span class="when">Monday</span><div><b>How the advice scored</b><span class="d">Last round's advice, scored on Scorito's official points.</span></div></li>
+      <li><span class="when">Monday</span><div><b>How it scored</b><span class="d">Last round's advice on Scorito's official points, next to what they fielded when they said so, with only the players that made the difference. Every round of the season sits on one page.</span></div></li>
       <li><span class="when">Locked stretch</span><div><b>Golden subs</b><span class="d">Whether a swap beats keeping the +250 bonus, and a calculator to try their own swaps and return dates.</span></div></li>
     </ol>
   </section>
@@ -71,14 +72,15 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
     <ol class="order">
       <li><strong>The round and its deadline</strong>, with a live countdown, and "verschoven, was …" (moved, was …) when the first match moves.</li>
       <li><strong>News about your players</strong>: who is out, doubtful or fit again, with reason and expected return.</li>
-      <li><strong>The advice on a pitch</strong>: the XI in formation as shirts in club colours, each with surname and expected points, a C for the captain and a status dot; bench (counts 50%) and tribune below.</li>
+      <li><strong>The advice on a pitch</strong>: the XI in formation as shirts in club colours, a C for the captain and a status dot; bench (counts 50%) and tribune below. Under each surname two labelled rows: <span class="nl">xP 68,0 93%</span> (expected points, and the start chance in green, amber or red) and <span class="nl">vs AZ +7%</span> (the opponent, and the points if he starts there against his normal match). A key above the pitch says what they mean, because friends kept asking.</li>
+      <li><strong>What you fielded</strong>: a bar under the pitch asks <span class="nl">Staat dit zo in Scorito?</span> (is this how it stands in Scorito?). "Ja, opgesteld" stores the advice; "Anders…" turns the pitch into an editor. Once entered, a switch shows their own lineup on the same pitch, differences in amber.</li>
       <li><strong>Captain and prediction</strong>: the captain (×2 or ×3) and the match-of-the-week score.</li>
       <li><strong>Opstellingsnieuws</strong> (lineup news): quoted media reports about their own players, from the <a href="news.html">news layer</a>; the owner sees it first.</li>
       <li><strong>Golden subs</strong> in the locked stretch, then <strong>last round</strong>, then how old the projections and the squad are.</li>
     </ol>
     <figure>
       <div class="shot"><img src="img/shot-week-v1.jpg" width="1280" height="1025" loading="lazy" alt="Design board with three directions for the week page on phone frames: A, a list with status first; B, the lineup on a green pitch; C, what changed since the last visit."></div>
-      <figcaption><strong>First round: three directions, with real data.</strong> A puts status first and lists the XI by line, B draws the lineup on a pitch, C leads with what changed since the last visit. A was the recommendation. All three still had an "Advies gebruikt" (advice used) button, which the review took out.</figcaption>
+      <figcaption><strong>First round: three directions, with real data.</strong> A puts status first and lists the XI by line, B draws the lineup on a pitch, C leads with what changed since the last visit. A was the recommendation. All three still had an "Advies gebruikt" (advice used) button, which the review took out. It came back on 26 October, as the bar under the pitch, once the owner wanted the history.</figcaption>
     </figure>
     <figure>
       <div class="shot"><img src="img/shot-week-v3.jpg" width="1280" height="1048" loading="lazy" alt="Approved week-page board: round 9 with its deadline, news about two players, the advised XI by position with expected points and one player opened for detail; beside it the first-visit screen asking which 18 players you have."></div>
@@ -106,7 +108,31 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
     </div>
     <figure>
       <div class="shot"><img src="img/golden-sub-board.jpg" width="1300" height="1059" loading="lazy" alt="Design board for the golden-sub calculator on three phone frames: a filled-in plan with an injured player's return round and the total against keeping; choosing a replacement from a list sorted by points; the comparison with a confirm sheet."></div>
-      <figcaption><strong>The board as reviewed on 17 October.</strong> A: a plan with two swaps, the injured Pepi's return guessed for round 14, and the verdict "−118 points: keeping is better". B: picking who comes in, with players the budget or club limit rules out greyed and explained. C: a search with the friend's own estimates, and a sheet that records the swap. In review the owner settled that a golden sub is always for the next round, so the shipped calculator dropped the per-swap round chips. "Ik heb dit gedaan" (I did this) records the swap: the one place TopScout is told what a friend did, because it changes the squad.</figcaption>
+      <figcaption><strong>The board as reviewed on 17 October.</strong> A: a plan with two swaps, the injured Pepi's return guessed for round 14, and the verdict "−118 points: keeping is better". B: picking who comes in, with players the budget or club limit rules out greyed and explained. C: a search with the friend's own estimates, and a sheet that records the swap. In review the owner settled that a golden sub is always for the next round, so the shipped calculator dropped the per-swap round chips. "Ik heb dit gedaan" (I did this) records the swap: the first place TopScout was told what a friend did, because it changes the squad.</figcaption>
+    </figure>
+  </section>
+
+  <section id="fielded">
+    <div class="head">
+      <span class="kicker">Jouw opstelling · what you fielded</span>
+      <h2>The advice against what was really fielded</h2>
+      <p class="muted">Until 26 October TopScout scored only its own advice: Scorito gives nothing back, and nobody syncs every round. Then the owner wanted the real comparison, round by round, and reversed the principle. A friend can now say what they fielded; TopScout keeps it next to the advice and scores both on the official points. Four pieces, three designs each, reviewed with the owner on 26 October.</p>
+    </div>
+    <figure>
+      <div class="shot"><img src="img/fielded-week.jpg" width="1280" height="1452" loading="lazy" alt="Design board with three ways to say what you fielded on the week page: A1 a panel after the captain with two buttons, A2 a bar under the pitch with a switch between the advice and your own lineup, A3 a to-do line under the deadline; under each, the states after confirming, after an own lineup, and after the advice changed."></div>
+      <figcaption><strong>On the week page, A2 shipped</strong> (the board's "my pick" badge was the designer's, A1): the question sits where the lineup is read, and an own lineup is drawn on the same pitch with the differences in amber. The owner combined it with C1 below: "Anders…" and "Wijzigen" turn this pitch into the editor in place, without leaving the page.</figcaption>
+    </figure>
+    <figure>
+      <div class="shot"><img src="img/fielded-editor.jpg" width="1280" height="1311" loading="lazy" alt="Design board with three editors for the lineup: tap a player and then the one to swap him with on the pitch; a list with a basis, bench and stands switch on every row; a list where a tapped player opens the players he can swap with."></div>
+      <figcaption><strong>The editor, C1 shipped.</strong> Tap a player, then the one to swap him with. A swap keeps 11 starters, 4 on the bench and 3 in the stands, so only the formation can break, and a partner that would break it is greyed with the reason ("dan 2 keepers in de basis"), as the golden-sub calculator greys a candidate. C2's switch per row passes through illegal states on every move; C3 is the calculator's own pattern but loses the picture of the formation.</figcaption>
+    </figure>
+    <figure>
+      <div class="shot"><img src="img/fielded-history.jpg" width="1280" height="1028" loading="lazy" alt="Design board with three history pages: a season summary with a table of rounds, a chart of the difference per round with a list, and a card per round."></div>
+      <figcaption><strong>Every round, D1 shipped.</strong> <span class="nl">Alle rondes</span>: the season's gap in large type, then a table of every round, yours against the advice; tap a round for where the difference was, or "Invullen" to fill in an old one. The comparison counts only finished rounds the friend entered, like for like. "Vorige ronde" on the week page took B2: one sentence and only the players that differed.</figcaption>
+    </figure>
+    <figure>
+      <div class="shot"><img src="img/shirt-labels.jpg" width="1280" height="1522" loading="lazy" alt="Design board comparing two versions of the labelled rows under each shirt: the start chance as a coloured pill, and the start chance as coloured text, on a 3-5-2 pitch at phone width."></div>
+      <figcaption><strong>What the numbers are, B2 shipped.</strong> Friends asked what the number under a shirt meant. Each shirt now has its surname and two rows, <span class="nl">xP 68,0 93%</span> and <span class="nl">vs AZ +7%</span>, with a key above the pitch. Earlier rounds tried pips for how hard a match is and an opponent's shirt as a badge; the owner chose the percentage from the player detail, and the start chance as coloured text over a filled pill. Five shirts side by side get slightly smaller type, measured so no row is cut at 375 px.</figcaption>
     </figure>
   </section>
 
@@ -116,7 +142,7 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
       <h2>What the product holds to</h2>
     </div>
     <div class="notes">
-      <div><b>Squad, not lineup</b><span class="muted">TopScout knows the 18 and advises the lineup. Scorito gets nothing back, nobody reports what they fielded, and the advice is scored on its own.</span></div>
+      <div><b>What you fielded, when you say so</b><span class="muted">TopScout knows the 18 and advises the lineup. Scorito gets nothing back, so a friend tells TopScout what they fielded, or doesn't: nothing entered stays unknown, never "used the advice". Until 26 October the rule was "squad, not lineup".</span></div>
       <div><b>Phone first</b><span class="muted">375 px wide, one column, 44 px touch targets; on a laptop the same column, centred.</span></div>
       <div><b>Rules come from the server</b><span class="muted">The web app reads squad shape and formations from <code>/api/ruleset</code> and never hard-codes a rule.</span></div>
       <div><b>Nothing shared between friends</b><span class="muted">A league is an invite group. Nobody sees anyone else's squad or advice.</span></div>
@@ -130,7 +156,7 @@ ol.order li::marker { font: 600 15px var(--display); color: var(--accent); }
     <a class="next" href="system.html"><span>Next</span><b>How it runs</b></a>
   </nav>
 </main>
-<footer class="site-foot">Source: <code>docs/web.md</code> and the design boards from the reviews of 24 September, 25 September and 17 October 2026.</footer>
+<footer class="site-foot">Source: <code>docs/web.md</code> and the design boards from the reviews of 24 September, 25 September, 17 October and 26 October 2026.</footer>
 <script>(function(){var a=document.querySelector(".site nav [aria-current]");if(!a)return;var n=a.closest("nav"),r=a.getBoundingClientRect(),m=n.getBoundingClientRect();n.scrollLeft+=r.left-m.left-(m.width-r.width)/2;})();</script>
 </body>
 </html>

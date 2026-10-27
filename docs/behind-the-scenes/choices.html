@@ -45,7 +45,7 @@ td b { font-weight: 600; }
 
 <main>
   <header class="page">
-    <div class="eyebrow">The reasoning · design doc and review decisions · state 21 Oct 2026</div>
+    <div class="eyebrow">The reasoning · design doc and review decisions · state 27 Oct 2026</div>
     <h1>TopScout Design Choices</h1>
     <p class="lede">The old tool worked: it won its league. It had also grown two databases kept in step by hand, a sampling optimizer whose answers wobbled, a UI chopped up to fit a 30-second request limit, and a news layer that never worked end to end. TopScout started as a clean rebuild with a written design, reviewed before each slice. This page collects the choices that shaped it and why they were made.</p>
   </header>
@@ -102,7 +102,7 @@ td b { font-weight: 600; }
         <tr><td><b>Alerts never wait behind solves</b></td><td>Separate queues and workers for alerts, solves, ingest and news. Deadline alerts are the launch promise.</td><td><a href="system.html#architecture">System map</a></td></tr>
         <tr><td><b>Messages are keyed, not timed</b></td><td>Each message has one idempotency key, such as (round, deadline). A moved deadline cancels the old reminder instead of racing it.</td><td><a href="system.html#deadline-hour">System map</a></td></tr>
         <tr><td><b>Narrow, revocable tokens</b></td><td>An ingest-only token for the agent, an import-only token for the bookmarklet, the Telegram secret, CORS for one origin. A leaked token exposes one capability, not an account.</td><td><a href="system.html#architecture">System map</a></td></tr>
-        <tr><td><b>Squad, not lineup</b></td><td>Nobody syncs every round, and Scorito gets nothing back. Tracking the 18 and scoring the advice on its own avoids asking friends to confirm anything weekly.</td><td><a href="product.html">Product</a></td></tr>
+        <tr><td><b>What you fielded, when you say so</b></td><td>Until 26 October: squad, not lineup. Nobody syncs every round and Scorito gets nothing back, so the advice was scored on its own. The owner then wanted the real comparison, round by round, and reversed it: a friend can say what they fielded, in one tap or by swapping on the pitch. It stays optional, and nothing entered stays unknown rather than being taken as "used the advice", so the season comparison is like for like.</td><td><a href="product.html#fielded">Product</a></td></tr>
         <tr><td><b>The web app at launch, not a bot first</b></td><td>The cold read suggested Telegram only. The owner chose the web app with sign-in for the launch, because the first impression is the product; Telegram carries the alerts.</td><td><a href="product.html">Product</a></td></tr>
         <tr><td><b>The LLM proposes, code decides</b></td><td>Claude reads articles into claims with quotes; code checks the quote, the player and the match, and a source is only trusted after it beats the existing sources.</td><td><a href="news.html">News layer</a></td></tr>
       </tbody>

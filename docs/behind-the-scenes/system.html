@@ -29,7 +29,7 @@
 
 <main>
   <header class="page">
-    <div class="eyebrow">How it runs · system map · state 21 Oct 2026</div>
+    <div class="eyebrow">How it runs · system map · state 27 Oct 2026</div>
     <h1>TopScout System Map</h1>
     <p class="lede">How data gets from Scorito and five other sources into one Postgres, how it becomes projections and weekly advice, how that reaches friends on the web and on Telegram, who the system serves, and how its week and its deadline hour turn around the first kickoff.</p>
     <div class="key" aria-label="Legend">
@@ -321,21 +321,23 @@
           <rect class="zone" x="175" y="60" width="285" height="480" rx="10"/>
           <text class="glabel" x="191" y="86">Weekly co-coach</text>
           <text class="sm" x="191" y="104">slice 5 on · built</text>
-          <ellipse class="case-built" cx="317" cy="140" rx="128" ry="22"/>
-          <text x="317" y="144" text-anchor="middle">Get lineup, captain, prediction</text>
-          <ellipse class="case-built" cx="317" cy="196" rx="128" ry="22"/>
-          <text x="317" y="200" text-anchor="middle">Give my squad (picker or sync)</text>
-          <ellipse class="case-built" cx="317" cy="252" rx="128" ry="22"/>
-          <text x="317" y="256" text-anchor="middle">Deadline nudge and T-30 alert</text>
-          <ellipse class="case-built" cx="317" cy="308" rx="128" ry="22"/>
-          <text x="317" y="312" text-anchor="middle">Injury alert for my players</text>
-          <ellipse class="case-built" cx="317" cy="364" rx="128" ry="22"/>
-          <text x="317" y="368" text-anchor="middle">Work out golden subs</text>
-          <ellipse class="case-built" cx="317" cy="420" rx="128" ry="22"/>
-          <text x="317" y="424" text-anchor="middle">Captain alert after the deadline</text>
-          <ellipse class="case parked" cx="317" cy="490" rx="128" ry="24"/>
-          <text x="317" y="487" text-anchor="middle">Beat my league (rival-aware)</text>
-          <text class="sm" x="317" y="502" text-anchor="middle">parked, slice 9</text>
+          <ellipse class="case-built" cx="317" cy="134" rx="128" ry="20"/>
+          <text x="317" y="138" text-anchor="middle">Get lineup, captain, prediction</text>
+          <ellipse class="case-built" cx="317" cy="184" rx="128" ry="20"/>
+          <text x="317" y="188" text-anchor="middle">Give my squad (picker or sync)</text>
+          <ellipse class="case-built" cx="317" cy="234" rx="128" ry="20"/>
+          <text x="317" y="238" text-anchor="middle">Say what I fielded, see every round</text>
+          <ellipse class="case-built" cx="317" cy="284" rx="128" ry="20"/>
+          <text x="317" y="288" text-anchor="middle">Deadline nudge and T-30 alert</text>
+          <ellipse class="case-built" cx="317" cy="334" rx="128" ry="20"/>
+          <text x="317" y="338" text-anchor="middle">Injury alert for my players</text>
+          <ellipse class="case-built" cx="317" cy="384" rx="128" ry="20"/>
+          <text x="317" y="388" text-anchor="middle">Work out golden subs</text>
+          <ellipse class="case-built" cx="317" cy="434" rx="128" ry="20"/>
+          <text x="317" y="438" text-anchor="middle">Captain alert after the deadline</text>
+          <ellipse class="case parked" cx="317" cy="500" rx="128" ry="24"/>
+          <text x="317" y="497" text-anchor="middle">Beat my league (rival-aware)</text>
+          <text class="sm" x="317" y="512" text-anchor="middle">parked, slice 9</text>
 
           <!-- group: draft -->
           <rect class="zone" x="475" y="60" width="285" height="480" rx="10"/>
@@ -401,7 +403,7 @@
           <text class="sm" x="260" y="546">draft</text>
         </svg>
       </div>
-      <figcaption><strong>Friends get the co-coach and, from December, the draft; the owner also runs the data plane.</strong> Rival-aware league advice stays parked until about March: it only pays in the last two or three rounds. The owner's checks are commands: <code>topscout audit signals</code> scores each injury and lineup source against who actually played, and <code>topscout backtest live</code> compares the live model with its shadow on every played round. TopScout tracks each friend's squad, not the lineup they field: Scorito gets nothing back, so the advice is scored on its own and nobody is asked to confirm a lineup every week. Friends see nothing of each other.</figcaption>
+      <figcaption><strong>Friends get the co-coach and, from December, the draft; the owner also runs the data plane.</strong> Rival-aware league advice stays parked until about March: it only pays in the last two or three rounds. The owner's checks are commands: <code>topscout audit signals</code> scores each injury and lineup source against who actually played, and <code>topscout backtest live</code> compares the live model with its shadow on every played round. Scorito gets nothing back, so a friend says what they fielded when they want to (one tap, or swaps on the pitch); TopScout keeps it next to the advice, round by round, and a round with nothing entered stays unknown. Friends see nothing of each other.</figcaption>
     </figure>
   </section>
 
