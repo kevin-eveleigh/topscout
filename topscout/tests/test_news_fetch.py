@@ -591,3 +591,19 @@ def test_paragraphs_written_as_classed_divs_are_the_body():
         "Woensdag 28 oktober",
         para.strip(),
     ]
+
+
+def test_an_article_frame_without_an_article_tag_is_the_body_without_its_comments():
+    """FCUpdate (2026-10): the story is div#article-frame of paragraph panels outside any
+    <article>, while the sidebar's teasers are <article>s; tags and comments trail it."""
+    story = "Feyenoord voert waarschijnlijk drie wijzigingen door tegen Real Betis. " * 4
+    body = (
+        '<html><body><div id="article-frame"><div class="title">Vermoedelijke opstelling</div>'
+        f'<div class="paragraph-panel"><div class="inner"><p>{story}</p></div></div>'
+        '<aside class="readMoreContainer">Lees ook: iets anders over Ajax</aside>'
+        '<div class="bottomTags"><ul><li>Feyenoord</li><li>Betis</li></ul></div>'
+        '<div class="comments_holder"><p>Je moet ingelogd zijn om te reageren.</p></div></div>'
+        '<div class="sidebar"><article><p>Teaser over PSV.</p></article></div></body></html>'
+    ).encode()
+    art = article.extract(body)
+    assert art.has_body and art.body == story.strip()

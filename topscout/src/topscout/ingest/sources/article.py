@@ -30,11 +30,16 @@ NOISE = (
 )  # fmt: skip
 BODY_CLASS = re.compile(
     r"article[-_]?(body|content|text)|entry[-_]content|post[-_](content|body)|story[-_]body"
-    r"|content[-_]body|article__body|news[-_]?(body|content|text)",
+    r"|content[-_]body|article__body|news[-_]?(body|content|text)|article[-_]frame",
     re.IGNORECASE,
 )
 
 
+# Comment threads, tag lists, "lees ook" boxes and share bars inside an article's frame.
+NOISE_CLASS = re.compile(
+    r"^(comments?[-_]\w+|bottomtags|tags|readmorecontainer|share[-_]?\w*|footer_options)$",
+    re.IGNORECASE,
+)
 # Text blocks some layouts write as classed <div>s instead of <p>/<h2>.
 PARAGRAPH_CLASS = re.compile(r"(^|[-_])(paragraph|heading)[-_]content$|article[-_]{1,2}paragraph")
 
@@ -118,6 +123,7 @@ def _best_block(soup: BeautifulSoup) -> tuple[list[str], Tag | None]:
     candidates = [
         *soup.find_all(attrs={"itemprop": "articleBody"}),
         *soup.find_all(class_=BODY_CLASS),
+        *soup.find_all(id=BODY_CLASS),  # FCUpdate (2026-10): div#article-frame, no <article>
         *soup.find_all("article"),
         *soup.find_all("main"),
         # Paragraphs as classed divs, no <article> (AjaxShowTime, 2026-10): their container.
@@ -152,6 +158,8 @@ def extract(body: bytes) -> Article:
         published = parse_time(time["datetime"]) if time else None
 
     for tag in soup.find_all(NOISE):
+        tag.decompose()
+    for tag in soup.find_all(class_=NOISE_CLASS):
         tag.decompose()
     blocks, node = _best_block(soup)
     links = tuple(

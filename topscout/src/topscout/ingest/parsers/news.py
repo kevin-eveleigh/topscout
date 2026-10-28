@@ -219,7 +219,8 @@ class NewsListing(Parser):
 class NewsArticle(Parser):
     adapter = news.ARTICLE
     # 2 (2026-10-28): bodies written as classed divs (AjaxShowTime) are read as bodies.
-    version = 2
+    # 3 (2026-10-28): FCUpdate's div#article-frame is the body; comments and tags are not.
+    version = 3
     provenance = "topscout"
 
     def parse(self, body: bytes, params: dict[str, Any]) -> reader.Article:
