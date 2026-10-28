@@ -1,5 +1,1131 @@
 {
-  "version": 1,
-  "note": "The golden set (R7, R26): labels for stored article versions, keyed by the raw payload content hash. Drafted from posts stored on the box, reviewed by the owner.",
-  "articles": []
+ "version": 1,
+ "note": "The golden set (R7, R26): labels for stored article versions on the box, keyed by the raw payload content hash. Drafted by Claude 2026-10-28 from posts collected 20-28 October; to be reviewed by the owner. A label is what a correct reading should keep after the claim rules: Eredivisie players only, league matches only (Champions/Europa/Conference League claims are held), and nothing carried forward from a played match except a lasting absence.",
+ "articles": [
+  {
+   "content_hash": "c400c46531b56a9d00d36200c0af8984494d54cbc64bb8bb2d96c67e55e90d7f",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/opinie/mogelijke-terugkeer-zinchenko-verleidelijke-optie-maar-is-het-verantwoord",
+   "published_at": "2026-10-22T15:45:00+00:00",
+   "note": "Zinchenko is clubless, not on the market",
+   "claims": []
+  },
+  {
+   "content_hash": "b6e07bf67e05efa04aa9ec8f33b8222e34f151e53fcf1410e1bfdad61914e524",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/hoofdnieuws/bouwman-hoeft-niet-per-se-aanvoerder-van-ajax-te-worden-kunt-ook-leider-zijn-zonder-band",
+   "published_at": "2026-10-26T11:45:00+00:00",
+   "note": "Bouwman rested against Sparta: a played match, not lasting (R13)",
+   "claims": []
+  },
+  {
+   "content_hash": "1dfc0034f47cbc26230ed73610fcebaec27a324357d10fba26886af4d5a5ff40",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/bijzaken-en-geruchten/zinchenko-lijkt-niet-opnieuw-speler-van-ajax-te-worden-dat-is-op-dit-moment-niet-aan-de-orde",
+   "published_at": "2026-10-23T13:15:00+00:00",
+   "note": "Dolberg's knee injury; Zinchenko not on the market",
+   "claims": [
+    {
+     "player_id": 355,
+     "player": "Kasper Dolberg",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "352be3114fa1e008373c73739dd8ecf30c36617c687bf39d86bedd16bfcfe537",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/voetbalnieuws/buitenland-taylor-goud-waard-met-openingstreffer-mikautadze-en-konadu-ook-belangrijk-bij-clubs",
+   "published_at": "2026-10-24T21:25:00+00:00",
+   "note": "former Ajax players abroad",
+   "claims": []
+  },
+  {
+   "content_hash": "d300f4d95787b6fb34c10b76bc2b1e6875534aa88061ab755cf17f96ea2910cc",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/hoofdnieuws/michel-kiest-voor-flink-gewijzigde-basiself-tegen-sparta-basisplaatsen-voor-janse-arokodare-ouazane-en-kehrer",
+   "published_at": "2026-10-25T14:30:00+00:00",
+   "note": "official XI against Sparta, posted before kickoff",
+   "claims": [
+    {
+     "player_id": 750,
+     "player": "Tolu Arokodare",
+     "value": "start"
+    },
+    {
+     "player_id": 756,
+     "player": "Abdellah Ouazane",
+     "value": "start"
+    },
+    {
+     "player_id": 1421,
+     "player": "Thilo Kehrer",
+     "value": "start"
+    },
+    {
+     "player_id": 99,
+     "player": "Dies Janse",
+     "value": "start"
+    },
+    {
+     "player_id": 745,
+     "player": "Marc-André ter Stegen",
+     "value": "start"
+    },
+    {
+     "player_id": 65,
+     "player": "Lucas Rosa",
+     "value": "start"
+    },
+    {
+     "player_id": 747,
+     "player": "Julian Brandt",
+     "value": "start"
+    },
+    {
+     "player_id": 1408,
+     "player": "Sofyan Amrabat",
+     "value": "start"
+    },
+    {
+     "player_id": 70,
+     "player": "Jorthy Mokio",
+     "value": "start"
+    },
+    {
+     "player_id": 1405,
+     "player": "Viktor Tsygankov",
+     "value": "start"
+    },
+    {
+     "player_id": 647,
+     "player": "Youri Baas",
+     "value": "start"
+    },
+    {
+     "player_id": 466,
+     "player": "Aaron Bouwman",
+     "value": "bench"
+    },
+    {
+     "player_id": 641,
+     "player": "Davy Klaassen",
+     "value": "bench"
+    },
+    {
+     "player_id": 765,
+     "player": "Marcos Leonardo",
+     "value": "bench"
+    },
+    {
+     "player_id": 644,
+     "player": "Owen Wijndal",
+     "value": "bench"
+    },
+    {
+     "player_id": 63,
+     "player": "Anton Gaaei",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "9a5633d5a99188fd407459c6fbcf990ec59c25655cf641d7098f191a148a42c9",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/hoofdnieuws/opstelling-ajax-leonardo-krijgt-wederom-het-vertrouwen-van-michel",
+   "published_at": "2026-10-22T17:45:00+00:00",
+   "note": "lineup for Atalanta (Conference League: held); Blind and Berghuis hoped for against Sparta",
+   "claims": [
+    {
+     "player_id": 661,
+     "player": "Daley Blind",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 643,
+     "player": "Steven Berghuis",
+     "value": "doubtful"
+    }
+   ]
+  },
+  {
+   "content_hash": "2273d3c8491305d518a39101dea6f0541bf4f6797e04c2396b651ebed8679060",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/opinie/cruijff-moet-vervelende-contractsituatie-voorkomen-binnenkort-met-hem-om-tafel",
+   "published_at": "2026-10-23T14:40:00+00:00",
+   "note": "contract talk",
+   "claims": []
+  },
+  {
+   "content_hash": "ebec9d1102cacb1e30aa08b9fe77182bf4e7d7fbd0dcf85df76d0c0dcefa64d8",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/voetbalnieuws/buitenland-kluivert-trefzeker-bij-afgetekende-zege-op-ac-milan",
+   "published_at": "2026-10-22T22:45:00+00:00",
+   "note": "former Ajax players abroad",
+   "claims": []
+  },
+  {
+   "content_hash": "bf77de78d4ab1a0494a7e400bf49e420cee5b7408ff3ec290d51b8140c530912",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/bijzaken-en-geruchten/ajax-speelt-trefbal-tijdens-afsluitende-training-voor-atalanta-thuis-michel-legt-uit-waarom",
+   "published_at": "2026-10-21T16:25:00+00:00",
+   "note": "Blind and Berghuis out for Atalanta (held), 'hope they are available next week'",
+   "claims": [
+    {
+     "player_id": 661,
+     "player": "Daley Blind",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 643,
+     "player": "Steven Berghuis",
+     "value": "doubtful"
+    }
+   ]
+  },
+  {
+   "content_hash": "86e40754e75aaa27abbaa123822d2428bd97d83d52c00b1e1ae9fec735dbe06f",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/voetbalnieuws/buitenland-kluivert-wacht-europees-topduel-meerdere-oud-ajacieden-in-actie",
+   "published_at": "2026-10-22T07:20:00+00:00",
+   "note": "former Ajax players abroad",
+   "claims": []
+  },
+  {
+   "content_hash": "bcd08ad58e9e96b185ffd4205c369658d88a9ae0c2c023e8cf727ab922051cda",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/opinie/vier-goals-in-362-minuten-moet-ajax-spits-arokodare-tegen-sparta-beginnen-of-blijft-hij-michels-joker",
+   "published_at": "2026-10-25T11:50:00+00:00",
+   "note": "opinion: should Arokodare start? no claim",
+   "claims": []
+  },
+  {
+   "content_hash": "2042bbca2c6cd624dd3cc9a3af77fd34294c296f2621e4d89afff60e4fed96c5",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2151113/kylian-mbappe-bezorgt-real-madrid-late-zege-op-fc-barcelona-in-el-clasico.html",
+   "published_at": "2026-10-25T22:01:00+00:00",
+   "note": "Clasico",
+   "claims": []
+  },
+  {
+   "content_hash": "57b260d65c83c5034c37cdfd97e126e198ce0b544cbf07ecb0f4be54212da202",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2150071/ricardo-pepi-en-sam-lammers-duiken-op-bij-jong-psv.html",
+   "published_at": "2026-10-22T16:31:24+00:00",
+   "note": "PSV before Feyenoord: Pepi maybe, Lammers too early, Mijnans suspended, Til likely up front",
+   "claims": [
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    },
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
+    },
+    {
+     "player_id": 169,
+     "player": "Guus Til",
+     "value": "start"
+    }
+   ]
+  },
+  {
+   "content_hash": "ddadbe3109fd08f88bcef8f0704a7517eb3670b061ba2548bc00f599ccd03868",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2149832/ajax-treft-gehavend-atalanta-zo-n-situatie-heb-ik-nog-niet-eerder-meegemaakt.html",
+   "published_at": "2026-10-22T07:30:00+00:00",
+   "note": "Atalanta players",
+   "claims": []
+  },
+  {
+   "content_hash": "86f0e26991723b66e8938f7828b9941757560150fceea6f7a0e0de643e8c89db",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2149877/clubwatcher-duidt-staat-van-atalante-voor-bezoek-bij-ajax-veel-zwakke-plekken.html",
+   "published_at": "2026-10-22T09:38:00+00:00",
+   "note": "Atalanta players",
+   "claims": []
+  },
+  {
+   "content_hash": "7a8af8abd882f147569a6c7c4441ed2c40206f4276e14ef709c3908fa6dfa76f",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2151227/daley-blind-blij-met-rentree-bij-ajax-en-lovend-over-groei-van-elftal.html",
+   "published_at": "2026-10-25T20:13:00+00:00",
+   "note": "Blind's comeback in a played match: not forward (R13)",
+   "claims": []
+  },
+  {
+   "content_hash": "d208e60cba2d58a0d89bb76e524f9e2bf22faa8544832a3f86a8b3b5f9a4bff9",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2151065/fernandes-voor-zesde-keer-ooit-op-united-bank.html",
+   "published_at": "2026-10-25T14:28:46+00:00",
+   "note": "Manchester United",
+   "claims": []
+  },
+  {
+   "content_hash": "b9548730c3e3f5faf21c2b0eebc5673a5fca916c558256aa86a831506a55c589",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2149157/de-vermoedelijke-opstelling-van-feyenoord-tegen-real-betis-in-de-champions-league.html",
+   "published_at": "2026-10-20T14:42:00+00:00",
+   "note": "Feyenoord predicted XI for Real Betis (Champions League: held)",
+   "claims": []
+  },
+  {
+   "content_hash": "96fc4e4b2d5b0b55d3b818379edf3bcc39c4ac6666046b8aead3bde88ad48d84",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2149472/praat-mee-op-vp-nac-breda-heracles-almelo.html",
+   "published_at": "2026-10-23T17:27:38+00:00",
+   "note": "Keuken Kampioen Divisie (NAC, Heracles not in our market)",
+   "claims": []
+  },
+  {
+   "content_hash": "956f087119392356f8dd2f78ad262507089588d2f00b16bbcfb628ea44b8cac7",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2149664/manchester-united-onderuit-bij-rentree-matthijs-de-ligt-galatasaray-wint.html",
+   "published_at": "2026-10-21T18:39:00+00:00",
+   "note": "Champions League abroad",
+   "claims": []
+  },
+  {
+   "content_hash": "ef469e0cda64730e433c2c9732fb07618bd235ea7255eb8a95905d9fd9f42145",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2151001/goedemorgen-eredivisie-over-spitspositie-psv-tegen-feyenoord.html",
+   "published_at": "2026-10-25T10:26:35+00:00",
+   "note": "ESPN pundits before PSV-Feyenoord",
+   "claims": [
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
+    },
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "bench"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "bench"
+    },
+    {
+     "player_id": 169,
+     "player": "Guus Til",
+     "value": "start"
+    },
+    {
+     "player_id": 177,
+     "player": "Ruben van Bommel",
+     "value": "available"
+    }
+   ]
+  },
+  {
+   "content_hash": "62cb17675375d61020de41e1afdb5070b4cede3e059b2cdaf9973d1b725d4955",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2150481/go-ahead-eagles-geeft-uitleg-over-transfer-cillessen.html",
+   "published_at": "2026-10-23T14:50:16+00:00",
+   "note": "Marsman out long-term; Haug first keeper is a general role, not a claim",
+   "claims": [
+    {
+     "player_id": 5,
+     "player": "Nick Marsman",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "2369aa1f9ff4d700db691a6e1171bb464978c889c5770ee97380278791b4e925",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/vermoedelijke-opstelling-psv-kan-van-bommel-starten-tegen-feyenoord",
+   "published_at": "2026-10-24T08:16:24+00:00",
+   "note": "FCUpdate predicted PSV XI vs Feyenoord; Obispo 'light complaints' left unlabelled (ambiguous)",
+   "claims": [
+    {
+     "player_id": 468,
+     "player": "Matej Kovár",
+     "value": "start"
+    },
+    {
+     "player_id": 585,
+     "player": "Sergiño Dest",
+     "value": "start"
+    },
+    {
+     "player_id": 1398,
+     "player": "Lutsharel Geertruida",
+     "value": "start"
+    },
+    {
+     "player_id": 163,
+     "player": "Yarek Gasiorowski",
+     "value": "start"
+    },
+    {
+     "player_id": 1360,
+     "player": "Filip Kostic",
+     "value": "start"
+    },
+    {
+     "player_id": 164,
+     "player": "Mauro Júnior",
+     "value": "start"
+    },
+    {
+     "player_id": 157,
+     "player": "Kodai Sano",
+     "value": "start"
+    },
+    {
+     "player_id": 1,
+     "player": "Noah Fernandez",
+     "value": "start"
+    },
+    {
+     "player_id": 175,
+     "player": "Ivan Perisic",
+     "value": "start"
+    },
+    {
+     "player_id": 169,
+     "player": "Guus Til",
+     "value": "start"
+    },
+    {
+     "player_id": 177,
+     "player": "Ruben van Bommel",
+     "value": "start"
+    },
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "f6c20f5663f1d501058e5bead8a7af2ebb7e352df9e8f61c796da351c301a452",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/memphis-depay-corinthians-maand-uit-de-roulatie-door-blessure",
+   "published_at": "2026-10-26T18:59:55+00:00",
+   "note": "Depay in Brazil",
+   "claims": []
+  },
+  {
+   "content_hash": "c4214d112b1d7ccee9be906861bd7f07ccf7272b2d47a4ef017f3d8f8c0798ba",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/mysterie-rond-psv-er-sami-ouaissa-opnieuw-medisch-onderzoek",
+   "published_at": "2026-10-28T07:57:00+00:00",
+   "note": "PSV injuries before PSV-Willem II",
+   "claims": [
+    {
+     "player_id": 155,
+     "player": "Sami Ouaissa",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    },
+    {
+     "player_id": 176,
+     "player": "Alassane Pléa",
+     "value": "out"
+    },
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "fab951a085bffbb52105e03cb3ce8379e296d7c57f238d65dbd53fa5e040a1ef",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/psv-feyenoord-aad-de-mos-wisselgeld-bank",
+   "published_at": "2026-10-27T11:18:03+00:00",
+   "note": "post-match report: Pepi and Lammers injured, lasting (carries to the next match)",
+   "claims": [
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "out"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "a7c503d2125de31d9d648aa4143a65f0fd42d4535f0a828cd2d8b4e8a8c4d549",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/psv-peter-bosz-spitsprobleem-opties-aanval",
+   "published_at": "2026-10-28T06:25:02+00:00",
+   "note": "PSV strikers injured",
+   "claims": [
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "out"
+    },
+    {
+     "player_id": 176,
+     "player": "Alassane Pléa",
+     "value": "out"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "6880d6dcdbee5b11f9dbad4edc0706fd568295c600bd3944f7f34e9633d1ba8a",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/live-eredivisie-volg-hier-alles-rondom-de-topper-psv-feyenoord",
+   "published_at": "2026-10-25T13:30:00+00:00",
+   "note": "live blog of a played match: nothing forward",
+   "claims": []
+  },
+  {
+   "content_hash": "7f0295dd73978db50f97edc52f5813ad626afaa13610e8b9de43a2c7fc141ee3",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/ajax-fans-kunnen-ogen-niet-geloven-hij-is-een-schande-voor-ajax",
+   "published_at": "2026-10-24T07:19:48+00:00",
+   "note": "Jong Ajax match",
+   "claims": []
+  },
+  {
+   "content_hash": "0b853e3215de0647dbd8a9654019d2453d437b7894f1ee08c53db03dc651166a",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/bruno-fernandes-bank-manchester-united-kritiek-michael-carrick",
+   "published_at": "2026-10-25T13:02:00+00:00",
+   "note": "Manchester United",
+   "claims": []
+  },
+  {
+   "content_hash": "f3e2c706fa9a8d0ee8efac4e2bdeb79738f6aa769b943931be884552d3b8a22a",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/ringo-meerveld-van-heerenveen-is-basisplaats-kwijt-dit-is-waarom",
+   "published_at": "2026-10-28T04:55:11+00:00",
+   "note": "Heerenveen: Meerveld lost his place to Smans; Proper hamstring",
+   "claims": [
+    {
+     "player_id": 126,
+     "player": "Ringo Meerveld",
+     "value": "bench"
+    },
+    {
+     "player_id": 612,
+     "player": "Levi Smans",
+     "value": "start"
+    },
+    {
+     "player_id": 156,
+     "player": "Dirk Proper",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "c354d981a6494bc40e727355bae27c32019bdfd4b1044c5d47b70232b68e92d1",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/tsuyoshi-watanabe-vermoedelijke-opstelling-feyenoord-psv",
+   "published_at": "2026-10-24T11:00:00+00:00",
+   "note": "FCUpdate predicted Feyenoord XI vs PSV",
+   "claims": [
+    {
+     "player_id": 766,
+     "player": "Tjark Ernst",
+     "value": "start"
+    },
+    {
+     "player_id": 400,
+     "player": "Givairo Read",
+     "value": "start"
+    },
+    {
+     "player_id": 37,
+     "player": "Jerry St. Juste",
+     "value": "start"
+    },
+    {
+     "player_id": 688,
+     "player": "Mika Mármol",
+     "value": "start"
+    },
+    {
+     "player_id": 1390,
+     "player": "Javi López",
+     "value": "start"
+    },
+    {
+     "player_id": 690,
+     "player": "Charles Vanhoutte",
+     "value": "start"
+    },
+    {
+     "player_id": 86,
+     "player": "Oussama Targhalline",
+     "value": "start"
+    },
+    {
+     "player_id": 206,
+     "player": "Gjivai Zechiël",
+     "value": "start"
+    },
+    {
+     "player_id": 626,
+     "player": "Anis Hadj Moussa",
+     "value": "start"
+    },
+    {
+     "player_id": 691,
+     "player": "Nacho Ferri",
+     "value": "start"
+    },
+    {
+     "player_id": 87,
+     "player": "Luciano Valente",
+     "value": "start"
+    },
+    {
+     "player_id": 83,
+     "player": "Tsuyoshi Watanabe",
+     "value": "bench"
+    }
+   ]
+  },
+  {
+   "content_hash": "33de83caad4763043e23387c00838c284162c872c4ec0f4a9a3e777d38c95044",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/mbappe-beslist-clasico-real-verslaat-barcelona-bij-rentree-frenkie-de-jong",
+   "published_at": "2026-10-25T22:01:47+00:00",
+   "note": "Clasico",
+   "claims": []
+  },
+  {
+   "content_hash": "d17b1c5bcdd43bff94e4aa39a0cfca779c59407eb11e3092437563b61fb419ab",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/bosz-blijft-vaag-over-beschikbaarheid-van-bommel-en-pepi-in-topper-tegen-feyenoord",
+   "published_at": "2026-10-23T12:36:10+00:00",
+   "note": "Bosz's press conference before Feyenoord",
+   "claims": [
+    {
+     "player_id": 177,
+     "player": "Ruben van Bommel",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "available"
+    },
+    {
+     "player_id": 155,
+     "player": "Sami Ouaissa",
+     "value": "available"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "available"
+    },
+    {
+     "player_id": 167,
+     "player": "Kiliann Sildillia",
+     "value": "available"
+    },
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
+    },
+    {
+     "player_id": 176,
+     "player": "Alassane Pléa",
+     "value": "out"
+    },
+    {
+     "player_id": 61,
+     "player": "Jerdy Schouten",
+     "value": "out"
+    },
+    {
+     "player_id": 171,
+     "player": "Paul Wanner",
+     "value": "out"
+    },
+    {
+     "player_id": 165,
+     "player": "Adamo Nagalo",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "8dbc9ebd2839095dbbb9bb9456b86f791b1f68896f9ec96ef31e3cca30c0e01d",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/meerveld-op-de-bank-bij-heerenveen-bij-levi-is-er-direct-dreiging-naar-voren",
+   "published_at": "2026-10-26T16:30:00+00:00",
+   "note": "Meerveld on the bench, Smans preferred",
+   "claims": [
+    {
+     "player_id": 126,
+     "player": "Ringo Meerveld",
+     "value": "bench"
+    },
+    {
+     "player_id": 612,
+     "player": "Levi Smans",
+     "value": "start"
+    }
+   ]
+  },
+  {
+   "content_hash": "82c97a5b490ab09c657e9d04ce27807fef6df576e15a7477ff4e590d9bdec7ad",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/dramatisch-united-is-speelbal-van-como-bij-rentree-de-ligt",
+   "published_at": "2026-10-21T18:37:00+00:00",
+   "note": "Manchester United",
+   "claims": []
+  },
+  {
+   "content_hash": "67d88b24a9f0b95d9a04bac07c47e21aac721df8bcacb6ad21c27ba7ed29558f",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/de-jong-ziet-olmo-geblesseerd-wegvallen-bij-barca-in-aanloop-naar-clasico",
+   "published_at": "2026-10-21T12:40:00+00:00",
+   "note": "Barcelona",
+   "claims": []
+  },
+  {
+   "content_hash": "da0abf2bc618f8cbc84ef26cc6c049f51a45a33694f7891b70a7e2abb2c25aa8",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/beschamende-rentree-voor-koster-cambuur-geeft-willem-ii-ongekend-pak-rammel",
+   "published_at": "2026-10-24T18:34:00+00:00",
+   "note": "match report Willem II - Cambuur: played",
+   "claims": []
+  },
+  {
+   "content_hash": "e2d25486f406a75a1836c805a6088d3c91bd2820dd8e2aa7b9d292e62095f97c",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/luxeprobleem-aanstaande-bij-ajax-strijden-voor-je-plekje",
+   "published_at": "2026-10-27T10:46:19+00:00",
+   "note": "Blind and Bouwman fit again",
+   "claims": [
+    {
+     "player_id": 661,
+     "player": "Daley Blind",
+     "value": "available"
+    },
+    {
+     "player_id": 466,
+     "player": "Aaron Bouwman",
+     "value": "available"
+    }
+   ]
+  },
+  {
+   "content_hash": "8768cee4a0025af28ece564f5679a0411aa09086bbed97d15f7606183864f2ce",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/psv-heeft-pepi-mogelijk-terug-voor-topper-tegen-feyenoord",
+   "published_at": "2026-10-20T21:59:00+00:00",
+   "note": "Pepi possibly back for Feyenoord",
+   "claims": [
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
+    },
+    {
+     "player_id": 176,
+     "player": "Alassane Pléa",
+     "value": "out"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "a8b102bb0ea1eae629dad28dfbf67ca41c479062512855ae802a3ebe7a89d94b",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/vermoedelijke-opstelling-como-formatie-in-ere-hersteld-door-van-bronckhorst",
+   "published_at": "2026-10-20T18:28:29+00:00",
+   "note": "1908 predicted XI for Real Betis (Champions League: held)",
+   "claims": []
+  },
+  {
+   "content_hash": "a5571e5627f74e71936f274ce50a0a83749a4ccfb865a14892fb2d19cacdeaf3",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/vermoedelijke-opstelling-van-bronckhorst-houdt-vast-aan-vertrouwde-europese-elfnamen",
+   "published_at": "2026-10-23T17:08:46+00:00",
+   "note": "1908 predicted XIs for PSV - Feyenoord; Moder back in the squad, on the bench",
+   "claims": [
+    {
+     "player_id": 766,
+     "player": "Tjark Ernst",
+     "value": "start"
+    },
+    {
+     "player_id": 400,
+     "player": "Givairo Read",
+     "value": "start"
+    },
+    {
+     "player_id": 37,
+     "player": "Jerry St. Juste",
+     "value": "start"
+    },
+    {
+     "player_id": 688,
+     "player": "Mika Mármol",
+     "value": "start"
+    },
+    {
+     "player_id": 1390,
+     "player": "Javi López",
+     "value": "start"
+    },
+    {
+     "player_id": 690,
+     "player": "Charles Vanhoutte",
+     "value": "start"
+    },
+    {
+     "player_id": 86,
+     "player": "Oussama Targhalline",
+     "value": "start"
+    },
+    {
+     "player_id": 206,
+     "player": "Gjivai Zechiël",
+     "value": "start"
+    },
+    {
+     "player_id": 626,
+     "player": "Anis Hadj Moussa",
+     "value": "start"
+    },
+    {
+     "player_id": 691,
+     "player": "Nacho Ferri",
+     "value": "start"
+    },
+    {
+     "player_id": 87,
+     "player": "Luciano Valente",
+     "value": "start"
+    },
+    {
+     "player_id": 83,
+     "player": "Tsuyoshi Watanabe",
+     "value": "bench"
+    },
+    {
+     "player_id": 404,
+     "player": "Jakub Moder",
+     "value": "available"
+    },
+    {
+     "player_id": 404,
+     "player": "Jakub Moder",
+     "value": "bench"
+    },
+    {
+     "player_id": 468,
+     "player": "Matej Kovár",
+     "value": "start"
+    },
+    {
+     "player_id": 585,
+     "player": "Sergiño Dest",
+     "value": "start"
+    },
+    {
+     "player_id": 1398,
+     "player": "Lutsharel Geertruida",
+     "value": "start"
+    },
+    {
+     "player_id": 440,
+     "player": "Armando Obispo",
+     "value": "start"
+    },
+    {
+     "player_id": 1360,
+     "player": "Filip Kostic",
+     "value": "start"
+    },
+    {
+     "player_id": 164,
+     "player": "Mauro Júnior",
+     "value": "start"
+    },
+    {
+     "player_id": 157,
+     "player": "Kodai Sano",
+     "value": "start"
+    },
+    {
+     "player_id": 169,
+     "player": "Guus Til",
+     "value": "start"
+    },
+    {
+     "player_id": 172,
+     "player": "Esmir Bajraktarevic",
+     "value": "start"
+    },
+    {
+     "player_id": 175,
+     "player": "Ivan Perisic",
+     "value": "start"
+    },
+    {
+     "player_id": 177,
+     "player": "Ruben van Bommel",
+     "value": "start"
+    }
+   ]
+  },
+  {
+   "content_hash": "ce5961b32d637812405481d78bc5b718d8b367c699102342c9d65ed80b3dab67",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/de-uefa-cup-was-echt-een-hoogtepunt",
+   "published_at": "2026-10-27T18:08:45+00:00",
+   "note": "history",
+   "claims": []
+  },
+  {
+   "content_hash": "260a96968b4938ad1e2860de34f53d551be38898c4f2e90183c0ef46b843cb47",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/aanvallende-zorgen-bij-psv-nemen-af-pepi-is-een-optie-voor-zondag-tegen-feyenoord",
+   "published_at": "2026-10-21T10:15:25+00:00",
+   "note": "PSV's attacking worries ease",
+   "claims": [
+    {
+     "player_id": 580,
+     "player": "Ricardo Pepi",
+     "value": "doubtful"
+    },
+    {
+     "player_id": 177,
+     "player": "Ruben van Bommel",
+     "value": "available"
+    },
+    {
+     "player_id": 169,
+     "player": "Guus Til",
+     "value": "available"
+    },
+    {
+     "player_id": 175,
+     "player": "Ivan Perisic",
+     "value": "available"
+    }
+   ]
+  },
+  {
+   "content_hash": "636429c29f4770b691004b342c088c06bbf0901dfa21c5f5df2ae3b0f2458b08",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/onderzoek-van-zetel-naar-zetel-het-bestuurlijke-web-rond-feyenoord",
+   "published_at": "2026-10-27T13:08:11+00:00",
+   "note": "club governance",
+   "claims": []
+  },
+  {
+   "content_hash": "79d79560b89b17f65e0eff1ec7b5244391428f7cb6930d489e02d28257e0b4ab",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/feyenoord-wacht-betis-zonder-spits-hernandez-op-een-slechte-grasmat-wordt-een-moeilijke-wedstrijd",
+   "published_at": "2026-10-20T13:38:54+00:00",
+   "note": "Real Betis players (Champions League)",
+   "claims": []
+  },
+  {
+   "content_hash": "07d769af37f233eef24d751a5c020355352a76c47a9687dc378916822f6b4c6e",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/voetbalnieuws/buitenland-tagliafico-en-godts-tegenover-elkaar-in-frans-topduel-meerdere-oud-ajacieden-in-actie",
+   "published_at": "2026-10-26T11:00:00+00:00",
+   "note": "former Ajax players abroad",
+   "claims": []
+  },
+  {
+   "content_hash": "29d0c79b8fdbabc867cbc9762a65c5b342f88467ed9190bd538c0ae59bde4705",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/daley-blind-ajax-rentree-rugblessure-sparta",
+   "published_at": "2026-10-26T10:38:02+00:00",
+   "note": "Blind looks back on his comeback: played match",
+   "claims": []
+  },
+  {
+   "content_hash": "c3b2357c2b0cc42fa09f12af4a63877b8f8aa521fc4e0af793607ed34c0504d8",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/bbc-arsenal-vreest-saka-twee-maanden-kwijt-te-zijn",
+   "published_at": "2026-10-23T15:39:00+00:00",
+   "note": "Arsenal",
+   "claims": []
+  },
+  {
+   "content_hash": "50a2a3101f78d8094a3d813612a1c954bf8bb3222bb32c42b6442a64a46bcc5f",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/bijzaken-en-geruchten/rondom-ajax-henrique-laat-van-zich-horen-almost-there",
+   "published_at": "2026-10-26T12:15:00+00:00",
+   "note": "Caio Henrique and Gaaei maybe after the international break; 'Simon' (Adingra) named by first name only",
+   "claims": [
+    {
+     "player_id": 687,
+     "player": "Caio Henrique",
+     "value": "out"
+    },
+    {
+     "player_id": 63,
+     "player": "Anton Gaaei",
+     "value": "out"
+    }
+   ]
+  },
+  {
+   "content_hash": "7a360bb52cf4ac124c5d662d18c0f61e75365fbf25290d288ea3b6335e751ed4",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/flick-psg-heeft-laten-zien-beter-te-zijn-dan-wij",
+   "published_at": "2026-10-21T05:48:00+00:00",
+   "note": "Barcelona",
+   "claims": []
+  },
+  {
+   "content_hash": "15ced5904d09c72e7ae7ff6c60b5a599348640c3ce3a7e4dfb5bbddf69d44e92",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/voetbalnieuws/live-europa-league-1845-ararat-armenia-az-0-0-dinamo-zagreb-nec-0-0",
+   "published_at": "2026-10-22T21:00:00+00:00",
+   "note": "Europa League live: AZ and NEC (played, held)",
+   "claims": []
+  },
+  {
+   "content_hash": "28eaff2ee018577392a1fd188b785138eeb9a5954f2c0b666e7a5b0ade6cf118",
+   "source": "AjaxShowTime",
+   "url": "https://www.ajaxshowtime.com/bijzaken-en-geruchten/ajax-trekt-in-tegenstelling-tot-veel-clubs-in-conference-league-wel-volle-zalen",
+   "published_at": "2026-10-23T12:20:00+00:00",
+   "note": "attendance figures",
+   "claims": []
+  },
+  {
+   "content_hash": "3df76112a6a09fcdeb47332ad37bd0c24e91172d7eb6467e3c99698a9806ef7c",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2150543/adrie-koster-keert-terug-als-willem-ii-trainer.html",
+   "published_at": "2026-10-23T18:41:00+00:00",
+   "note": "Willem II's interim coach",
+   "claims": []
+  },
+  {
+   "content_hash": "8349d3845010ea5b869fc1dea44fdc161c4c18af6d502687390b6d00cd8c4baa",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/nieuws/2150735/man-city-lijdt-eerste-premier-league-nederlaag-bij-aston-villa.html",
+   "published_at": "2026-10-24T13:23:47+00:00",
+   "note": "Premier League",
+   "claims": []
+  },
+  {
+   "content_hash": "9ff81092680ad526750979b685638a520a1c1c807c9afcf5bd6e8194cffb137c",
+   "source": "VoetbalPrimeur",
+   "url": "https://www.voetbalprimeur.nl/videos/2149822/frans-van-den-nieuwenhof-over-kritiek-op-zijn-ballon-d-or-stemmen.html",
+   "published_at": "2026-10-25T11:00:00+00:00",
+   "note": "Ballon d'Or",
+   "claims": []
+  },
+  {
+   "content_hash": "7d07b3aa92aa5de8f6c9144229dbeed6e7aa1cbf9559499f8fbe57fe091b6076",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/jordi-cruijff-laat-sparta-ajax-om-zeer-opmerkelijke-reden-schieten",
+   "published_at": "2026-10-25T05:55:00+00:00",
+   "note": "Jordi Cruijff's travel",
+   "claims": []
+  },
+  {
+   "content_hash": "7b48c7220ed96570fba69f285e1819cbebe08e6e8cd963f147fe6fea020bd343",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/ballon-dor-lekt-top-drie-harry-kane-lamine-yamal-kylian-mbappe",
+   "published_at": "2026-10-26T18:18:23+00:00",
+   "note": "Ballon d'Or",
+   "claims": []
+  },
+  {
+   "content_hash": "b57c9323db2ebec6ede332589e8067aaf2b7370991945773000593207f92bdbf",
+   "source": "FCUpdate",
+   "url": "https://www.fcupdate.nl/voetbalnieuws/2026/10/anis-hadj-moussa-feyenoord-mario-been-hans-kraay-junior",
+   "published_at": "2026-10-25T13:45:02+00:00",
+   "note": "pundits on Hadj Moussa's style",
+   "claims": []
+  },
+  {
+   "content_hash": "18aa7305be917b2817a8fb8931ff17faa873f170e0f91f95dde127615b4cf974",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/waarom-er-ook-in-knvb-beker-2026-27-slechts-deels-var-aanwezig-is",
+   "published_at": "2026-09-28T08:14:18+00:00",
+   "note": "KNVB cup VAR rules",
+   "claims": []
+  },
+  {
+   "content_hash": "74661860c9d198f0b44db949903f5524482bc9d5f3b7c43a2c7366136405fff0",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/crisis-bij-atalanta-groeit-ook-na-nederlaag-tegen-ajax-chaos-geen-voetbal",
+   "published_at": "2026-10-26T12:59:31+00:00",
+   "note": "Atalanta",
+   "claims": []
+  },
+  {
+   "content_hash": "f4e5d3ddef8afe1c773db0d0b9b07d6ce9794808886b244a1232a3a35c1257ac",
+   "source": "Voetbal International",
+   "url": "https://www.vi.nl/nieuws/buijs-en-fortuna-in-gesprek-over-nieuw-contract",
+   "published_at": "2026-10-25T18:44:19+00:00",
+   "note": "Fortuna coach contract",
+   "claims": []
+  },
+  {
+   "content_hash": "b46c333efe96ce7665c6562a418c259462733c776fd39bf189b4cfbcf10cce26",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/feyenoord-herstelt-zich-na-rust-en-houdt-psv-op-vier-punten",
+   "published_at": "2026-10-25T15:35:43+00:00",
+   "note": "match report PSV - Feyenoord: played",
+   "claims": []
+  },
+  {
+   "content_hash": "c659efb0a2339b6548bcec43c27d01593263c99e8ea283997facde4f04e07abf",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/knvb-meldt-flinke-daling-stadionverboden-drie-wedstrijden-definitief-gestaakt",
+   "published_at": "2026-10-20T11:42:28+00:00",
+   "note": "KNVB safety figures",
+   "claims": []
+  },
+  {
+   "content_hash": "7cbe97424929e8fe64b3d08b1436f94a6e8a285cf560529d2b2a4fd58d795dd5",
+   "source": "1908.nl",
+   "url": "https://1908.nl/artikelen/busreis-feyenoord-supporters-naar-wolfsburg-gaat-niet-door-wegens-te-weinig-aanmeldingen",
+   "published_at": "2026-10-25T11:00:20+00:00",
+   "note": "Feyenoord women's bus trip",
+   "claims": []
+  }
+ ]
 }
