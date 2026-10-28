@@ -29,7 +29,8 @@ import anthropic
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "news-v1"
+# v2 (2026-10-28): nullable fields as anyOf; the API refused v1's schema outright.
+PROMPT_VERSION = "news-v2"
 EFFORT = "medium"
 MAX_TOKENS = 8_000
 MAX_TOKENS_RETRY = 16_000
@@ -58,11 +59,20 @@ COMPETITIONS = ("league", "cup", "europe", "friendly", "unknown")
 
 
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
-    kind = schema["type"]
-    out = {**schema, "type": [kind, "null"]}
-    if "enum" in schema:
-        out["enum"] = [*schema["enum"], None]
-    return out
+    """The schema or null. The API refuses an enum under a list type ("string" and
+    "null" together), so a nullable field is `anyOf` with a null branch."""
+    return {"anyOf": [schema, {"type": "null"}]}
+
+
+def _fits(value: Any, spec: dict[str, Any]) -> bool:
+    if "anyOf" in spec:
+        return any(_fits(value, branch) for branch in spec["anyOf"])
+    kind = spec["type"]
+    if kind == "null":
+        return value is None
+    if kind == "boolean":
+        return isinstance(value, bool)
+    return isinstance(value, str) and ("enum" not in spec or value in spec["enum"])
 
 
 CLAIM_FIELDS: dict[str, dict[str, Any]] = {
@@ -195,14 +205,8 @@ def valid(result: Any) -> str | None:
         if not isinstance(claim, dict) or set(claim) != set(CLAIM_FIELDS):
             return f"claim {i} has the wrong fields"
         for name, spec in CLAIM_FIELDS.items():
-            value = claim[name]
-            kinds = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
-            ok_type = (value is None and "null" in kinds) or (
-                ("string" in kinds and isinstance(value, str))
-                or ("boolean" in kinds and isinstance(value, bool))
-            )
-            if not ok_type or ("enum" in spec and value not in spec["enum"]):
-                return f"claim {i}: bad {name} {value!r}"
+            if not _fits(claim[name], spec):
+                return f"claim {i}: bad {name} {claim[name]!r}"
     return None
 
 

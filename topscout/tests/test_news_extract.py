@@ -381,3 +381,34 @@ def test_news_tasks_run_on_the_news_queue():
     assert "news" in worker_app.QUEUES
     for name in ("news_tick", "news_test_discovery", "news_resume"):
         assert worker_app.app.tasks[name].queue == "news"
+
+
+def _walk(schema):
+    yield schema
+    for value in schema.values():
+        if isinstance(value, dict):
+            yield from _walk(value)
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, dict):
+                    yield from _walk(item)
+
+
+def test_the_schema_never_puts_an_enum_under_a_list_type():
+    """The API refuses it (2026-10-28: every call of the first eval got HTTP 400,
+    "Enum value 'injury' does not match declared type ['string', 'null']")."""
+    for node in _walk(news_llm.SCHEMA):
+        assert not (isinstance(node.get("type"), list) and "enum" in node), node
+    reason = news_llm.CLAIM_FIELDS["reason"]
+    assert reason == {
+        "anyOf": [{"type": "string", "enum": list(news_llm.REASONS)}, {"type": "null"}]
+    }
+
+
+def test_nullable_fields_accept_null_and_their_values_only():
+    ok = proposal(
+        "Steijn", "Hij begint vermoedelijk op de bank", reason="injury", observed_day=None
+    )
+    assert news_llm.valid({"claims": [ok]}) is None
+    assert "bad reason" in news_llm.valid({"claims": [{**ok, "reason": "hamstring"}]})
+    assert "bad team" in news_llm.valid({"claims": [{**ok, "team": 7}]})
