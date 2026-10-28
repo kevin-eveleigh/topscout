@@ -570,3 +570,24 @@ def test_resume_is_refused_while_robots_still_disallows(session):
         == "refused"
     )
     assert source.enabled is False and "disallows" in source.resume_result["reason"]
+
+
+def test_paragraphs_written_as_classed_divs_are_the_body():
+    """AjaxShowTime (2026-10): no <article>, no <p>; the text sits in div.paragraph-content
+    and div.heading-content blocks, and the JSON-LD articleBody is only the teaser."""
+    para = "Ryan Gravenberch en Jorrel Hato treffen elkaar woensdagavond in de League Cup. " * 3
+    body = (
+        '<html><head><script type="application/ld+json">{"@type":"NewsArticle",'
+        '"headline":"Buitenland","articleBody":"Ajax komt deze week niet in actie."}</script>'
+        '</head><body><div class="menu">Home Nieuws</div><div class="gap-4 grid">'
+        '<div class="first:font-bold paragraph-content">Ajax komt deze week niet in actie.</div>'
+        '<h2 class="heading-content">Woensdag 28 oktober</h2>'
+        f'<div class="md:text-lg paragraph-content">{para}</div></div></body></html>'
+    ).encode()
+    art = article.extract(body)
+    assert art.has_body and "Home Nieuws" not in art.text
+    assert art.body.split("\n\n") == [
+        "Ajax komt deze week niet in actie.",
+        "Woensdag 28 oktober",
+        para.strip(),
+    ]

@@ -35,6 +35,10 @@ BODY_CLASS = re.compile(
 )
 
 
+# Text blocks some layouts write as classed <div>s instead of <p>/<h2>.
+PARAGRAPH_CLASS = re.compile(r"(^|[-_])(paragraph|heading)[-_]content$|article[-_]{1,2}paragraph")
+
+
 @dataclass(frozen=True)
 class Article:
     title: str | None
@@ -95,10 +99,14 @@ def _meta(soup: BeautifulSoup, *names: str) -> str | None:
     return None
 
 
+def _is_block(el: Tag) -> bool:
+    if el.name in ("p", "h2", "h3", "li", "blockquote"):
+        return True
+    return any(PARAGRAPH_CLASS.search(c) for c in el.get("class") or [])
+
+
 def _blocks(node: Tag) -> list[str]:
-    texts = [
-        _clean(el.get_text(" ")) for el in node.find_all(["p", "h2", "h3", "li", "blockquote"])
-    ]
+    texts = [_clean(el.get_text(" ")) for el in node.find_all(_is_block)]
     out: list[str] = []
     for t in texts:  # a <p> inside a <blockquote> or <li> is listed twice
         if t and (not out or t not in out[-1]):
@@ -112,6 +120,8 @@ def _best_block(soup: BeautifulSoup) -> tuple[list[str], Tag | None]:
         *soup.find_all(class_=BODY_CLASS),
         *soup.find_all("article"),
         *soup.find_all("main"),
+        # Paragraphs as classed divs, no <article> (AjaxShowTime, 2026-10): their container.
+        *dict.fromkeys(el.parent for el in soup.find_all(class_=PARAGRAPH_CLASS) if el.parent),
     ]
     best: list[str] = []
     where = None
