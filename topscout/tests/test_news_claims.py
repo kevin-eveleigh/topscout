@@ -233,6 +233,37 @@ def test_a_report_about_a_played_match_is_no_prediction(session, world):
     assert [r.reason for r in rejected(session)] == ["past_match"]
 
 
+def test_a_preview_first_seen_after_kickoff_is_about_that_match(session, world):
+    """Not the return fixture against the same club, and its "next match" was that one."""
+    assert world.fixture(5, 0).kickoff_at < SAT
+    body = "Sem Steijn begint tegen FC Twente op de bank. Hancko is geblesseerd en mist het duel."
+    read(
+        session,
+        world,
+        [
+            proposal(
+                "Steijn",
+                "Sem Steijn begint tegen FC Twente op de bank",
+                opponent="FC Twente",
+                about_next_match=True,
+            ),
+            proposal(
+                "Hancko",
+                "Hancko is geblesseerd en mist het duel",
+                "absent",
+                reason="injury",
+                opponent="FC Twente",
+                about_next_match=True,
+            ),
+        ],
+        body=body,
+        at=SAT,
+    )
+    assert [r.reason for r in rejected(session)] == ["past_match"]
+    (c,) = claims(session)
+    assert (c.player_id, c.fixture_id) == (world.player("David Hancko").id, world.fixture(6, 0).id)
+
+
 def test_an_explicit_word_about_the_next_match_carries_forward(session, world):
     body = "Sem Steijn zat gisteren op de bank en blijft dat volgende week ook, zegt de trainer."
     read(

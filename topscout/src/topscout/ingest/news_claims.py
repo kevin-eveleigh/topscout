@@ -337,7 +337,9 @@ class Validator:
     ) -> tuple[m.Fixture | None, str]:
         """The fixture rule, on timestamps: the named match, else the club's first league
         match after the claim's time; never one that kicked off before the claim (then a
-        lasting absence moves to the next match, R13)."""
+        lasting absence moves to the next match, R13). A named match is the meeting nearest
+        the claim: a preview first seen after kickoff is about that match, not the return
+        fixture months later, and its word about "the next match" meant that one."""
         fixtures = self.fixtures(club_id)
         opponent = self.clubs.id(p.get("opponent"))
         if opponent is not None and opponent != club_id:
@@ -345,7 +347,7 @@ class Validator:
             if p.get("about_played_match"):
                 fixture = next((f for f in reversed(between) if f.kickoff_at <= ordering), None)
             else:
-                fixture = next((f for f in between if f.kickoff_at > moment), None)
+                fixture = min(between, key=lambda f: abs(f.kickoff_at - moment), default=None)
         elif p.get("about_played_match"):
             fixture = next((f for f in reversed(fixtures) if f.kickoff_at <= ordering), None)
         else:
@@ -353,7 +355,8 @@ class Validator:
         if fixture is None:
             return None, "no_fixture"
         if p.get("about_played_match") or fixture.kickoff_at <= ordering:
-            if not ((value == "out" and reason in LASTING) or p.get("about_next_match")):
+            lasting = value == "out" and reason in LASTING
+            if not (lasting or (p.get("about_played_match") and p.get("about_next_match"))):
                 return None, "past_match"
             after = max(fixture.kickoff_at, ordering)
             fixture = next((f for f in fixtures if f.kickoff_at > after), None)
