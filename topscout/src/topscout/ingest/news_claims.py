@@ -259,7 +259,7 @@ class Validator:
                 why, f"club {club_id}, {fixture_text or 'no match named'}", p, fixture_text
             )
         hold = None
-        if p.get("competition") not in ("league", "unknown", None):
+        if p.get("competition") not in ("league", "unknown", None) or self.foreign(p):
             hold = "other_competition"
         elif fixture.kickoff_at - ordering > HOLD_AFTER:
             hold = "too_far"
@@ -319,6 +319,12 @@ class Validator:
             if quote in norm_text(reader.extract(body).text):
                 return fetched_at
         return self.v.first_seen
+
+    def foreign(self, p: dict[str, Any]) -> bool:
+        """The claim names an opponent that is no league club (Atalanta, Porto): it is about
+        another competition, whatever the model put down, so the fixture rule's fallback to
+        the next league match would read it wrong."""
+        return bool(p.get("opponent")) and self.clubs.id(p["opponent"]) is None
 
     def fixture(
         self,

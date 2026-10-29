@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "The golden set (R7, R26): labels for stored article versions on the box, keyed by the raw payload content hash. Drafted by Claude 2026-10-28 from posts collected 20-28 October; to be reviewed by the owner. A label is what a correct reading should keep after the claim rules: Eredivisie players only, league matches only (Champions/Europa/Conference League claims are held), and nothing carried forward from a played match except a lasting absence.",
+ "note": "The golden set (R7, R26): labels for stored article versions on the box, keyed by the raw payload content hash. Drafted by Claude 2026-10-28 from posts collected 20-28 October; reviewed by the owner; 2026-10-29 the owner added ten claims the first draft missed. A label is what a correct reading should keep after the claim rules: Eredivisie players only, league matches only (Champions/Europa/Conference League claims are held), and nothing carried forward from a played match except a lasting absence.",
  "articles": [
   {
    "content_hash": "c400c46531b56a9d00d36200c0af8984494d54cbc64bb8bb2d96c67e55e90d7f",
@@ -8,7 +8,13 @@
    "url": "https://www.ajaxshowtime.com/opinie/mogelijke-terugkeer-zinchenko-verleidelijke-optie-maar-is-het-verantwoord",
    "published_at": "2026-10-22T15:45:00+00:00",
    "note": "Zinchenko is clubless, not on the market",
-   "claims": []
+   "claims": [
+    {
+     "player_id": 687,
+     "player": "Caio Henrique",
+     "value": "out"
+    }
+   ]
   },
   {
    "content_hash": "b6e07bf67e05efa04aa9ec8f33b8222e34f151e53fcf1410e1bfdad61914e524",
@@ -28,6 +34,11 @@
     {
      "player_id": 355,
      "player": "Kasper Dolberg",
+     "value": "out"
+    },
+    {
+     "player_id": 687,
+     "player": "Caio Henrique",
      "value": "out"
     }
    ]
@@ -125,6 +136,26 @@
     {
      "player_id": 63,
      "player": "Anton Gaaei",
+     "value": "out"
+    },
+    {
+     "player_id": 661,
+     "player": "Daley Blind",
+     "value": "available"
+    },
+    {
+     "player_id": 643,
+     "player": "Steven Berghuis",
+     "value": "out"
+    },
+    {
+     "player_id": 1423,
+     "player": "Simon Adingra",
+     "value": "out"
+    },
+    {
+     "player_id": 687,
+     "player": "Caio Henrique",
      "value": "out"
     }
    ]
@@ -945,6 +976,26 @@
      "player_id": 175,
      "player": "Ivan Perisic",
      "value": "available"
+    },
+    {
+     "player_id": 381,
+     "player": "Sam Lammers",
+     "value": "out"
+    },
+    {
+     "player_id": 176,
+     "player": "Alassane Pléa",
+     "value": "out"
+    },
+    {
+     "player_id": 155,
+     "player": "Sami Ouaissa",
+     "value": "out"
+    },
+    {
+     "player_id": 218,
+     "player": "Sven Mijnans",
+     "value": "out"
     }
    ]
   },

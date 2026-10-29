@@ -276,6 +276,15 @@ def test_another_competition_is_held(session, world):
     assert claims(session)[0].hold_reason == "other_competition"
 
 
+def test_an_opponent_outside_the_league_is_another_competition(session, world):
+    read(
+        session,
+        world,
+        [proposal("Steijn", "Hij begint vermoedelijk op de bank", opponent="Atalanta Bergamo")],
+    )
+    assert claims(session)[0].hold_reason == "other_competition"
+
+
 def test_no_fixture_after_the_season(session, world):
     late = datetime(2027, 7, 1, 10, tzinfo=UTC)
     read(session, world, [proposal("Steijn", "Hij begint vermoedelijk op de bank")], at=late)
