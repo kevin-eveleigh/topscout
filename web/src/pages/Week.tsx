@@ -490,8 +490,24 @@ export function YourLineup({ week, selected, onPick }: {
     </div>
   );
   const adviceUsed = () => used.mutate(round, { onSuccess: () => setView("advice") });
+  // This round on expected points (owner, 2026-11-01, a friend's request): the totals
+  // and the table "Vorige ronde" shows, rounded to whole points.
+  const cmp = sel?.differences;
+  const exp = cmp?.expected;
+  const gap = exp ? Math.round(exp.mine) - Math.round(exp.advice) : null;
   let bar: ReactNode;
-  if (mine) {
+  if (mine && cmp && exp && gap !== null && !cmp.same) {
+    const strong = (v: number) => <b style={{ color: "var(--fg)" }}>{num(Math.round(v), 0)}</b>;
+    bar = (
+      <>
+        <p className="muted" style={{ margin: "8px 0 0" }}>
+          Verwacht: jij {strong(exp.mine)}, het advies {strong(exp.advice)} · <Delta v={gap} />
+        </p>
+        <DiffTable cmp={cmp} delta={gap} expected
+                   prediction={cmp.prediction ? { mine: cmp.prediction.expected ?? null, advice: cmp.prediction.advice_expected ?? null } : undefined} />
+      </>
+    );
+  } else if (mine) {
     bar = n > 0 && (
       <ul className="lu-diffs">
         {lines.map((l) => (
@@ -521,6 +537,7 @@ export function YourLineup({ week, selected, onPick }: {
       <div className="confirm-bar">
         <span>
           {sel?.matches_recommendation ? `✓ ${how}` : `Je stelde anders op: ${n} ${n === 1 ? "verschil" : "verschillen"}`}
+          {!sel?.matches_recommendation && gap !== null && ` · ${gap > 0 ? "+" : gap < 0 ? "−" : "±"}${num(Math.abs(gap), 0)} verwacht`}
           {sel?.updated_at && <span className="when"> · {stamp(sel.updated_at)}</span>}
           {!sel?.matches_recommendation && (
             <> · <button className="lu-link on-dark" onClick={() => setView("mine")}>Bekijk</button></>

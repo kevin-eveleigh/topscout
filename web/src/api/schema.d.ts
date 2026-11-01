@@ -778,6 +778,7 @@ export interface components {
         };
         /** Comparison */
         Comparison: {
+            expected?: components["schemas"]["ExpectedTotals"] | null;
             /** Players */
             players: components["schemas"]["Difference"][];
             prediction: components["schemas"]["PredictionDifference"] | null;
@@ -791,6 +792,8 @@ export interface components {
         Difference: {
             /** Advice Captain */
             advice_captain: boolean;
+            /** Advice Expected */
+            advice_expected?: number | null;
             /** Advice Points */
             advice_points?: number | null;
             /** Advice Role */
@@ -799,6 +802,8 @@ export interface components {
             captain: boolean;
             /** Club */
             club: string | null;
+            /** Expected */
+            expected?: number | null;
             /** Name */
             name: string;
             /** Player Id */
@@ -816,6 +821,16 @@ export interface components {
             ins: number[];
             /** Outs */
             outs: number[];
+        };
+        /**
+         * ExpectedTotals
+         * @description Both lineups' expected points this round, prediction included.
+         */
+        ExpectedTotals: {
+            /** Advice */
+            advice: number;
+            /** Mine */
+            mine: number;
         };
         /** FixtureLine */
         FixtureLine: {
@@ -1253,6 +1268,10 @@ export interface components {
         /** PredictionDifference */
         PredictionDifference: {
             advice: components["schemas"]["Score"] | null;
+            /** Advice Expected */
+            advice_expected?: number | null;
+            /** Expected */
+            expected?: number | null;
             mine: components["schemas"]["Score"] | null;
         };
         /** Prefs */

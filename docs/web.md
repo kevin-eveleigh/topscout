@@ -73,11 +73,18 @@ Top to bottom (owner's order):
    `lineup-history-board.html` in the session notes): under the dugout a dark bar asks
    "Staat dit zo in Scorito?" with **Ja, opgesteld** (stores the advice) and **Anders…**.
    Once entered, the bar says "✓ Zo opgesteld in Scorito · <when>" ("Gesynct uit Scorito"
-   for a sync) or "Je stelde anders op: n verschillen · Bekijk", and an **Advies | Mijn
-   opstelling** switch with "Wijzigen" sits above the pitch. "Mijn opstelling" draws your
-   lineup on the same pitch, a player not as advised with an amber name tag, and lists the
-   differences under it ("Basis: Chery i.p.v. Taylor", "Kapitein: Til i.p.v. Pepi",
-   "Voorspelling: 1-1 i.p.v. 2-1"; a swap counts once). When the advice changes after you
+   for a sync) or "Je stelde anders op: n verschillen · −38 verwacht · Bekijk", and an
+   **Advies | Mijn opstelling** switch with "Wijzigen" sits above the pitch. "Mijn
+   opstelling" draws your lineup on the same pitch, a player not as advised with an amber
+   name tag, and under it the round on expected points, as "Vorige ronde" shows it on real
+   points (owner, 2026-11-01, a friend's request): "Verwacht: jij 1.005, het advies 1.043
+   · −38" and the table "Waar het verschil zit", each differing player's role and expected
+   points on both sides, then the prediction's. Expected points are the advice's
+   projection per player (`xp`) at the weight his role scores at (bench 50%, captain at
+   the round's factor, tribune 0); a prediction's are its expectation on the goal rates
+   the advice's pick came from, so the pick is never beaten. Whole points. Without those
+   numbers the differences stay in words ("Basis: Chery i.p.v. Taylor", "Kapitein: Til
+   i.p.v. Pepi", "Voorspelling: 1-1 i.p.v. 2-1"; a swap counts once). When the advice changes after you
    entered, the bar says so with **Nieuw advies gebruiken** and **Wijzigen**.
    **Anders…** and **Wijzigen** turn the pitch into the editor in place: tap a player, then
    the one to swap him with (the bar on top says "Taylor wisselen: tik een speler op de

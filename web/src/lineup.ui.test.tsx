@@ -116,6 +116,28 @@ describe("Deze week (A2)", () => {
     expect(token(/^Tjaronn Chery/).className).toContain("diff");
   });
 
+  it("compares your lineup with the advice on expected points", () => {
+    const withXp = (d: ReturnType<typeof diff>, mine: number, advice: number) =>
+      ({ ...d, expected: mine, advice_expected: advice });
+    const expected = {
+      ...differences,
+      players: [withXp(differences.players[0], 38.4, 19.2), withXp(differences.players[1], 21.6, 43.2),
+                withXp(differences.players[2], 90.2, 45.1), withXp(differences.players[3], 52, 104)],
+      prediction: { mine: { home: 1, away: 1 }, advice: { home: 2, away: 1 }, expected: 22.4, advice_expected: 31.6 },
+      expected: { mine: 1004.6, advice: 1043.2 },
+    };
+    wrap(<YourLineup week={week({ matches_recommendation: false, differences: expected })} selected={null} onPick={() => {}} />);
+    expect(screen.getByText(/Je stelde anders op/).textContent).toContain("−38 verwacht");
+    fireEvent.click(screen.getByRole("button", { name: "Mijn opstelling" }));
+    expect(screen.getByText(/^Verwacht:/).textContent).toBe("Verwacht: jij 1.005, het advies 1.043 · −38");
+    expect(screen.getByText("Waar het verschil zit")).toBeTruthy();
+    const chery = screen.getByText("Tjaronn Chery").closest("tr")!;
+    expect(chery.textContent).toContain("basis38");
+    expect(chery.textContent).toContain("bank19");
+    expect(screen.getByText("Voorspelling").closest("tr")!.textContent).toBe("Voorspelling1-1222-132");
+    expect(screen.queryByText(/Basis:/)).toBeNull();
+  });
+
   it("says when the advice changed after you entered", () => {
     wrap(<YourLineup week={week({ matches_recommendation: false, differences, advice_changed: true })}
                      selected={null} onPick={() => {}} />);

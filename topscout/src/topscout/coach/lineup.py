@@ -21,9 +21,12 @@ from collections import Counter
 from datetime import datetime
 from typing import Any
 
+import numpy as np
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from engine.prediction import points as prediction_points_for
+from engine.prediction import scorelines
 from engine.ruleset import POSITIONS
 from topscout.coach import results, selection, sync, teams
 from topscout.coach.recommend import match_of_the_week
@@ -190,10 +193,12 @@ def clear(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> None:
 
 def compare(
     session: Session, rnd: m.Round, season_id: int, sel: m.RoundSelection | None,
-    rec: m.Recommendation | None, *, points: bool,
+    rec: m.Recommendation | None, *, points: bool, expected: bool = False,
 ) -> dict[str, Any] | None:  # fmt: skip
     """The entry against the advice: None when either is missing. With `points`, what
-    each differing player counted on both sides (None while his club still plays)."""
+    each differing player counted on both sides (None while his club still plays). With
+    `expected`, the same on the advice's expected points (a round still to play), the
+    predictions' expected points from the pick's goal rates, and both lineups' totals."""
     roles = roles_of(session, sel)
     if not roles or rec is None:
         return None
@@ -204,6 +209,7 @@ def compare(
         or (p == sel.captain_player_id) != (p == rec.captain_player_id)
     )  # fmt: skip
     counted = results.counter(session, rnd, season_id, ids) if points and ids else None
+    xp = _expected_points(session, rnd, rec) if expected else None
     players = []
     for p in ids:
         mine, theirs = roles.get(p, "tribune"), adv.get(p, "tribune")
@@ -213,11 +219,62 @@ def compare(
             "advice_captain": adv_cap,
             "points": counted(p, mine, cap) if counted else None,
             "advice_points": counted(p, theirs, adv_cap) if counted else None,
+            **({"expected": round(xp(p, mine, cap), 1),
+                "advice_expected": round(xp(p, theirs, adv_cap), 1)} if xp else {}),
         })  # fmt: skip
     mine_pred, adv_pred = _score(sel.prediction), _score(rec.prediction)
     has_motw = match_of_the_week(session, rnd) is not None
     pred = {"mine": mine_pred, "advice": adv_pred} if has_motw and mine_pred != adv_pred else None
-    return {"same": not players and pred is None, "players": players, "prediction": pred}
+    out = {"same": not players and pred is None, "players": players, "prediction": pred}
+    if xp:
+        rules = teams.ruleset_for(session, rnd.season_id)
+        ev = (lambda s: _prediction_expected(rules, rec.prediction, s)) if has_motw else None
+        if pred and ev:
+            pred["expected"], pred["advice_expected"] = ev(mine_pred), ev(adv_pred)
+        squad_ids = set(roles) | set(adv)
+        out["expected"] = {
+            side: round(
+                sum(xp(p, r.get(p, "tribune"), p == cap) for p in squad_ids)
+                + ((ev(score) or 0) if ev else 0),
+                1,
+            )
+            for side, r, cap, score in (
+                ("mine", roles, sel.captain_player_id, mine_pred),
+                ("advice", adv, rec.captain_player_id, adv_pred),
+            )
+        }
+    return out
+
+
+def _expected_points(session: Session, rnd: m.Round, rec: m.Recommendation):
+    """A player's expected points in a lineup, from the advice's projection (`xp`), at
+    his role's weight as the round is scored (`results.weight`)."""
+    rules = teams.ruleset_for(session, rnd.season_id)
+    factor = rules.captain_factor_for(rnd.number)
+    xps = {int(k): float(d.get("xp") or 0) for k, d in rec.detail.get("players", {}).items()}
+
+    def expected(pid: int, role: str, captain: bool) -> float:
+        return xps.get(pid, 0.0) * float(results.weight(rules, factor, role, captain))
+
+    return expected
+
+
+def _prediction_expected(rules, pick: dict | None, score: dict[str, int] | None) -> float | None:
+    """A prediction's expected points on the scoreline distribution the pick came from
+    (`engine.prediction`): 0 without a prediction, None without the pick's goal rates."""
+    rates = (pick or {}).get("rates")
+    if not rates:
+        return None
+    if score is None:
+        return 0.0
+    joint = scorelines(float(rates[0]), float(rates[1]))
+    h, a = score["home"], score["away"]
+    if max(h, a) >= joint.shape[0]:
+        return 0.0
+    toto, extra = prediction_points_for(rules)
+    home_win, draw = float(np.tril(joint, -1).sum()), float(np.trace(joint))
+    p_outcome = home_win if h > a else draw if h == a else float(np.triu(joint, 1).sum())
+    return round(toto * p_outcome + extra * float(joint[h, a]), 1)
 
 
 def history(session: Session, team: m.Team, now: datetime) -> dict[str, Any]:

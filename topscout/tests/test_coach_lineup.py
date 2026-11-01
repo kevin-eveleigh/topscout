@@ -72,6 +72,44 @@ def test_an_own_lineup_shows_its_differences(session):
     assert all(p["name"] != "?" for p in diff["players"])
 
 
+def test_an_own_lineup_this_round_is_scored_on_expected_points(session):
+    _, user, team, rnd, rec, now = advised(session)
+    xi, bench, came_in, went_out = swap_same_position(session, rec, rnd)
+    lineup.save(session, team, rnd, xi, bench, rec.captain_player_id, None, now)
+    diff = week.week_view(session, user.id, now)["selection"]["differences"]
+    xp = {int(k): d["xp"] for k, d in rec.detail["players"].items()}
+    by_id = {p["player_id"]: p for p in diff["players"]}
+    rules = teams.ruleset_for(session, rnd.season_id)
+    half = float(rules.bench_weight)
+    assert by_id[came_in]["expected"] == round(xp[came_in], 1)
+    assert by_id[came_in]["advice_expected"] == round(xp[came_in] * half, 1)
+    assert by_id[went_out]["expected"] == round(xp[went_out] * half, 1)
+    assert by_id[went_out]["advice_expected"] == round(xp[went_out], 1)
+    # The totals differ by exactly the differing players; the advice is the better one.
+    gap = sum(p["expected"] - p["advice_expected"] for p in diff["players"])
+    assert diff["expected"]["mine"] - diff["expected"]["advice"] == pytest.approx(gap, abs=0.2)
+    assert diff["expected"]["mine"] <= diff["expected"]["advice"]
+
+
+def test_an_own_prediction_this_round_has_its_expected_points(session):
+    world, user, team, rnd, rec, now = advised(session)
+    world.fixtures[5][0].scorito_match_id = 91
+    rnd.scorito_match_of_week_id = 91
+    session.flush()
+    run = session.get(m.ProjectionRun, rec.projection_run_id)
+    rec = recommend.recommend(session, team, rnd, run, now)
+    assert rec.prediction and rec.prediction.get("rates")
+    lineup.save(session, team, rnd, rec.starters, rec.bench, rec.captain_player_id,
+                {"home": 7, "away": 7}, now)  # fmt: skip
+    diff = week.week_view(session, user.id, now)["selection"]["differences"]
+    pred = diff["prediction"]
+    # The advice's pick is the one with the most expected points (engine.prediction).
+    assert pred["advice_expected"] == pytest.approx(rec.prediction["expected_points"], abs=0.1)
+    assert 0 <= pred["expected"] < pred["advice_expected"]
+    gap = pred["expected"] - pred["advice_expected"]
+    assert diff["expected"]["mine"] - diff["expected"]["advice"] == pytest.approx(gap, abs=0.2)
+
+
 @pytest.mark.parametrize(
     "change, message",
     [

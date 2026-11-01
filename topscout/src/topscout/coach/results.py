@@ -62,16 +62,20 @@ def counter(
     }
 
     def counted(pid: int, role: str, captain: bool) -> float | None:
-        if role == "tribune":
-            weight = 0
-        else:
-            weight = rules.bench_weight if role == "bench" else factor if captain else 1
         raw = pts.get(pid)
         if raw is None and club_of.get(pid) not in pending:
             raw = 0  # his club played (or had no match) and he did not score
-        return None if raw is None else float(raw * weight)
+        return None if raw is None else float(raw * weight(rules, factor, role, captain))
 
     return counted
+
+
+def weight(rules, factor: int, role: str, captain: bool):
+    """What a player's points count for in a lineup: the bench at its weight, the captain
+    at the round's factor (only in the XI), the tribune nothing."""
+    if role == "tribune":
+        return 0
+    return rules.bench_weight if role == "bench" else factor if captain else 1
 
 
 def lineup_points(

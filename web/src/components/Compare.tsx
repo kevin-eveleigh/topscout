@@ -15,32 +15,36 @@ export function Delta({ v }: { v: number }) {
 
 /** "Waar het verschil zat" (B2, owner 2026-10-26): only the players whose role or
  * captaincy differed, what each counted as you fielded him and in the advice, then the
- * prediction when it differed. */
-export function DiffTable({ cmp, delta, prediction }: {
+ * prediction when it differed. With `expected`, the round still to play: "Waar het
+ * verschil zit", on expected points, in whole points. */
+export function DiffTable({ cmp, delta, prediction, expected = false }: {
   cmp: Comparison;
   delta: number | null;
   prediction?: { mine: number | null; advice: number | null };
+  expected?: boolean;
 }) {
   const score = (s: { home: number; away: number } | null | undefined) => (s ? `${s.home}-${s.away}` : "–");
+  const shown = (v: number | null | undefined) =>
+    expected ? (v === null || v === undefined ? "–" : num(Math.round(v), 0)) : points(v);
   return (
     <div className="calc" style={{ marginTop: 8 }}>
       <table>
         <thead>
-          <tr><th>Waar het verschil zat</th><th className="r">Jij</th><th className="r">Advies</th></tr>
+          <tr><th>{expected ? "Waar het verschil zit" : "Waar het verschil zat"}</th><th className="r">Jij</th><th className="r">Advies</th></tr>
         </thead>
         <tbody>
           {cmp.players.map((p) => (
             <tr key={p.player_id}>
               <td>{p.name}{p.club && <span className="club-label">{p.club}</span>}</td>
-              <td className="r">{ROLE[p.role]}{p.captain && " C"}<br /><b className="num">{points(p.points)}</b></td>
-              <td className="r">{ROLE[p.advice_role]}{p.advice_captain && " C"}<br /><b className="num">{points(p.advice_points)}</b></td>
+              <td className="r">{ROLE[p.role]}{p.captain && " C"}<br /><b className="num">{shown(expected ? p.expected : p.points)}</b></td>
+              <td className="r">{ROLE[p.advice_role]}{p.advice_captain && " C"}<br /><b className="num">{shown(expected ? p.advice_expected : p.advice_points)}</b></td>
             </tr>
           ))}
           {cmp.prediction && (
             <tr>
               <td>Voorspelling</td>
-              <td className="r">{score(cmp.prediction.mine)}{prediction && <><br /><b className="num">{points(prediction.mine)}</b></>}</td>
-              <td className="r">{score(cmp.prediction.advice)}{prediction && <><br /><b className="num">{points(prediction.advice)}</b></>}</td>
+              <td className="r">{score(cmp.prediction.mine)}{prediction && <><br /><b className="num">{shown(prediction.mine)}</b></>}</td>
+              <td className="r">{score(cmp.prediction.advice)}{prediction && <><br /><b className="num">{shown(prediction.advice)}</b></>}</td>
             </tr>
           )}
           {delta !== null && (

@@ -320,17 +320,29 @@ class Difference(BaseModel):
     advice_captain: bool
     points: float | None = None  # what he counted as entered; None while still to play
     advice_points: float | None = None  # what he counted in the advice
+    expected: float | None = None  # his expected points as entered (a round still to play)
+    advice_expected: float | None = None  # and in the advice
 
 
 class PredictionDifference(BaseModel):
     mine: Score | None
     advice: Score | None
+    expected: float | None = None  # expected points of your prediction (a round still to play)
+    advice_expected: float | None = None
+
+
+class ExpectedTotals(BaseModel):
+    """Both lineups' expected points this round, prediction included."""
+
+    mine: float
+    advice: float
 
 
 class Comparison(BaseModel):
     same: bool  # lineup, captain and prediction all as the advice: "advies gebruikt"
     players: list[Difference]
     prediction: PredictionDifference | None
+    expected: ExpectedTotals | None = None  # a round still to play
 
 
 class SelectionOut(BaseModel):

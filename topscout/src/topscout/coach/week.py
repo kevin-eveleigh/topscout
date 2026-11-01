@@ -161,7 +161,7 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
             for p in squad
         ]  # fmt: skip
         judged = lineup.advice(session, team, rnd, sel)
-        cmp = lineup.compare(session, rnd, team.season_id, sel, judged, points=False)
+        cmp = lineup.compare(session, rnd, team.season_id, sel, judged, points=False, expected=True)
         out["selection"] = {
             "status": sel.status,
             "source": sel.source,

@@ -708,6 +708,16 @@
    },
    "Comparison": {
     "properties": {
+     "expected": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ExpectedTotals"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "players": {
       "items": {
        "$ref": "#/components/schemas/Difference"
@@ -745,6 +755,17 @@
       "title": "Advice Captain",
       "type": "boolean"
      },
+     "advice_expected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Expected"
+     },
      "advice_points": {
       "anyOf": [
        {
@@ -774,6 +795,17 @@
        }
       ],
       "title": "Club"
+     },
+     "expected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
      },
      "name": {
       "title": "Name",
@@ -840,6 +872,25 @@
      "ins"
     ],
     "title": "DoneIn",
+    "type": "object"
+   },
+   "ExpectedTotals": {
+    "description": "Both lineups' expected points this round, prediction included.",
+    "properties": {
+     "advice": {
+      "title": "Advice",
+      "type": "number"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "number"
+     }
+    },
+    "required": [
+     "mine",
+     "advice"
+    ],
+    "title": "ExpectedTotals",
     "type": "object"
    },
    "FixtureLine": {
@@ -2353,6 +2404,28 @@
         "type": "null"
        }
       ]
+     },
+     "advice_expected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Advice Expected"
+     },
+     "expected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
      },
      "mine": {
       "anyOf": [
