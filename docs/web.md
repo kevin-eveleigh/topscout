@@ -216,7 +216,10 @@ Settled in `/plan-design-review` on 2026-10-17 with the owner (plan and wirefram
 Search by name or club and filter by position. Counters per position (`GK 2/2`, …)
 come from the ruleset. Save stays disabled until the shape is complete. Prices are shown
 but not checked (they moved after the lock). Pre-filled with the current squad when
-there is one.
+there is one. Picks not saved yet stay in this browser for a week (since 2026-11-01:
+on 30 Oct a new friend left the picker, likely to look the squad up in the Scorito app,
+and lost every pick): back on the page they return with "Je keuze van … staat nog
+klaar · Opnieuw beginnen"; saving clears them.
 
 ## /sync (the bookmarklet lands here)
 
@@ -238,7 +241,9 @@ invite link, and sign out.
 ## Sign-in
 
 Email field, then "Check je mail". The verify page posts the token and shows the clear
-error for an invalid, used or expired link. `/join/<code>` shows the league's name
+error for an invalid, used or expired link, unless you are still signed in in that
+browser: then it just takes you in (since 2026-11-01; two new friends tapped a used link
+again and got "Link al gebruikt" while signed in). `/join/<code>` shows the league's name
 first.
 
 ## Admin: the News tab
