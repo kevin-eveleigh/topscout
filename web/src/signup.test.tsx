@@ -1,7 +1,8 @@
 // A new friend's first steps: the magic link (opened again while still signed in) and the
-// squad picker keeping its picks when the page is left before saving.
+// squad picker: per club, per position from the pitch, by name, and its picks kept when the
+// page is left before saving.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +21,10 @@ const refused = (status: number, detail: unknown) =>
   ({ error: { detail }, response: new Response(null, { status }) });
 
 const PLAYERS = [
-  { player_id: 1, name: "Ricardo Pepi", club: "PSV", position: "FWD", price: 2_000_000 },
-  { player_id: 2, name: "Guus Til", club: "PSV", position: "MID", price: 1_500_000 },
+  { player_id: 1, name: "Ricardo Pepi", club: "PSV", club_name: "PSV", position: "FWD", price: 2_000_000 },
+  { player_id: 2, name: "Guus Til", club: "PSV", club_name: "PSV", position: "MID", price: 1_500_000 },
+  { player_id: 3, name: "Josip Šutalo", club: "AJA", club_name: "Ajax", position: "DEF", price: 1_000_000 },
+  { player_id: 4, name: "Troy Parrott", club: "AZ", club_name: "AZ", position: "FWD", price: 1_800_000 },
 ];
 
 function wrap(ui: ReactNode, path: string, week: unknown = { has_team: false, recommendation: null }) {
@@ -69,25 +72,60 @@ describe("the magic link", () => {
 });
 
 describe("the squad picker", () => {
-  it("keeps the picks after leaving the page, until saved or started over", async () => {
+  const status = () => screen.getByRole("status").textContent;
+
+  it("ticks players per club and keeps them after leaving the page, until saved or started over", async () => {
     GET.mockResolvedValue(ok(PLAYERS));
     const first = wrap(<Picker />, "/selectie");
-    fireEvent.click(await screen.findByRole("button", { name: "Ricardo Pepi toevoegen" }));
-    expect(screen.getByText("1 gekozen")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "PSV" }));
+    const sheet = screen.getByRole("dialog", { name: "PSV" });
+    expect(within(sheet).queryByText("Josip Šutalo")).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Ricardo Pepi toevoegen" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Klaar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "PSV, 1 gekozen" })).toBeTruthy();
+    expect(status()).toBe("1 van 18");
+    expect(screen.getByRole("button", { name: /^Ricardo Pepi, PSV/ })).toBeTruthy();
     first.unmount();
 
     wrap(<Picker />, "/selectie");
     expect(await screen.findByText(/staat nog klaar/)).toBeTruthy();
-    expect(screen.getByText("1 gekozen")).toBeTruthy();
+    expect(status()).toBe("1 van 18");
     fireEvent.click(screen.getByRole("button", { name: "Opnieuw beginnen" }));
-    expect(screen.queryByText("1 gekozen")).toBeNull();
+    expect(status()).toBe("0 van 18");
     expect(readDraft(7)).toBeNull();
+  });
+
+  it("opens one position from an empty shirt on the pitch, filtered by club", async () => {
+    GET.mockResolvedValue(ok(PLAYERS));
+    wrap(<Picker />, "/selectie");
+    await screen.findByRole("button", { name: "PSV" });
+    expect(screen.getAllByRole("button", { name: "Aanvaller kiezen" })).toHaveLength(5);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aanvaller kiezen" })[0]);
+    const sheet = screen.getByRole("dialog", { name: "Aanvaller kiezen" });
+    expect(within(sheet).getByText("Troy Parrott")).toBeTruthy();
+    expect(within(sheet).queryByText("Guus Til")).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "AZ" }));
+    expect(within(sheet).queryByText("Ricardo Pepi")).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Troy Parrott toevoegen" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Aanvaller kiezen" })).toHaveLength(4);
+  });
+
+  it("finds a name without its accents", async () => {
+    GET.mockResolvedValue(ok(PLAYERS));
+    wrap(<Picker />, "/selectie");
+    await screen.findByRole("button", { name: "PSV" });
+    fireEvent.change(screen.getByLabelText("Zoek op naam"), { target: { value: "sutalo" } });
+    expect(screen.getByRole("button", { name: "Josip Šutalo toevoegen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "PSV" })).toBeNull();
   });
 
   it("drops picks older than a week", () => {
     const at = new Date(Date.now() - 8 * 86_400_000).toISOString();
     localStorage.setItem("ts.picker.7", JSON.stringify({ at, players: PLAYERS }));
     expect(readDraft(7)).toBeNull();
-    expect(readDraft(7, new Date(at).getTime() + 86_400_000)?.players).toHaveLength(2);
+    expect(readDraft(7, new Date(at).getTime() + 86_400_000)?.players).toHaveLength(PLAYERS.length);
   });
 });

@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { MarketPlayer } from "../api/client";
 import { api, unwrap } from "../api/client";
 import { useMe, useRuleset, useWeek } from "../api/hooks";
+import { EmptyShirt, Shirt } from "../components/Shirt";
 import { POSITION_LABEL, price, stamp } from "../format";
+import { surname } from "../lineup";
 
 /** Picks not saved yet, kept in this browser so they survive leaving the page (to look
  * up the squad in the Scorito app, say, while the phone drops the tab) for a week. */
@@ -32,8 +35,20 @@ function writeDraft(userId: number, players: MarketPlayer[] | null) {
   }
 }
 
-/** The squad picker for friends who only use the Scorito app (docs/web.md). The shape
- * comes from /api/ruleset; prices are shown but not checked (they moved after the lock). */
+const ORDER = ["GK", "DEF", "MID", "FWD"];
+const PLURAL: Record<string, string> = { GK: "Keepers", DEF: "Verdedigers", MID: "Middenvelders", FWD: "Aanvallers" };
+const ONE: Record<string, string> = { GK: "Keeper", DEF: "Verdediger", MID: "Middenvelder", FWD: "Aanvaller" };
+
+/** "Šutalo" is found with "sutalo". */
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** "FC Utrecht" -> "Utrecht", so the tiles stay short. */
+const clubLabel = (p: MarketPlayer) => (p.club_name || p.club).replace(/^(FC|SC|sc)\s+/, "");
+
+type Sheet = { club: string } | { position: string } | null;
+
+/** The squad picker for friends who only use the Scorito app (docs/web.md). Tick players
+ * per club, or tap an empty shirt on the pitch for one position, or search by name. The
+ * shape comes from /api/ruleset; prices are shown but not checked (they moved after the lock). */
 export function Picker() {
   const rules = useRuleset();
   const week = useWeek();
@@ -44,12 +59,12 @@ export function Picker() {
   const [seeded, setSeeded] = useState(false);
   const [restored, setRestored] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [position, setPosition] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
 
   // Start from the picks not saved yet, else the current squad, when there is one.
   const squad = (): Map<number, MarketPlayer> =>
     new Map((week.data?.recommendation?.players ?? []).map((p) => [p.player_id, {
-      player_id: p.player_id, name: p.name, club: p.club ?? "", position: p.position, price: 0,
+      player_id: p.player_id, name: p.name, club: p.club ?? "", club_name: "", position: p.position, price: 0,
     }]));  // prettier-ignore
   useEffect(() => {
     if (seeded || !week.data || userId === undefined) return;
@@ -63,12 +78,18 @@ export function Picker() {
     setSeeded(true);
   }, [week.data, userId, seeded]);
 
-  const search = useQuery({
-    queryKey: ["players", q, position],
-    queryFn: async () =>
-      unwrap(await api.GET("/api/players", { params: { query: { q, position: position ?? undefined } } })),
-    placeholderData: (prev) => prev,
+  // The whole market (some 500 players) at once: the clubs, the sheets and the search
+  // all work from it.
+  const market = useQuery({
+    queryKey: ["players"],
+    queryFn: async () => unwrap(await api.GET("/api/players")),
+    staleTime: 10 * 60_000,
   });
+  const clubs = useMemo(() => {
+    const out = new Map<string, MarketPlayer>();
+    for (const p of market.data ?? []) if (!out.has(p.club)) out.set(p.club, p);
+    return [...out.values()].sort((a, b) => clubLabel(a).localeCompare(clubLabel(b)));
+  }, [market.data]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -76,6 +97,7 @@ export function Picker() {
     return c;
   }, [chosen]);
   const need = rules.data?.positions ?? {};
+  const size = rules.data?.squad_size ?? 18;
   const complete =
     !!rules.data &&
     chosen.size === rules.data.squad_size &&
@@ -106,11 +128,19 @@ export function Picker() {
     setRestored(null);
   };
 
+  const row = (p: MarketPlayer, sub: string) => (
+    <PickRow key={p.player_id} p={p} sub={sub} on={chosen.has(p.player_id)}
+             full={(counts[p.position] ?? 0) >= (need[p.position] ?? 0)} onToggle={() => toggle(p)} />
+  );
+  const found = q.trim()
+    ? (market.data ?? []).filter((p) => fold(`${p.name} ${p.club} ${p.club_name ?? ""}`).includes(fold(q.trim()))).slice(0, 40)
+    : null;
+
   return (
     <>
       <p><Link to="/">‹ Terug</Link></p>
       <h1>Jouw selectie</h1>
-      <p className="muted">Kies de 18 spelers die je in Scorito hebt.</p>
+      <p className="muted">Kies de {size} spelers die je in Scorito hebt: tik een club en vink ze aan.</p>
       {restored && (
         <p className="faint">
           Je keuze van {stamp(restored)} staat nog klaar.{" "}
@@ -118,62 +148,197 @@ export function Picker() {
         </p>
       )}
 
-      <div className="chips" role="group" aria-label="Positie">
-        {Object.entries(need).map(([pos, n]) => (
-          <button key={pos} className={`chip ${counts[pos] === n ? "full" : ""}`}
-                  aria-pressed={position === pos}
-                  onClick={() => setPosition(position === pos ? null : pos)}>
-            {pos} {counts[pos] ?? 0}/{n}
-          </button>
+      <div className="tally" role="group" aria-label="Per positie">
+        {ORDER.filter((pos) => pos in need).map((pos) => (
+          <div key={pos} className={counts[pos] === need[pos] ? "full" : ""}>
+            <small>{POSITION_LABEL[pos]}</small>
+            <b>{counts[pos] ?? 0}/{need[pos]}</b>
+            <span className="bar"><i style={{ width: `${(100 * (counts[pos] ?? 0)) / need[pos]}%` }} /></span>
+          </div>
         ))}
       </div>
 
-      {chosen.size > 0 && (
-        <details open={chosen.size < 18}>
-          <summary className="faint">{chosen.size} gekozen</summary>
-          <ul className="lineup">
-            {[...chosen.values()]
-              .sort((a, b) => a.position.localeCompare(b.position) || a.name.localeCompare(b.name))
-              .map((p) => (
-                <li key={p.player_id} className="pick">
-                  <span className="name">{p.name}<small>{POSITION_LABEL[p.position]} · {p.club}</small></span>
-                  <button className="on" aria-label={`${p.name} verwijderen`} onClick={() => toggle(p)}>✓</button>
-                </li>
-              ))}
-          </ul>
-        </details>
+      <label htmlFor="q" className="sr-only">Zoek op naam</label>
+      <input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+             placeholder="Of zoek op naam" autoComplete="off" />
+      {found ? (
+        <ul className="lineup" aria-live="polite">
+          {found.map((p) => row(p, `${POSITION_LABEL[p.position]} · ${clubLabel(p)} · ${price(p.price)}`))}
+          {found.length === 0 && <li className="faint" style={{ padding: 12 }}>Niemand gevonden.</li>}
+        </ul>
+      ) : (
+        <div className="club-grid" role="group" aria-label="Clubs">
+          {clubs.map((c) => {
+            const n = [...chosen.values()].filter((p) => p.club === c.club).length;
+            return (
+              <button key={c.club} className={`club-tile${n ? " has" : ""}`} onClick={() => setSheet({ club: c.club })}
+                      aria-label={n ? `${clubLabel(c)}, ${n} gekozen` : clubLabel(c)}>
+                <Shirt club={c.club} size={34} />
+                <span className="label">{clubLabel(c)}</span>
+                {n > 0 && <span className="count" aria-hidden="true">{n}</span>}
+              </button>
+            );
+          })}
+          {market.isPending && <p className="faint">Clubs laden…</p>}
+        </div>
       )}
 
-      <label htmlFor="q" style={{ marginTop: 16 }}>Zoek speler of club</label>
-      <input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-             placeholder="bijv. Pepi of PSV" autoComplete="off" />
-      <ul className="lineup" aria-live="polite">
-        {(search.data ?? []).map((p) => {
-          const on = chosen.has(p.player_id);
-          const full = !on && (counts[p.position] ?? 0) >= (need[p.position] ?? 0);
+      <div className="pitch-head">
+        <h2 className="section-title" style={{ margin: 0 }}>Je selectie</h2>
+        <span className="faint num" role="status">{chosen.size} van {size}</span>
+      </div>
+      <div className="pitch squad">
+        {[...ORDER].reverse().filter((pos) => pos in need).map((pos) => {
+          const mine = [...chosen.values()].filter((p) => p.position === pos)
+            .sort((a, b) => a.name.localeCompare(b.name));
+          const open = Math.max(0, need[pos] - mine.length);
           return (
-            <li key={p.player_id} className="pick">
-              <span className="name">
-                {p.name}
-                <small>{POSITION_LABEL[p.position]} · {p.club} · {price(p.price)}</small>
-              </span>
-              <button className={on ? "on" : ""} disabled={full}
-                      aria-label={on ? `${p.name} verwijderen` : `${p.name} toevoegen`}
-                      onClick={() => toggle(p)}>
-                {on ? "✓" : "+"}
-              </button>
-            </li>
+            <div key={pos}>
+              <div className="line-label">{PLURAL[pos]} <span>{mine.length}/{need[pos]}</span></div>
+              <div className="pitch-line">
+                {mine.map((p) => (
+                  <button key={p.player_id} className="token" aria-label={`${p.name}, ${p.club}: ${PLURAL[pos].toLowerCase()} bekijken`}
+                          onClick={() => setSheet({ position: pos })}>
+                    <span className="kit"><Shirt club={p.club} size={40} /></span>
+                    <span className="tag-name">{surname(p.name)}</span>
+                  </button>
+                ))}
+                {Array.from({ length: open }, (_, i) => (
+                  <button key={`open${i}`} className="token empty" aria-label={`${ONE[pos]} kiezen`}
+                          onClick={() => setSheet({ position: pos })}>
+                    <span className="kit"><EmptyShirt size={40} /></span>
+                    <span className="tag-name">{ONE[pos].slice(0, 3).toUpperCase()}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           );
         })}
-        {search.data?.length === 0 && <li className="faint" style={{ padding: 12 }}>Niemand gevonden.</li>}
-      </ul>
+      </div>
 
       <div className="sticky-bar stack">
         {save.error && <p className="notice error" role="alert">{save.error.message}</p>}
         <button className="btn" disabled={!complete || save.isPending} onClick={() => save.mutate()}>
-          {complete ? (save.isPending ? "Opslaan…" : "Selectie opslaan") : `Nog ${Math.max(0, (rules.data?.squad_size ?? 18) - chosen.size)} te kiezen`}
+          {complete ? (save.isPending ? "Opslaan…" : "Selectie opslaan") : `Nog ${Math.max(0, size - chosen.size)} te kiezen`}
         </button>
       </div>
+
+      {sheet && "club" in sheet && (() => {
+        const players = (market.data ?? []).filter((p) => p.club === sheet.club);
+        const first = players[0] ?? clubs.find((c) => c.club === sheet.club);
+        const n = [...chosen.values()].filter((p) => p.club === sheet.club).length;
+        return (
+          <PickSheet title={first ? clubLabel(first) : sheet.club} sub={`${n} gekozen · ${chosen.size} van ${size} in totaal`}
+                     onClose={() => setSheet(null)}>
+            {ORDER.map((pos) => {
+              const here = players.filter((p) => p.position === pos);
+              return here.length > 0 && (
+                <section key={pos}>
+                  <h3 className="section-title group">{PLURAL[pos]}<span>jij {counts[pos] ?? 0}/{need[pos]}</span></h3>
+                  <ul className="lineup">{here.map((p) => row(p, price(p.price)))}</ul>
+                </section>
+              );
+            })}
+          </PickSheet>
+        );
+      })()}
+      {sheet && "position" in sheet && (
+        <PositionSheet position={sheet.position} market={market.data ?? []} need={need[sheet.position] ?? 0}
+                       mine={[...chosen.values()].filter((p) => p.position === sheet.position)
+                         .sort((a, b) => a.name.localeCompare(b.name))}
+                       row={row} onClose={() => setSheet(null)} />
+      )}
     </>
+  );
+}
+
+function PickRow({ p, sub, on, full, onToggle }: {
+  p: MarketPlayer; sub: string; on: boolean; full: boolean; onToggle: () => void;
+}) {
+  return (
+    <li className="pick">
+      <span className="name">{p.name}<small>{sub}</small></span>
+      <button className={on ? "on" : ""} disabled={!on && full} onClick={onToggle}
+              aria-label={on ? `${p.name} verwijderen` : `${p.name} toevoegen`}>
+        {on ? "✓" : "+"}
+      </button>
+    </li>
+  );
+}
+
+/** One position, from an empty (or filled) shirt on the pitch: yours first, then the
+ * players per club, with the clubs as a filter. */
+function PositionSheet({ position, market, mine, need, row, onClose }: {
+  position: string; market: MarketPlayer[]; mine: MarketPlayer[]; need: number;
+  row: (p: MarketPlayer, sub: string) => ReactNode; onClose: () => void;
+}) {
+  const [club, setClub] = useState<string | null>(null);
+  const here = market.filter((p) => p.position === position);
+  const clubs = [...new Map(here.map((p) => [p.club, p])).values()]
+    .sort((a, b) => clubLabel(a).localeCompare(clubLabel(b)));
+  const full = mine.length >= need ? " · vol: haal er eerst één weg" : "";
+  return (
+    <PickSheet title={`${ONE[position]} kiezen`} sub={`Je hebt er ${mine.length} van de ${need}${full}`} onClose={onClose}
+               filter={
+                 <div className="chips" role="group" aria-label="Club">
+                   <button className="chip" aria-pressed={club === null} onClick={() => setClub(null)}>Alle</button>
+                   {clubs.map((c) => (
+                     <button key={c.club} className="chip" aria-pressed={club === c.club}
+                             onClick={() => setClub(club === c.club ? null : c.club)}>{c.club}</button>
+                   ))}
+                 </div>
+               }>
+      {club === null && mine.length > 0 && (
+        <section>
+          <h3 className="section-title group">Jouw {PLURAL[position].toLowerCase()}</h3>
+          <ul className="lineup">{mine.map((p) => row(p, clubLabel(p)))}</ul>
+        </section>
+      )}
+      {clubs.filter((c) => club === null || c.club === club).map((c) => (
+        <section key={c.club}>
+          <h3 className="section-title group">{clubLabel(c)}</h3>
+          <ul className="lineup">{here.filter((p) => p.club === c.club).map((p) => row(p, price(p.price)))}</ul>
+        </section>
+      ))}
+    </PickSheet>
+  );
+}
+
+/** A sheet from the bottom over the picker: Escape or the backdrop closes it, and the
+ * focus goes back to the club or shirt that opened it. */
+function PickSheet({ title, sub, filter, onClose, children }: {
+  title: string; sub: string; filter?: ReactNode; onClose: () => void; children: ReactNode;
+}) {
+  const close = useRef<HTMLButtonElement>(null);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    close.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && latest.current();
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      opener?.focus();
+    };
+  }, []);
+  return (
+    <div className="picksheet-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="picksheet" role="dialog" aria-modal="true" aria-labelledby="picksheet-title">
+        <div className="picksheet-head">
+          <div>
+            <h2 id="picksheet-title">{title}</h2>
+            <p className="faint" style={{ margin: 0 }}>{sub}</p>
+          </div>
+          <button ref={close} className="picksheet-close" aria-label="Sluiten" onClick={onClose}>✕</button>
+        </div>
+        {filter}
+        <div className="picksheet-body">{children}</div>
+        <div className="picksheet-foot"><button className="btn" onClick={onClose}>Klaar</button></div>
+      </div>
+    </div>
   );
 }

@@ -717,6 +717,7 @@ class MarketPlayer(BaseModel):
     player_id: int
     name: str
     club: str
+    club_name: str = ""
     position: str
     price: int
 
@@ -732,7 +733,9 @@ def players(
             return []
         ML = m.MarketListing
         stmt = (
-            select(ML.player_id, m.Player.name, m.Club.short_name, ML.position, ML.price)
+            select(
+                ML.player_id, m.Player.name, m.Club.short_name, m.Club.name, ML.position, ML.price
+            )
             .join(m.Player, m.Player.id == ML.player_id)
             .join(m.Club, m.Club.id == ML.club_id)
             .where(
@@ -749,8 +752,9 @@ def players(
             )
         if position in POSITIONS:
             stmt = stmt.where(ML.position == position)
-        return [MarketPlayer(player_id=r[0], name=r[1], club=r[2], position=r[3], price=r[4])
-                for r in session.execute(stmt.limit(60))]  # fmt: skip
+        return [MarketPlayer(player_id=r[0], name=r[1], club=r[2], club_name=r[3],
+                             position=r[4], price=r[5])
+                for r in session.execute(stmt)]  # fmt: skip
 
 
 class SquadIn(BaseModel):

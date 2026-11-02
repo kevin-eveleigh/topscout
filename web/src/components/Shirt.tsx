@@ -58,3 +58,13 @@ export function Shirt({ club, size = 44 }: { club: string | null | undefined; si
     </svg>
   );
 }
+
+/** A place in the squad still to fill: a dashed shirt with a plus, for the green pitch. */
+export function EmptyShirt({ size = 40 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="shirt">
+      <path d={SHAPE} fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.75)" strokeWidth="2" strokeDasharray="4 3" />
+      <path d="M32 24 V44 M22 34 H42" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" />
+    </svg>
+  );
+}

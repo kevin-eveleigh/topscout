@@ -1024,6 +1024,11 @@ export interface components {
         MarketPlayer: {
             /** Club */
             club: string;
+            /**
+             * Club Name
+             * @default
+             */
+            club_name: string;
             /** Name */
             name: string;
             /** Player Id */

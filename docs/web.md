@@ -220,8 +220,16 @@ Settled in `/plan-design-review` on 2026-10-17 with the owner (plan and wirefram
 
 ## Squad picker
 
-Search by name or club and filter by position. Counters per position (`GK 2/2`, …)
-come from the ruleset. Save stays disabled until the shape is complete. Prices are shown
+Owner, 2026-11-02 (proposals A and B of the "Selectie kiezen" canvas together; new
+friends gave up on the old one, a search list of 60 players): a tally per position
+("Keepers 1/2", …, from the ruleset), then the clubs as tiles in their shirts with a count
+of your picks. A club opens a sheet from the bottom with its players by position, each
+with + or ✓. Typing in "Of zoek op naam" swaps the tiles for matches (accents don't matter:
+"sutalo" finds Šutalo). Under it, "Je selectie" on a pitch, forwards at the top, with a
+dashed shirt for every place still open; tapping a shirt opens that position's sheet,
+grouped by club with the clubs as filter chips. A full position greys out its +. The
+whole market (some 500 players) loads at once from `/api/players`. Save stays disabled
+until the shape is complete. Prices are shown
 but not checked (they moved after the lock). Pre-filled with the current squad when
 there is one. Picks not saved yet stay in this browser for a week (since 2026-11-01:
 on 30 Oct a new friend left the picker, likely to look the squad up in the Scorito app,

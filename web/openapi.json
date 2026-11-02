@@ -1613,6 +1613,11 @@
       "title": "Club",
       "type": "string"
      },
+     "club_name": {
+      "default": "",
+      "title": "Club Name",
+      "type": "string"
+     },
      "name": {
       "title": "Name",
       "type": "string"

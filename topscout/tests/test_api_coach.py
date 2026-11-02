@@ -215,6 +215,11 @@ def test_the_player_search_and_the_ruleset(client, world):
     sign_in(client)
     found = client.get("/api/players", params={"q": "p0-", "position": "GK"}).json()
     assert found and all(p["position"] == "GK" and p["name"].startswith("P0-") for p in found)
+    # The picker loads the whole market at once: every position, with the club's name.
+    market = client.get("/api/players").json()
+    by_position = sum(len(client.get("/api/players", params={"position": pos}).json())
+                      for pos in ("GK", "DEF", "MID", "FWD"))  # fmt: skip
+    assert len(market) == by_position and all(p["club_name"] for p in market)
     rules = client.get("/api/ruleset").json()
     assert rules["positions"] == {"GK": 2, "DEF": 5, "MID": 6, "FWD": 5}
     assert rules["formation"]["DEF"] == [3, 5] and rules["super_captain_rounds"] == [11, 17, 26, 34]
