@@ -27,12 +27,19 @@ def _limits() -> Buckets:
     return Buckets(s.auth_burst, s.auth_per_second)
 
 
+def _reads() -> Buckets:
+    # Screenshot reads cost money (about $0.002 each): six, then one per ten minutes, per user.
+    return Buckets(6, 1 / 600)
+
+
 per_address = _limits()
+screenshot_reads = _reads()
 
 
 def reset_limits() -> None:
-    global per_address
+    global per_address, screenshot_reads
     per_address = _limits()
+    screenshot_reads = _reads()
 
 
 def client_address(request: Request) -> str:

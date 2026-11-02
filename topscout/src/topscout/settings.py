@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # Anthropic, for reading articles into claims. The key lives in the box's .env only.
     anthropic_api_key: str = ""
     news_model: str = "claude-haiku-5-5"
+    # Reading a team from Scorito app screenshots (owner, 2026-11-02); off without a key.
+    screenshot_model: str = "claude-haiku-5-5"
     # Spend per calendar month (UTC), in US dollars: an alert at 80%, extraction stops at
     # 100% until the month turns or the cap is raised (owner, 2026-10-20: $5).
     news_monthly_cap_usd: float = 5.0

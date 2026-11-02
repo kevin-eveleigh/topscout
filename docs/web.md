@@ -236,6 +236,31 @@ on 30 Oct a new friend left the picker, likely to look the squad up in the Scori
 and lost every pick): back on the page they return with "Je keuze van … staat nog
 klaar · Opnieuw beginnen"; saving clears them.
 
+## Screenshots from Scorito (`/selectie/screenshot`)
+
+Owner, 2026-11-02 (proposal C, "squad and lineup"): for friends who only use the app.
+The steps (open your team, screenshot the pitch, scroll and screenshot bench and stand),
+then "Kies screenshots" (one to three). The browser scales them to a 1568 px JPEG and
+posts them to `/api/team/screenshot`, which reads every tile with Haiku
+(`TOPSCOUT_SCREENSHOT_MODEL`) in one call and matches it to the market by surname,
+position and the bold club, else either club in the match, else a near surname at that
+club and position. Nothing is stored, the images least of all. Six reads per user, then
+one per ten minutes; off (503, and the entry points hidden via `/api/me`
+`reads_screenshots`) without an API key.
+
+The check: "17 van 18 herkend", a question per namesake ("We lazen ‘Schouten’. Welke
+bedoel je?"), the ones not found, and basis, bank and tribune as chips with the captain.
+With a full squad and a readable lineup for a round that can be entered, "Selectie en
+opstelling opslaan" saves both in one transaction (`/api/team/screenshot/save`; the
+lineup is checked against these 18, the prediction you had stays, a failing lineup saves
+neither, and "Alleen de selectie opslaan" is the way out). Otherwise the line under the
+title says why there is no lineup, and an unfinished squad goes to the picker as its
+draft ("Verder in de keuzelijst (16 van 18)"). Entry points: the first button on Deze
+week without a team, and "Sneller: screenshots uit de Scorito-app" in an empty picker.
+
+Spike, 2026-11-02, on the owner's two screenshots: 18 of 18 read and matched in 3 of 3
+runs, sections and captain included, 8-10 s, about $0.002 a read.
+
 ## /sync (the bookmarklet lands here)
 
 It reads the payload from the URL fragment, posts it with the session and shows the

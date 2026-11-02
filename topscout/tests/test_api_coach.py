@@ -312,3 +312,121 @@ def test_coach_routes_need_a_session(client):
                          ("post", "/api/rounds/5/lineup/advice")]:  # fmt: skip
         assert getattr(client, method)(path).status_code == 401, path
     assert {"https://www.scorito.com", "https://scorito.com"} == coach_api.SCORITO_ORIGINS
+
+
+# --- the team from Scorito screenshots (owner, 2026-11-02) ---------------------------------
+
+LETTER = {"GK": "K", "DEF": "V", "MID": "M", "FWD": "A"}
+
+
+def tiles(world, *, captain_index: int = 14) -> list[dict]:
+    """What the model reads off the two screenshots for the world's squad: the XI of
+    `cw.payload`, then bench and stand, the captain a forward."""
+    ids = cw.squad_ids(world)
+    xi = [ids[0], *ids[2:6], *ids[7:10], *ids[13:16]]
+    rest = [p for p in ids if p not in xi]
+    section = {**dict.fromkeys(xi, "basis"), **dict.fromkeys(rest[:4], "bank"),
+               **dict.fromkeys(rest[4:], "tribune")}  # fmt: skip
+    with session_scope() as s:
+        rows = s.execute(
+            select(m.MarketListing.player_id, m.Player.name, m.Club.short_name,
+                   m.MarketListing.position)
+            .join(m.Player, m.Player.id == m.MarketListing.player_id)
+            .join(m.Club, m.Club.id == m.MarketListing.club_id)
+            .where(m.MarketListing.player_id.in_(ids))
+        ).all()  # fmt: skip
+    info = {r[0]: r for r in rows}
+    return [
+        {"name": info[p][1], "position": LETTER[info[p][3]], "club": info[p][2],
+         "match": f"{info[p][2]} - XXX", "section": section[p], "captain": p == ids[captain_index]}
+        for p in ids
+    ]  # fmt: skip
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    """The model call, replaced: `reads.next` is what it returns."""
+    from topscout.coach import screenshot
+
+    class Fake:
+        next: screenshot.Read | None = None
+        calls = 0
+
+    fake = Fake()
+
+    def read(api, model, images):
+        fake.calls += 1
+        return fake.next
+
+    monkeypatch.setattr(screenshot, "read", read)
+    monkeypatch.setattr(coach_api.settings(), "anthropic_api_key", "sk-test")
+    return fake
+
+
+IMAGE = {"images": [{"media_type": "image/jpeg", "data": "aGk="}]}
+
+
+def test_screenshots_read_off_without_a_key(client, world, monkeypatch):
+    monkeypatch.setattr(coach_api.settings(), "anthropic_api_key", "")
+    sign_in(client)
+    assert not client.get("/api/me").json()["reads_screenshots"]
+    assert client.post("/api/team/screenshot", json=IMAGE).status_code == 503
+
+
+def test_screenshots_give_the_squad_and_the_lineup(client, world, reads):
+    from topscout.coach import screenshot
+
+    sign_in(client)
+    assert client.get("/api/me").json()["reads_screenshots"]
+    read = tiles(world)
+    reads.next = screenshot.Read(5, [*read, read[0]])  # the keeper on both screenshots
+    out = client.post("/api/team/screenshot", json=IMAGE).json()
+    assert out["lineup_round"] == 5 and out["lineup_note"] is None
+    assert len(out["players"]) == 18 and all(p["status"] == "ok" for p in out["players"])
+    ids = [p["player"]["player_id"] for p in out["players"]]
+    assert sorted(ids) == sorted(cw.squad_ids(world))
+    xi = [p["player"]["player_id"] for p in out["players"] if p["section"] == "basis"]
+    bench = [p["player"]["player_id"] for p in out["players"] if p["section"] == "bank"]
+    captain = next(p["player"]["player_id"] for p in out["players"] if p["captain"])
+
+    # A captain outside the XI: nothing is saved, not even the squad.
+    bad = {"player_ids": ids, "round": 5, "xi": xi, "bench": bench, "captain_player_id": bench[0]}
+    assert client.post("/api/team/screenshot/save", json=bad).status_code == 422
+    assert not client.get("/api/me").json()["has_team"]
+
+    body = {**bad, "captain_player_id": captain}
+    res = client.post("/api/team/screenshot/save", json=body)
+    assert res.status_code == 200, res.text
+    assert res.json()["has_team"]
+    entered = client.get("/api/rounds/5/lineup").json()
+    assert entered["entered"] and entered["source"] == "manual"
+    roles = {p["player_id"]: p["role"] for p in entered["players"]}
+    assert {p for p, r in roles.items() if r == "xi"} == set(xi)
+    assert next(p["player_id"] for p in entered["players"] if p["captain"]) == captain
+
+
+def test_screenshots_without_a_readable_lineup_give_the_squad_only(client, world, reads):
+    from topscout.coach import screenshot
+
+    sign_in(client)
+    read = tiles(world)
+    for t in read:
+        t["captain"] = False
+    reads.next = screenshot.Read(5, read)
+    out = client.post("/api/team/screenshot", json=IMAGE).json()
+    assert out["lineup_round"] is None and out["lineup_note"] == "De kapitein is niet te lezen."
+    reads.next = screenshot.Read(9, tiles(world))
+    out = client.post("/api/team/screenshot", json=IMAGE).json()
+    assert out["lineup_note"] == "Ronde 9 kun je (nog) niet invullen."
+    ids = [p["player"]["player_id"] for p in out["players"]]
+    res = client.post("/api/team/screenshot/save", json={"player_ids": ids})
+    assert res.status_code == 200 and res.json()["has_team"]
+
+
+def test_screenshot_reads_are_rationed(client, world, reads):
+    from topscout.coach import screenshot
+
+    sign_in(client)
+    reads.next = screenshot.Read(5, tiles(world))
+    codes = [client.post("/api/team/screenshot", json=IMAGE).status_code for _ in range(7)]
+    assert codes == [200] * 6 + [429] and reads.calls == 6

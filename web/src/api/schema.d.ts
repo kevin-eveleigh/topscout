@@ -406,6 +406,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/team/screenshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Screenshots
+         * @description Reads the team; saves nothing. The images are not kept.
+         */
+        post: operations["read_screenshots_api_team_screenshot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team/screenshot/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Screenshots
+         * @description The squad and the round's lineup together; either error saves neither.
+         */
+        post: operations["save_screenshots_api_team_screenshot_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/team/squad": {
         parameters: {
             query?: never;
@@ -1065,6 +1105,11 @@ export interface components {
             league: string | null;
             /** Name */
             name: string | null;
+            /**
+             * Reads Screenshots
+             * @default false
+             */
+            reads_screenshots: boolean;
             /** Telegram Linked */
             telegram_linked: boolean;
             /** Telegram Prompt Dismissed */
@@ -1317,6 +1362,30 @@ export interface components {
              */
             nudge: boolean;
         };
+        /** ReadPlayer */
+        ReadPlayer: {
+            /** Candidates */
+            candidates: components["schemas"]["MarketPlayer"][];
+            /** Captain */
+            captain: boolean;
+            /** Club */
+            club: string;
+            /** Name */
+            name: string;
+            player: components["schemas"]["MarketPlayer"] | null;
+            /** Position */
+            position: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "basis" | "bank" | "tribune";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "ambiguous" | "missing";
+        };
         /** RecommendationOut */
         RecommendationOut: {
             /** Captain Factor */
@@ -1422,6 +1491,45 @@ export interface components {
             away: number;
             /** Home */
             home: number;
+        };
+        /** ScreenshotImage */
+        ScreenshotImage: {
+            /** Data */
+            data: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "image/png" | "image/jpeg" | "image/webp";
+        };
+        /** ScreenshotIn */
+        ScreenshotIn: {
+            /** Images */
+            images: components["schemas"]["ScreenshotImage"][];
+        };
+        /** ScreenshotOut */
+        ScreenshotOut: {
+            /** Lineup Note */
+            lineup_note: string | null;
+            /** Lineup Round */
+            lineup_round: number | null;
+            /** Players */
+            players: components["schemas"]["ReadPlayer"][];
+            /** Round */
+            round: number | null;
+        };
+        /** ScreenshotSaveIn */
+        ScreenshotSaveIn: {
+            /** Bench */
+            bench?: number[];
+            /** Captain Player Id */
+            captain_player_id?: number | null;
+            /** Player Ids */
+            player_ids: number[];
+            /** Round */
+            round?: number | null;
+            /** Xi */
+            xi?: number[];
         };
         /** SearchIn */
         SearchIn: {
@@ -2352,6 +2460,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalcSearch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_screenshots_api_team_screenshot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenshotIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenshotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_screenshots_api_team_screenshot_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenshotSaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
                 };
             };
             /** @description Validation Error */

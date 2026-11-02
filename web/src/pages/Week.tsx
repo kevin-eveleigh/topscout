@@ -148,6 +148,7 @@ function RemindersPrompt() {
 }
 
 function NoTeam() {
+  const reads = !!useMe().data?.reads_screenshots;
   return (
     <section className="stack" style={{ marginTop: 28 }}>
       <h2>Welke 18 spelers heb je?</h2>
@@ -155,8 +156,14 @@ function NoTeam() {
         TopScout rekent je beste opstelling, kapitein en voorspelling uit voor jouw selectie. Geef hem
         één keer door; bij een wissel werk je hem bij.
       </p>
-      <Link className="btn" to="/selectie">Kies je 18 spelers</Link>
-      <p className="faint">Werkt op je telefoon, ook als je de Scorito-app gebruikt.</p>
+      {reads && (
+        <>
+          <Link className="btn" to="/selectie/screenshot">Stuur screenshots uit de Scorito-app</Link>
+          <p className="faint">Het snelst: wij lezen je team en je opstelling, jij controleert.</p>
+        </>
+      )}
+      <Link className={`btn${reads ? " secondary" : ""}`} to="/selectie">Kies je 18 spelers</Link>
+      <p className="faint">Per club aanvinken, op je telefoon.</p>
       <Link className="btn secondary" to="/instellingen#sync">Op de laptop: sync vanaf Scorito</Link>
       <p className="faint">Met de bladwijzer op scorito.com, in één klik.</p>
     </section>

@@ -26,7 +26,7 @@ export function readDraft(userId: number, now = Date.now()): Draft | null {
   }
 }
 
-function writeDraft(userId: number, players: MarketPlayer[] | null) {
+export function writeDraft(userId: number, players: MarketPlayer[] | null) {
   try {
     if (players) localStorage.setItem(draftKey(userId), JSON.stringify({ at: new Date().toISOString(), players }));
     else localStorage.removeItem(draftKey(userId));
@@ -52,7 +52,9 @@ type Sheet = { club: string } | { position: string } | null;
 export function Picker() {
   const rules = useRuleset();
   const week = useWeek();
-  const userId = useMe().data?.user_id;
+  const me = useMe().data;
+  const userId = me?.user_id;
+  const reads = !!me?.reads_screenshots;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [chosen, setChosen] = useState<Map<number, MarketPlayer>>(new Map());
@@ -141,6 +143,11 @@ export function Picker() {
       <p><Link to="/">‹ Terug</Link></p>
       <h1>Jouw selectie</h1>
       <p className="muted">Kies de {size} spelers die je in Scorito hebt: tik een club en vink ze aan.</p>
+      {reads && !restored && chosen.size === 0 && (
+        <Link className="btn secondary" to="/selectie/screenshot" style={{ marginTop: 10 }}>
+          Sneller: screenshots uit de Scorito-app
+        </Link>
+      )}
       {restored && (
         <p className="faint">
           Je keuze van {stamp(restored)} staat nog klaar.{" "}

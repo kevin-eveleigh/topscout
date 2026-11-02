@@ -9,6 +9,7 @@ import { LineupPage } from "./pages/Lineup";
 import { Login } from "./pages/Login";
 import { Picker } from "./pages/Picker";
 import { RoundsPage } from "./pages/Rounds";
+import { ScreenshotImport } from "./pages/ScreenshotImport";
 import { Settings } from "./pages/Settings";
 import { SyncLanding } from "./pages/Sync";
 import { Verify } from "./pages/Verify";
@@ -100,6 +101,7 @@ export function App() {
         <Route path="/sync" element={<SyncLanding />} />
         <Route path="/" element={<Private signedOut={<Login />}><WeekPage /></Private>} />
         <Route path="/selectie" element={<Private tabs={false}><Picker /></Private>} />
+        <Route path="/selectie/screenshot" element={<Private tabs={false}><ScreenshotImport /></Private>} />
         <Route path="/gouden-wissels" element={<Private tabs={false}><GoldenSubsPage /></Private>} />
         <Route path="/opstelling/:ronde" element={<Private tabs={false}><LineupPage /></Private>} />
         <Route path="/rondes" element={<Private tabs={false}><RoundsPage /></Private>} />

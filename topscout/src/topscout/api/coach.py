@@ -20,8 +20,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from engine.ruleset import POSITIONS
+from topscout.api import deps
 from topscout.api.deps import Viewer, current_user, throttle
-from topscout.coach import calculator, lineup, selection, sync, teams
+from topscout.coach import calculator, lineup, screenshot, selection, sync, teams
 from topscout.coach.week import history_view, lineup_view, week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
@@ -58,6 +59,7 @@ class Me(BaseModel):
     last_synced_at: datetime | None
     league: str | None
     invite_code: str | None = None
+    reads_screenshots: bool = False  # the screenshot import, on when there is an API key
 
 
 @router.get("/me", response_model=Me)
@@ -95,6 +97,7 @@ def me(user: Viewer = Depends(current_user)) -> Me:
             last_synced_at=team.last_synced_at if team else None,
             league=league.name if league else None,
             invite_code=league.invite_code if league and league.owner_user_id == user.id else None,
+            reads_screenshots=bool(settings().anthropic_api_key),
         )
 
 
@@ -770,6 +773,99 @@ def set_squad(body: SquadIn, user: Viewer = Depends(current_user)) -> Week:
             queue_recommendation(session, roster.team_id)
             return Week(**week_view(session, user.id, now))
     except sync.SyncError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+# --- your team from Scorito screenshots (owner, 2026-11-02) ----------------------------------
+
+
+class ScreenshotImage(BaseModel):
+    media_type: Literal["image/png", "image/jpeg", "image/webp"]
+    data: str = Field(max_length=4_000_000)  # base64; the web app scales them down first
+
+
+class ScreenshotIn(BaseModel):
+    images: list[ScreenshotImage] = Field(min_length=1, max_length=3)
+
+
+class ReadPlayer(BaseModel):
+    name: str  # as read
+    position: str
+    club: str
+    section: Literal["basis", "bank", "tribune"]
+    captain: bool
+    status: Literal["ok", "ambiguous", "missing"]
+    player: MarketPlayer | None
+    candidates: list[MarketPlayer]
+
+
+class ScreenshotOut(BaseModel):
+    round: int | None
+    lineup_round: int | None  # the round the lineup can be saved for
+    lineup_note: str | None  # why it can't
+    players: list[ReadPlayer]
+
+
+def _market_player(c: screenshot.Candidate) -> MarketPlayer:
+    return MarketPlayer(player_id=c.player_id, name=c.name, club=c.club, club_name=c.club_name,
+                        position=c.position, price=c.price)  # fmt: skip
+
+
+@router.post("/team/screenshot", response_model=ScreenshotOut)
+def read_screenshots(body: ScreenshotIn, user: Viewer = Depends(current_user)) -> ScreenshotOut:
+    """Reads the team; saves nothing. The images are not kept."""
+    key = settings().anthropic_api_key
+    if not key:
+        raise HTTPException(503, "Screenshots lezen staat uit.")
+    wait = deps.screenshot_reads.take(str(user.id))
+    if wait:
+        raise HTTPException(
+            429, f"Je liet net al een paar keer screenshots lezen. Probeer het over "
+            f"{max(1, round(wait / 60))} minuten opnieuw.",
+            headers={"Retry-After": str(max(1, round(wait)))},
+        )  # fmt: skip
+    images = [(i.media_type, i.data) for i in body.images]
+    try:
+        got = screenshot.read(screenshot.client(key), settings().screenshot_model, images)
+        with session_scope() as session:
+            result = screenshot.match(session, got, _now())
+    except screenshot.ReadError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return ScreenshotOut(
+        round=result.round, lineup_round=result.lineup_round, lineup_note=result.lineup_note,
+        players=[
+            ReadPlayer(
+                name=x.name, position=x.position, club=x.club, section=x.section,
+                captain=x.captain, status=x.status,
+                player=_market_player(x.player) if x.player else None,
+                candidates=[_market_player(c) for c in x.candidates],
+            )
+            for x in result.matches
+        ],
+    )  # fmt: skip
+
+
+class ScreenshotSaveIn(BaseModel):
+    player_ids: list[int] = Field(max_length=30)
+    round: int | None = None  # with the lineup below, else the squad only
+    xi: list[int] = Field(default_factory=list, max_length=30)
+    bench: list[int] = Field(default_factory=list, max_length=30)
+    captain_player_id: int | None = None
+
+
+@router.post("/team/screenshot/save", response_model=Week)
+def save_screenshots(body: ScreenshotSaveIn, user: Viewer = Depends(current_user)) -> Week:
+    """The squad and the round's lineup together; either error saves neither."""
+    now = _now()
+    try:
+        with session_scope() as session:
+            roster = screenshot.save(
+                session, user.id, body.player_ids, body.round, body.xi, body.bench,
+                body.captain_player_id, now,
+            )  # fmt: skip
+            queue_recommendation(session, roster.team_id)
+            return Week(**week_view(session, user.id, now))
+    except (sync.SyncError, lineup.LineupError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
 

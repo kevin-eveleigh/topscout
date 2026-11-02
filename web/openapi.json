@@ -1739,6 +1739,11 @@
       ],
       "title": "Name"
      },
+     "reads_screenshots": {
+      "default": false,
+      "title": "Reads Screenshots",
+      "type": "boolean"
+     },
      "telegram_linked": {
       "title": "Telegram Linked",
       "type": "boolean"
@@ -2491,6 +2496,73 @@
     "title": "Prefs",
     "type": "object"
    },
+   "ReadPlayer": {
+    "properties": {
+     "candidates": {
+      "items": {
+       "$ref": "#/components/schemas/MarketPlayer"
+      },
+      "title": "Candidates",
+      "type": "array"
+     },
+     "captain": {
+      "title": "Captain",
+      "type": "boolean"
+     },
+     "club": {
+      "title": "Club",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "section": {
+      "enum": [
+       "basis",
+       "bank",
+       "tribune"
+      ],
+      "title": "Section",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "ambiguous",
+       "missing"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "position",
+     "club",
+     "section",
+     "captain",
+     "status",
+     "player",
+     "candidates"
+    ],
+    "title": "ReadPlayer",
+    "type": "object"
+   },
    "RecommendationOut": {
     "properties": {
      "captain_factor": {
@@ -2833,6 +2905,155 @@
      "away"
     ],
     "title": "Score",
+    "type": "object"
+   },
+   "ScreenshotImage": {
+    "properties": {
+     "data": {
+      "maxLength": 4000000,
+      "title": "Data",
+      "type": "string"
+     },
+     "media_type": {
+      "enum": [
+       "image/png",
+       "image/jpeg",
+       "image/webp"
+      ],
+      "title": "Media Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "media_type",
+     "data"
+    ],
+    "title": "ScreenshotImage",
+    "type": "object"
+   },
+   "ScreenshotIn": {
+    "properties": {
+     "images": {
+      "items": {
+       "$ref": "#/components/schemas/ScreenshotImage"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "title": "Images",
+      "type": "array"
+     }
+    },
+    "required": [
+     "images"
+    ],
+    "title": "ScreenshotIn",
+    "type": "object"
+   },
+   "ScreenshotOut": {
+    "properties": {
+     "lineup_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lineup Note"
+     },
+     "lineup_round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lineup Round"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/ReadPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     }
+    },
+    "required": [
+     "round",
+     "lineup_round",
+     "lineup_note",
+     "players"
+    ],
+    "title": "ScreenshotOut",
+    "type": "object"
+   },
+   "ScreenshotSaveIn": {
+    "properties": {
+     "bench": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 30,
+      "title": "Bench",
+      "type": "array"
+     },
+     "captain_player_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Captain Player Id"
+     },
+     "player_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 30,
+      "title": "Player Ids",
+      "type": "array"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     },
+     "xi": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 30,
+      "title": "Xi",
+      "type": "array"
+     }
+    },
+    "required": [
+     "player_ids"
+    ],
+    "title": "ScreenshotSaveIn",
     "type": "object"
    },
    "SearchIn": {
@@ -4445,6 +4666,90 @@
      }
     },
     "summary": "Golden Sub Search",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/screenshot": {
+   "post": {
+    "description": "Reads the team; saves nothing. The images are not kept.",
+    "operationId": "read_screenshots_api_team_screenshot_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScreenshotIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenshotOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Screenshots",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/team/screenshot/save": {
+   "post": {
+    "description": "The squad and the round's lineup together; either error saves neither.",
+    "operationId": "save_screenshots_api_team_screenshot_save_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScreenshotSaveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Week"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Screenshots",
     "tags": [
      "coach"
     ]
