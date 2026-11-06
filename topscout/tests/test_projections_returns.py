@@ -39,8 +39,10 @@ def test_back_in_a_round_is_what_the_model_gives_that_return_date(session):
     session.flush()
     out = _rows(session, world, player.id)
     assert all(p.xp == 0 for p in out)  # out with no return: the whole run
+    # Back the day before round 8: a return on the match day itself leaves that match as
+    # the source has it (2026-11-06, model._availability).
     kick8 = min(f.kickoff_at for f in world.fixtures[8]).date()
-    signal.expected_return = kick8
+    signal.expected_return = kick8 - timedelta(days=1)
     session.flush()
     dated = {p.round_number: p.xp for p in _rows(session, world, player.id)}
     assert dated[7] == 0 and dated[8] > 0

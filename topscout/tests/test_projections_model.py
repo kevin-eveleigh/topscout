@@ -107,6 +107,23 @@ def test_availability_rules(session, world):
     assert {p.player_id: p.xp for p in again}[out_long.id] > 0
 
 
+def test_a_return_on_the_match_day_leaves_that_match_doubtful(session, world):
+    """2026-11-06: blessuresenschorsingen dates a doubtful player's return to the match he
+    is doubtful for (Brandt, 50%, back 08/11 for TWE-AJA on 08/11, read as 97% to start)."""
+    player = world.players[(4, 9)]
+    club = world.clubs[4].id
+    day = min(f.kickoff_at for f in world.fixtures[7]
+              if club in (f.home_club_id, f.away_club_id)).date()  # fmt: skip
+    healthy = by_player(model.project(build_inputs(session, world.season, CUTOFF, (7,))))
+    session.add(_signal(world, player, "doubtful", at=CUTOFF - timedelta(days=1), returns=day,
+                        prob=0.5, source="blessuresenschorsingen"))  # fmt: skip
+    session.flush()
+    got = {(p.player_id, p.round_number): p for p in
+           model.project(build_inputs(session, world.season, CUTOFF, (7, 8)))}  # fmt: skip
+    assert got[(player.id, 7)].xp == pytest.approx(0.5 * healthy[player.id].xp, rel=0.05)
+    assert got[(player.id, 8)].xp > got[(player.id, 7)].xp  # fit after that day
+
+
 def test_a_statement_made_before_a_match_he_played_counts_no_more(session, world):
     starter = world.players[(0, 9)]
     last_match = max(f.kickoff_at for f in world.fixtures[6] if world.clubs[0].id in

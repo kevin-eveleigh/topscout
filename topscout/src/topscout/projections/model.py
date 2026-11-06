@@ -407,16 +407,19 @@ def _latest_availability(inputs: FoldInputs) -> dict[int, Signal]:
 def _availability(s: Signal | None, kickoff: datetime, as_of: datetime, params: Params) -> float:
     """How much of his usage survives a source's statement for a match at `kickoff`.
 
-    An expected return still ahead bounds the statement: from that date he counts as fit.
-    A return date already passed while the source still lists him means the return
-    slipped: the statement holds for the next `doubtful_horizon_days`. Out with no return
-    date holds for every target round, until a source says otherwise.
+    An expected return still ahead bounds the statement: after that date he counts as fit.
+    On the day itself the statement stands: blessuresenschorsingen gives a doubtful
+    player the date of the match he is doubtful for (2026-11-06: all 16 doubtful players,
+    Brandt at 50% read as 97% to start). A return date already passed while the source
+    still lists him means the return slipped: the statement holds for the next
+    `doubtful_horizon_days`. Out with no return date holds for every target round, until a
+    source says otherwise.
     """
     if s is None or s.status == "available":
         return 1.0
     returns = s.expected_return
     pending = returns is not None and returns > as_of.date()
-    if pending and kickoff.date() >= returns:
+    if pending and kickoff.date() > returns:
         return 1.0
     near = kickoff - as_of <= timedelta(days=params.doubtful_horizon_days)
     if not pending and not near and (s.status == "doubtful" or returns is not None):
