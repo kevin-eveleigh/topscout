@@ -71,6 +71,6 @@ def session(db_url):
     tables = ", ".join(t.name for t in reversed(Base.metadata.sorted_tables))
     eng = create_engine(db_url)
     with eng.begin() as conn:
-        queue = "procrastinate_jobs, procrastinate_events"
+        queue = "procrastinate_jobs, procrastinate_events, procrastinate_workers"
         conn.execute(text(f"TRUNCATE {tables}, {queue} RESTART IDENTITY CASCADE"))
     eng.dispose()

@@ -66,10 +66,52 @@ default, news), and waits up to 90 s for the API's health check.
 ## Watching
 
 - `https://topscout.keyup.nl/healthz` checks the database and the oldest waiting job per
-  queue (it degrades past 300 s). It also reports the heartbeat's age without judging it:
+  queue (it degrades past 300 s, and `watch_queues` alerts you; see below). It also reports the heartbeat's age without judging it:
   healthchecks.io owns that alarm.
 - `docker compose -f compose.prod.yaml logs -f worker-alerts` (or `api`, `worker-solve`, …).
 - Every service restarts itself (`restart: unless-stopped`).
+
+### Stuck jobs and backed-up queues
+
+A worker that dies mid-job (a reboot, or a deploy that kills a job still running after
+docker's 10 s stop) leaves that job `doing`. If the job holds a lock (`news`,
+`projections`, `notify`, a parse), everything behind that lock waits. On 2026-11-04 a
+reboot left `news_tick` 114250 `doing`: 741 news ticks queued behind it, `/healthz`
+answered 503 for 2.5 days, and every deploy would have rolled back. The 17:10 UTC deploy
+on 2026-11-06 did the same to `news_tick` 122068.
+
+`watch_queues` (alerts worker, every minute) now handles this:
+
+- **Stalled jobs are freed.** A `doing` job counts as stalled when its worker hasn't
+  sent a heartbeat for `TOPSCOUT_STALLED_JOB_AFTER_S` (300 s; a live worker beats every
+  10 s, even during a long job), or it has no worker (a starting worker prunes the dead
+  ones) and started that long ago. It fails, which frees its lock. A periodic task's
+  next tick does the same work. `parse_payload`, `refresh_projections`, `recommend_team`
+  and `golden_sub_search` are safe to run again, so they go back to `todo` once (only if
+  they never ran out before). Anything else fails and is not rerun. The owner gets one
+  info notice (`stalled_jobs`) listing the jobs, which resolves itself a day later.
+- **A backed-up queue alerts.** When a queue's oldest due job has waited past
+  `TOPSCOUT_QUEUE_LAG_MAX_S` (300 s, the same limit `/healthz` uses), a warning
+  `queue_backlog` alert opens for that queue (Telegram and healthchecks.io). It
+  resolves when the queue catches up. This also catches a job that hangs on a live
+  worker, which the stall check leaves alone.
+- **A stuck queue holds one tick, not hundreds.** Every periodic task has a queueing lock
+  named after it, so while one tick waits the scheduler skips the next ones.
+- **Blind spot:** if the alerts queue itself is stuck, nobody can send the alert. Then
+  the heartbeat (also on that queue) stops, and healthchecks.io's dead-man switch tells
+  you.
+
+By hand, on the box (`docker compose -f compose.prod.yaml exec -T db psql -U topscout -d topscout`):
+
+```sql
+-- what is running, on which worker, since when
+SELECT j.id, j.queue_name, j.task_name, j.lock, j.worker_id, w.last_heartbeat,
+       (SELECT max(at) FROM procrastinate_events e WHERE e.job_id = j.id AND e.type = 'started') AS started
+FROM procrastinate_jobs j LEFT JOIN procrastinate_workers w ON w.id = j.worker_id
+WHERE j.status = 'doing' ORDER BY j.id;
+-- fail one whose worker is gone (never one on a live worker: its task is still running)
+SELECT procrastinate_finish_job_v1(<id>, 'failed', false);
+```
 
 ## Backups
 

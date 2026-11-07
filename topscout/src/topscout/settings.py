@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     # healthchecks.io ping URL for the dead-man switch (D5). Empty: heartbeats only log.
     healthchecks_ping_url: str = ""
     # /healthz reports unhealthy when the oldest waiting job in a queue is older than this.
+    # The alerts worker's `watch_queues` opens an owner alert past the same wait.
     queue_lag_max_s: int = 300
+    # A `doing` job counts as stalled (its worker died: a reboot, a deploy's SIGKILL) when
+    # its worker hasn't beaten for this long (it beats every 10 s), or it has no worker
+    # and started this long ago. `watch_queues` then fails it, or retries it once.
+    stalled_job_after_s: int = 300
     heartbeat_cron: str = "*/5 * * * *"
 
     # --- ingest (slice 3) ---

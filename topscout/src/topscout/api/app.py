@@ -9,6 +9,7 @@ from fastapi import FastAPI, Response
 from sqlalchemy import text
 
 from topscout.api import admin, admin_news, auth, coach, ingest, telegram, web
+from topscout.core import jobs
 from topscout.core.db import engine
 from topscout.settings import settings
 
@@ -20,17 +21,6 @@ app.include_router(telegram.router)
 app.include_router(admin.router)
 app.include_router(admin_news.router)
 
-# Oldest waiting job per queue: waiting since it was deferred, or since its scheduled time.
-QUEUE_LAG = text(
-    """
-    SELECT j.queue_name,
-           EXTRACT(EPOCH FROM max(now() - greatest(e.at, coalesce(j.scheduled_at, e.at)))) AS wait_s
-    FROM procrastinate_jobs j
-    JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'deferred'
-    WHERE j.status = 'todo' AND coalesce(j.scheduled_at, e.at) <= now()
-    GROUP BY j.queue_name
-    """
-)
 LAST_HEARTBEAT = text(
     """
     SELECT EXTRACT(EPOCH FROM now() - max(e.at))
@@ -43,6 +33,8 @@ LAST_HEARTBEAT = text(
 def health() -> tuple[bool, dict[str, Any]]:
     """Healthy when the database answers and no queue has a job waiting too long.
 
+    A backed-up queue also opens an owner alert (the alerts worker's `watch_queues`), so
+    a red /healthz is never the only sign; it still fails a deploy (deploy/deploy.sh).
     The heartbeat age is reported, not judged: the external dead-man switch (healthchecks.io)
     owns that alarm, and a stale worker must not make the API's deploy roll back.
     """
@@ -51,7 +43,7 @@ def health() -> tuple[bool, dict[str, Any]]:
         with engine().connect() as conn:
             conn.execute(text("SELECT 1"))
             checks["db"] = "ok"
-            lag = {row.queue_name: round(float(row.wait_s), 1) for row in conn.execute(QUEUE_LAG)}
+            lag = {q: round(wait, 1) for q, (wait, _) in jobs.queue_lag(conn).items()}
             beat = conn.execute(LAST_HEARTBEAT).scalar()
     except Exception as exc:  # the endpoint must answer, whatever broke
         return False, {"db": f"error: {type(exc).__name__}"}

@@ -10,6 +10,9 @@
 - `notify_tick` (alerts, every minute): plan reminders keyed on (round, deadline),
   detect availability changes, plan captain alerts from confirmed lineups, and send what
   is due from the outbox.
+- `watch_queues` (alerts, every minute): free the jobs a dead worker left `doing` (a
+  reboot, a deploy's SIGKILL) and alert the owner when a queue backs up. Every periodic
+  task has a queueing lock, so a stuck queue holds one tick of it, not hundreds.
 - `build_projections` (default): a new immutable projection run when the model's inputs
   changed, and once in the hour before each deadline (slice 4). A new run queues a
   `recommend_team` job (solve) for every team. In the two hours before a deadline, a
@@ -56,6 +59,19 @@ LINEUP_INPUTS = {web.SPORTSGAMBLER_LINEUP, scorito.MATCH_OVERVIEW}
 URGENT_WINDOW = timedelta(hours=2)
 
 
+def periodic(cron: str, *, queue: str, name: str, lock: str | None = None):
+    """A periodic task with at most one tick waiting: a queueing lock named after it.
+    While its queue is stuck, the scheduler skips a new tick instead of piling it up
+    behind the first (741 `news_tick`s did, 2026-11-04 to 11-06), so an unblocked queue
+    runs the task once, not hundreds of times."""
+
+    def wrap(fn):
+        task = app.task(queue=queue, name=name, lock=lock, queueing_lock=name)(fn)
+        return app.periodic(cron=cron, periodic_id=name)(task)
+
+    return wrap
+
+
 def ping(url: str, client: httpx.Client | None = None, *, body: str | None = None) -> bool:
     """One ping to healthchecks.io. Failure is logged, never raised: the missing ping IS
     the alarm, and a retry storm would only delay the next scheduled one."""
@@ -69,8 +85,7 @@ def ping(url: str, client: httpx.Client | None = None, *, body: str | None = Non
         return False
 
 
-@app.periodic(cron=settings().heartbeat_cron, periodic_id="heartbeat")
-@app.task(queue="alerts", name="heartbeat")
+@periodic(settings().heartbeat_cron, queue="alerts", name="heartbeat")
 def heartbeat(timestamp: int) -> None:
     url = settings().healthchecks_ping_url
     if url:
@@ -119,14 +134,12 @@ def _source(request: base.Request, expect_json: bool) -> None:
         log.warning("fetch failed: %s", exc)
 
 
-@app.periodic(cron="7,37 * * * *", periodic_id="fetch_blessures")
-@app.task(queue="default", name="fetch_blessures")
+@periodic("7,37 * * * *", queue="default", name="fetch_blessures")
 def fetch_blessures(timestamp: int) -> None:
     _source(web.blessures(), expect_json=False)
 
 
-@app.periodic(cron="22 * * * *", periodic_id="fetch_fcupdate")
-@app.task(queue="default", name="fetch_fcupdate")
+@periodic("22 * * * *", queue="default", name="fetch_fcupdate")
 def fetch_fcupdate(timestamp: int) -> None:
     _source(web.fcupdate(), expect_json=False)
 
@@ -181,8 +194,7 @@ def sportsgambler_due(session, now: datetime) -> list[base.Request]:
     return due[:13]  # the list and at most a round of match pages per run
 
 
-@app.periodic(cron="*/10 * * * *", periodic_id="fetch_sportsgambler")
-@app.task(queue="default", name="fetch_sportsgambler")
+@periodic("*/10 * * * *", queue="default", name="fetch_sportsgambler")
 def fetch_sportsgambler(timestamp: int) -> None:
     if not settings().fetch_sources:
         return
@@ -247,8 +259,7 @@ def fotmob_due(session, now: datetime) -> list[base.Request]:
     return lists + matches[:FOTMOB_PER_RUN]
 
 
-@app.periodic(cron="4,34 * * * *", periodic_id="fetch_fotmob")
-@app.task(queue="default", name="fetch_fotmob")
+@periodic("4,34 * * * *", queue="default", name="fetch_fotmob")
 def fetch_fotmob(timestamp: int) -> None:
     if not settings().fetch_sources:
         return
@@ -265,8 +276,7 @@ def fetch_fotmob(timestamp: int) -> None:
             return
 
 
-@app.periodic(cron="15 */6 * * *", periodic_id="fetch_odds_events")
-@app.task(queue="default", name="fetch_odds_events")
+@periodic("15 */6 * * *", queue="default", name="fetch_odds_events")
 def fetch_odds_events(timestamp: int) -> None:
     """Free of quota: kickoff times for the next round, the T8 cross-check."""
     key = settings().odds_api_key
@@ -274,8 +284,7 @@ def fetch_odds_events(timestamp: int) -> None:
         _source(web.odds_events(key), expect_json=True)
 
 
-@app.periodic(cron="45 9,17 * * *", periodic_id="fetch_odds_quotes")
-@app.task(queue="default", name="fetch_odds_quotes")
+@periodic("45 9,17 * * *", queue="default", name="fetch_odds_quotes")
 def fetch_odds_quotes(timestamp: int) -> None:
     """Costs quota (2 credits per call); off unless TOPSCOUT_ODDS_QUOTES_ENABLED."""
     s = settings()
@@ -293,8 +302,7 @@ def fetch_odds_quotes(timestamp: int) -> None:
         _source(web.odds_quotes(s.odds_api_key, ids), expect_json=True)
 
 
-@app.periodic(cron="*/30 * * * *", periodic_id="check_freshness")
-@app.task(queue="alerts", name="check_freshness")
+@periodic("*/30 * * * *", queue="alerts", name="check_freshness")
 def check_freshness(timestamp: int) -> None:
     with session_scope() as session:
         freshness.check(session)
@@ -333,15 +341,13 @@ def check_site(now: datetime, client=None) -> bool:
     return False
 
 
-@app.periodic(cron="*/5 * * * *", periodic_id="check_public_site")
-@app.task(queue="alerts", name="check_public_site")
+@periodic("*/5 * * * *", queue="alerts", name="check_public_site")
 def check_public_site(timestamp: int) -> None:
     if settings().fetch_sources:  # off in tests and local development
         check_site(datetime.now(UTC))
 
 
-@app.periodic(cron="*/15 * * * *", periodic_id="notify_owner")
-@app.task(queue="alerts", name="notify_owner")
+@periodic("*/15 * * * *", queue="alerts", name="notify_owner")
 def notify_owner(timestamp: int) -> None:
     """Success while no owner alert is open; /fail with the list when one is. healthchecks
     emails the owner when the check goes down. `notify_tick` also sends each alert to the
@@ -362,6 +368,68 @@ def notify_owner(timestamp: int) -> None:
                 a.acknowledged_at = a.last_seen_at
     if open_:
         log.warning("%d open owner alert(s):\n%s", len(open_), summary)
+
+
+# One-off tasks a dead worker may leave `doing` that are safe to run again (once): a
+# parse is one transaction (a crash leaves nothing behind), a recommendation and a
+# projection refresh give the same answer from the same inputs (D9), and a golden-sub
+# search only runs while it is still "queued". Every other stalled job fails.
+RETRY_WHEN_STALLED = frozenset(
+    {"parse_payload", "refresh_projections", "recommend_team", "golden_sub_search"}
+)
+NOTICE_KEPT = timedelta(days=1)
+
+
+def watch(now: datetime) -> dict[str, list]:
+    """The queues' watchdog (2026-11-04: a reboot left `news_tick` 114250 `doing`, its
+    lock held the news queue for 2.5 days, and only /healthz said so).
+
+    1. Free the jobs a dead worker left `doing` (`jobs.recover_stalled`), and tell the
+       owner once (an info notice, resolved a day later).
+    2. A queue whose oldest due job has waited past `queue_lag_max_s` opens a warning
+       for that queue; it resolves when the queue catches up. The alerts queue can't
+       report on itself: if it is the stuck one, the dead-man heartbeat stops (D5)."""
+    s = settings()
+    with session_scope() as session:
+        recovered = jobs.recover_stalled(
+            session, after_s=s.stalled_job_after_s, retry=RETRY_WHEN_STALLED
+        )
+        if recovered:
+            alerts.raise_alert(
+                session, "stalled_jobs", "workers",
+                f"Recovered {len(recovered)} job(s) a dead worker left running (a reboot or "
+                f"a deploy killed it): {', '.join(map(str, recovered))}",
+                severity="info", details={"jobs": [r.job_id for r in recovered]}, now=now,
+            )  # fmt: skip
+        else:
+            for a in alerts.open_alerts(session, "stalled_jobs"):
+                if now - a.last_seen_at >= NOTICE_KEPT:
+                    alerts.resolve(session, a.kind, a.key, now=now)
+    for r in recovered:
+        log.warning("stalled job recovered: %s", r)
+    backed_up = []
+    limit = s.queue_lag_max_s
+    with session_scope() as session:
+        for queue, (wait, waiting) in sorted(jobs.queue_lag(session).items()):
+            if wait <= limit:
+                continue
+            backed_up.append(queue)
+            # A summary that stays the same while the queue is stuck: one message, not
+            # one a minute (a changed summary is news, notify/plan.plan_ops).
+            alerts.raise_alert(
+                session, "queue_backlog", queue,
+                f"The {queue} queue is backed up: a job has waited more than {limit // 60} "
+                f"min. Check `docker compose -f compose.prod.yaml logs worker-{queue}`. "
+                "/healthz answers 503 until it clears, so a deploy would roll back.",
+                details={"oldest_wait_s": round(wait), "waiting": waiting}, now=now,
+            )  # fmt: skip
+        alerts.resolve(session, "queue_backlog", keep=set(backed_up), now=now)
+    return {"recovered": recovered, "backed_up": backed_up}
+
+
+@periodic("* * * * *", queue="alerts", name="watch_queues")
+def watch_queues(timestamp: int) -> None:
+    watch(datetime.now(UTC))
 
 
 def after_parse(session, source: str, now: datetime) -> None:
@@ -397,8 +465,7 @@ def queue_recommendations(session, season_id: int) -> int:
     return len(ids)
 
 
-@app.periodic(cron="* * * * *", periodic_id="notify_tick")
-@app.task(queue="alerts", name="notify_tick", lock="notify")
+@periodic("* * * * *", queue="alerts", name="notify_tick", lock="notify")
 def notify_tick(timestamp: int) -> None:
     tick(datetime.now(UTC))
 
@@ -432,8 +499,7 @@ def tick(now: datetime) -> dict[str, int]:
     return {"planned": planned, "changes": changes, **counts}
 
 
-@app.periodic(cron="*/10 * * * *", periodic_id="build_projections")
-@app.task(queue="default", name="build_projections", lock="projections")
+@periodic("*/10 * * * *", queue="default", name="build_projections", lock="projections")
 def build_projections(timestamp: int) -> None:
     _refresh(datetime.now(UTC))
 
@@ -462,8 +528,7 @@ def recommend_team(team_id: int) -> None:
                      rec.id, run.id)  # fmt: skip
 
 
-@app.periodic(cron="5 * * * *", periodic_id="recommend_all")
-@app.task(queue="default", name="recommend_all")
+@periodic("5 * * * *", queue="default", name="recommend_all")
 def recommend_all(timestamp: int) -> None:
     """Hourly safety net: every team gets checked against the latest run, even if a
     queued job was lost."""
@@ -489,16 +554,14 @@ def golden_sub_search(search_id: int) -> None:
                 search.status, search.finished_at = "failed", datetime.now(UTC)
 
 
-@app.periodic(cron="50 4 * * *", periodic_id="forget_golden_sub_searches")
-@app.task(queue="default", name="forget_golden_sub_searches")
+@periodic("50 4 * * *", queue="default", name="forget_golden_sub_searches")
 def forget_golden_sub_searches(timestamp: int) -> None:
     """A search result is kept for a day (docs/web.md)."""
     with session_scope() as session:
         calculator.forget_searches(session, datetime.now(UTC))
 
 
-@app.periodic(cron="40 4 * * *", periodic_id="prune_projections")
-@app.task(queue="default", name="prune_projections")
+@periodic("40 4 * * *", queue="default", name="prune_projections")
 def prune_projections(timestamp: int) -> None:
     with session_scope() as session:
         deleted = live.prune(session, datetime.now(UTC))
@@ -506,8 +569,7 @@ def prune_projections(timestamp: int) -> None:
         log.info("pruned %d superseded projection run(s)", deleted)
 
 
-@app.periodic(cron="25 * * * *", periodic_id="score_rounds")
-@app.task(queue="default", name="score_rounds")
+@periodic("25 * * * *", queue="default", name="score_rounds")
 def score_rounds(timestamp: int) -> None:
     """Each user's recent rounds against the official points, and what was recommended."""
     with session_scope() as session:
@@ -552,8 +614,7 @@ def news_cycle(now: datetime, *, http=None, api=None, sleep=time.sleep, resolver
     return counts
 
 
-@app.periodic(cron="*/5 * * * *", periodic_id="news_tick")
-@app.task(queue="news", name="news_tick", lock="news")
+@periodic("*/5 * * * *", queue="news", name="news_tick", lock="news")
 def news_tick(timestamp: int) -> None:
     if not settings().news_enabled:
         return
