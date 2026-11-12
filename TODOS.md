@@ -84,17 +84,7 @@ owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
 
 ## Co-coach web
 
-- **Watch the captain alert on round 10** (live 2026-10-23 if pushed before then). Check
-  per match how far ahead the first confirmed lineup came and from which source (the
-  agent now polls Scorito's `matchoverview` for every match from 60 minutes before
-  kickoff; sportsgambler was often only 10–20 minutes ahead), and that every user with a
-  captain in that match got one message (`notification` rows of kind `captain`). By the
-  owner's rule a sync from before the deadline doesn't count as "what they fielded": such
-  a user gets the advised captain checked. Settled (owner, 2026-10-19): syncs are rare
-  (usually once, to load the squad), so the advised captain stays first unless there is
-  a sync after the deadline. Since 2026-10-26 a captain the user entered in TopScout
-  ("Jouw opstelling", whenever entered) counts too; check those messages say "de kapitein
-  die je in TopScout invulde".
+Nothing open.
 
 ## Ingest
 
