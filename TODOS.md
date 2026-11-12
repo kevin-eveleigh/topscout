@@ -14,7 +14,10 @@ as a live shadow. Left:
   factors do worse on live rounds (`TOPSCOUT_PROJECTION_CALIBRATION=`). Round 8
   (2026-10-16, `docs/backtest.md`): split, the factors win on start log loss and v1 on
   the top-60 mean, also with all nine matches in (start log loss 0.288 vs 0.301).
-  Keep scoring each round.
+  Rounds 8-12 (2026-11-12): the same split every round; lineup advice on real squads a
+  tie, a whole-market round draft −2.1% for the factors. Owner kept the factors live.
+  Before the winter draft, score the phase draft both ways (live vs v1). Keep scoring
+  each round.
 - **Scorito leaves a match live at 0 minutes for a day or more.** At our last fetch
   (2026-10-12, about 14:00 UTC, one to two days after kickoff) round 8's three matches
   were still live at 90+ minutes, every player at 0 minutes in `matchoverview`, while

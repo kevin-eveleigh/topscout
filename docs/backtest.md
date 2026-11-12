@@ -298,6 +298,32 @@ chance is worth showing). With the three matches in (the agent fetches them from
 renamed host, sports-football.scorito.com, since 2026-10-16) the split holds; judge over
 several rounds before switching anything.
 
+Rounds 9-12, scored 2026-11-12 (every played match with its minutes in, nothing left out):
+
+| Round | Live run / shadow run | Start log loss live / shadow | Top-60 mean live / shadow | Role log loss live / shadow |
+|---|---|---|---|---|
+| 8 | 509 / 510 | **0.288** / 0.301 | 56.70 / **58.97** | 0.579 / **0.566** |
+| 9 | 595 / 596 | **0.333** / 0.342 | 30.23 / **31.33** | **0.580** / 0.611 |
+| 10 | 671 / 672 | **0.293** / 0.296 | 51.23 / **54.27** | **0.588** / 0.590 |
+| 11 | 756 / 757 | **0.259** / 0.274 | 64.80 / **68.73** | **0.530** / 0.548 |
+| 12 | 832 / 833 | **0.253** / 0.284 | 50.93 / **55.97** | **0.591** / 0.625 |
+
+The split held in every round: the factors win start log loss 5 of 5 (about 6% lower) and
+role log loss 4 of 5; v1 wins the top-60 mean 5 of 5 (about 3 points a player a round,
+6%). Five of five is a pattern, not noise: the factors rank xp slightly worse. Two checks
+on what the advice would have done, same runs (scripts run read-only on prod):
+
+- The gate's measure, a round draft from the whole market scored on official points:
+  live 5,058, v1 5,165 (−2.1%). Same XI and captain in 4 of 5 rounds; the gap is bench
+  order plus round 10, where v1 started Trenskow (174).
+- Lineup advice on the users' own squads (`best_lineup` on each team's 18 at the
+  deadline, 11 team-rounds): live 9,164, v1 9,176, a tie.
+
+**Owner, 2026-11-12: the factors stay live** (the 2026-09-26 principle: a better start
+chance is worth showing when the advice on real squads doesn't lose). The cost shows where
+the model picks from the whole market, so before the winter draft (slice 8) score the
+phase draft both ways, and try refitting the factors on more seasons first.
+
 ### Ideas 8 and 9: expected goals from FotMob (owner, 2026-10-10)
 
 The Laravel model used FootyStats xG and dropped it at the season switch: season totals
