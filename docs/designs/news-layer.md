@@ -124,13 +124,13 @@ The owner chose B: all 18 clubs, discovery, copied-story detection, the source l
 
 **Fixture rule.** It works on a timestamp, not a date. When the text names a match ("zondag tegen AZ"), that match is the fixture. Otherwise the claim's time is, in order: the observation moment the text states (relative days resolved against the published time: the LLM names the day as today, yesterday or a weekday and code takes the most recent such day; a day without a time counts as that day's start), the page's published time, our first-seen time. The fixture is the first league match of the player's club whose kickoff is after that time. Floor: a claim never resolves to a fixture that kicked off before the claim's ordering time; if the named match or the observation moment points to a match already under way or played ("viel zondag tegen AZ uit", "raakte gisteren geblesseerd"), the fixture moves to the club's next league match, and then the hold rule applies. So a Sunday-morning report goes to Sunday's match, and a post-match injury report goes to the next one. Post-match reports are part of the golden set. A claim is held for review (not scored, not shown) when the text names another competition (beker, Europa), or when its fixture kicks off more than 5 days after the claim's time, since a midweek match may lie in between and isn't in our fixtures.
 
-**Ordering time.** Originality and earliness use the page's published time when it's present and plausible (not after our first-seen time and at most 24 hours before it); otherwise our first-seen time. Two claims with the same player, fixture and value within 90 minutes of each other (longer than any normal fetch interval plus discovery) are both original; outside that, the later one is a copy and carries `original_claim_id`.
+**Ordering time.** Originality uses the page's published time when it's present and plausible (not after our first-seen time and at most 24 hours before it); otherwise our first-seen time. Earliness, and which window a claim falls in, use when the checked claim was in our hands (`available_at`: max of the first-seen time of the version holding the quote and the extraction time), the clock the baseline's fetch times use too (R8, decided 2026-11-12). Two claims with the same player, fixture and value within 90 minutes of each other (longer than any normal fetch interval plus discovery) are both original; outside that, the later one is a copy and carries `original_claim_id`.
 
 **Which claim counts.** Per source, player, fixture and window, a claim is superseded only when the same source later says something different (a different value). Consecutive claims with the same value form one run, scored once: correctness from the run's latest claim before the window closes, ordering time and earliness from the run's first claim. So a source that said `out` on Tuesday and again on Friday keeps its Tuesday earliness. Superseded claims are kept and shown as history, not scored. Claims from different sources are scored independently, even when they contradict each other. A claim whose fixture is postponed or abandoned, or whose player leaves the club before it, is unscorable and left out of every count.
 
 **Correctness of `value`:** `start` is correct when he started; `bench` when he was in the matchday squad but didn't start; `not_in_squad` when he wasn't in the matchday squad; `out` when he didn't play; `available` when he was in the matchday squad. `doubtful` isn't a hit or a miss: it is scored with the Brier score against "started", using the start rate the audit measures for injury-site "doubtful" statements to date (8% after rounds 8-9) as its probability, and reported separately.
 
-**Early, against what.** At the claim's ordering time, the baseline "already said the same" when:
+**Early, against what.** At the time the claim was in our hands (`available_at`, R8), the baseline "already said the same" when:
 
 | value | lineup window baseline already said | captain window, additionally |
 |---|---|---|
@@ -912,10 +912,10 @@ Record both clocks on the first 2 live rounds and report how often they disagree
 D) Defer this proposed change only
 Leave the row open and decide later; nothing else changes. ✅ Keeps the review moving. ✅ Nothing committed. ❌ The build would start with this rule unsettled.
 
-State: pending
-Actual answer: C) Investigate before choosing, D10, 2026-10-20
+State: decided
+Actual answer: C) Investigate before choosing, D10, 2026-10-20; then A) after the investigation, the owner, 2026-11-12
 Accepted scope: investigation only: every claim stores both clocks (published time and when the verified claim became available to us); after the first 2 live rounds, report how often the two disagree on "early". The earliness rule stays as approved meanwhile; the remedy (switching clocks) remains pending.
-History: none
+History: Investigation on rounds 11-12 (2026-11-12, round 10 left out: its articles waited about 4 days for extraction to open). We first see an article a median 25 minutes after its published time; extraction is then immediate (p90 6-33 h for re-fetched versions). In the captain window the clocks disagreed on 83 of 570 decided runs: 52 calls were "early" on the published clock but reached us after the confirmed lineup, and 43 reached us only after kickoff. Gain on the published clock vs ours: captain VoetbalPrimeur +37 vs +16, Voetbal International +17 vs -1, AjaxShowTime +10 vs +1, FCUpdate +3 vs +2, 1908.nl +2 vs +3; lineup VoetbalPrimeur +18 vs +15, 1908.nl +2 vs +3, FCUpdate +2 vs +1, Voetbal International +1 vs -1, AjaxShowTime -1 vs -1. On the published clock Voetbal International and AjaxShowTime would have met the captain trust rule on the polling lag alone. The owner chose A: earliness and window membership use `available_at`; the published time keeps ordering who said it first. The leaderboard's "Clocks disagree" column is gone. If slow polling makes a source look late, poll faster near kickoff rather than change the clock.
 
 ### R9: Comparable outcomes and an unknown baseline (outside voice #2)
 Finding: O2, High, confidence 7/10, docs/designs/news-layer.md ("Correctness of value", "Early, against what"), Codex; bench presence in predicted lineups is medium confidence (topscout/src/topscout/ingest/parsers/lineups.py:328)
@@ -1965,7 +1965,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Verify: audit test timing unchanged; EXPLAIN on the feed query
 
 ### Unresolved decisions that may bite you later
-- R8 (D10): the earliness clock switch stays pending until the investigation's 2 live rounds (TODO D19).
+- R8 (D10): the earliness clock switch stays pending until the investigation's 2 live rounds (TODO D19). Decided 2026-11-12: A, our own clock (see R8's History).
 - Critical gaps 1 and 2: closed in /plan-design-review (D1 whole page + `no_body` flag; D2 a `news` freshness watch, 6 h warning, 24 h critical).
 
 ### Completion summary

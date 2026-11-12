@@ -565,8 +565,8 @@ def render(audit: dict) -> str:
                 f"**{window.capitalize()} window**",
                 "",
                 "| Source | Trust | Scored | Informative | Gain | First | Agreeing | Copies | "
-                "Unknown baseline | Doubtful Brier | Warnings right/sent | Clocks disagree |",
-                "|---|---|---|---|---|---|---|---|---|---|---|---|",
+                "Unknown baseline | Doubtful Brier | Warnings right/sent |",
+                "|---|---|---|---|---|---|---|---|---|---|---|",
             ]
             for r in rows:
                 brier = f"{r['brier']:.3f} (n={r['doubtful']})" if r["brier"] is not None else "–"
@@ -574,7 +574,7 @@ def render(audit: dict) -> str:
                     f"| {r['name']} | {r['trust']} | {r['scored']} | {r['informative']} | "
                     f"{r['gain']:+d} | {r['first']} | {r['agreeing']} | {r['copies']} | "
                     f"{r['unknown_baseline']} | {brier} | {r['warnings_right']}/"
-                    f"{r['warnings_sent']} | {r['clock_disagree']} |"
+                    f"{r['warnings_sent']} |"
                 )
             out.append("")
     return "\n".join(out).rstrip() + "\n"
@@ -588,6 +588,12 @@ def render(audit: dict) -> str:
 # from its latest claim before the window closes, its earliness from its first, against
 # what the injury sites and lineups had said at that claim's time (R9). The lineup window
 # closes at the round's deadline, the captain window at the match's kickoff.
+#
+# "Before" and "at that claim's time" are our own clock, `available_at`: when the checked
+# claim was in our hands, the clock the baseline's fetch times use too (R8, the owner,
+# 2026-11-12). The page's published time only orders who said it first. On rounds 11-12
+# the published clock gave the captain window 52 "early" calls that reached us after the
+# confirmed lineup and 43 that reached us after kickoff.
 
 SQUAD_STATES = ("start", "bench", "absent", "unknown", "not_starting")
 OUTCOMES: dict[str, dict[str, str]] = {
@@ -601,7 +607,7 @@ OUTCOMES: dict[str, dict[str, str]] = {
 }
 INFORMATIVE = ("out", "bench", "not_in_squad")
 WINDOWS = ("lineup", "captain")
-EARLINESS_CLOCK = "published time when plausible, else first seen (R8: under review)"
+EARLINESS_CLOCK = "when the claim was in our hands; published time only orders who said it first"
 DOUBTFUL_START_RATE = 0.08  # rounds 8-9, until the audit has its own number
 
 
@@ -703,8 +709,7 @@ class _Run:
 class Scored:
     run: _Run
     outcome: str  # right | wrong | undetermined | unknown (not played yet)
-    baseline: str  # same | otherwise | unknown
-    baseline_available_clock: str  # the same, judged at available_at (R8's investigation)
+    baseline: str  # same | otherwise | unknown, at the first claim's available_at
     no_injury_baseline: bool
     independence: str = "first"  # first | agreeing | copy
     started: bool | None = None
@@ -819,7 +824,7 @@ def _runs(claims: list[m.NewsClaim], fixtures: dict[int, m.Fixture], deadlines) 
         f = fixtures[fixture_id]
         items.sort(key=lambda c: (c.ordering_at, c.id))
         for window, closes in (("lineup", deadlines.get(f.round_id)), ("captain", f.kickoff_at)):
-            before = [c for c in items if closes is None or c.ordering_at < closes]
+            before = [c for c in items if closes is None or c.available_at < closes]
             if not before:
                 continue
             last = before[-1]
@@ -840,7 +845,7 @@ def score_claims(session: Session, season_id: int, now: datetime) -> list[Scored
     claims = session.scalars(
         select(C)
         .join(F, F.id == C.fixture_id)
-        .where(F.season_id == season_id, C.status != "held", C.ordering_at <= now)
+        .where(F.season_id == season_id, C.status != "held", C.available_at <= now)
     ).all()
     if not claims:
         return []
@@ -881,13 +886,10 @@ def score_claims(session: Session, season_id: int, now: datetime) -> list[Scored
         squad = outcome_after(session, f, run.club_id, run.player_id, ctx)
         result = claim_outcome(run.value, squad) if squad != "unknown" else "unknown"
         base, no_inj = baseline.judge(
-            run.value, run.player_id, run.club_id, f, run.first.ordering_at
-        )
-        base_avail, _ = baseline.judge(
             run.value, run.player_id, run.club_id, f, run.first.available_at
         )
         started = None if squad == "unknown" else squad == "start"
-        out.append(Scored(run, result, base, base_avail, no_inj, started=started))
+        out.append(Scored(run, result, base, no_inj, started=started))
     # First, agreeing or a copy (R10): per player, match, value and window.
     by_call: dict[tuple, list[Scored]] = defaultdict(list)
     for s in out:
@@ -961,7 +963,6 @@ def leaderboard(
             else None
         )
         useful = [s.run.first.ordering_at for s in counted if s.early and s.outcome == "right"]
-        decided = [s for s in mine if s.outcome != "unknown"]
         rows[src.id] = {
             "source_id": src.id,
             "name": src.name,
@@ -983,7 +984,6 @@ def leaderboard(
             "warnings_sent": len(mine_w),
             "warnings_right": sum(1 for w in mine_w if w["right"] is True),
             "last_useful": max(useful, default=None),
-            "clock_disagree": sum(1 for s in decided if s.baseline != s.baseline_available_clock),
             "pending": sum(1 for s in mine if s.outcome == "unknown"),
         }
     return sorted(rows.values(), key=lambda r: (-r["gain"], -r["informative"], r["name"]))

@@ -611,7 +611,6 @@ def _evidence(rows_by_window: dict[str, list[dict]], source_id: int) -> str:
                 r["no_injury_baseline"],
                 brier,
                 f"{r['warnings_right']}/{r['warnings_sent']}",
-                r["clock_disagree"],
                 r["pending"],
             ]
         )
@@ -630,7 +629,6 @@ def _evidence(rows_by_window: dict[str, list[dict]], source_id: int) -> str:
             "No injury baseline",
             "Doubtful Brier",
             "Warnings right/sent",
-            "Clocks disagree",
             "Waiting",
         ],
         out,

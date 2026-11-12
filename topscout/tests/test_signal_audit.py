@@ -190,7 +190,7 @@ def news_claim(session, world, source, player, f, value, at, **kw):
         quote="q",
         observation_type="x",
         first_seen_at=at,
-        available_at=at,
+        available_at=kw.pop("available_at", at),
         ordering_at=at,
         extractor_version="t",
         claim_key=f"{source.id}{player.id}{f.id}{value}{at}",
@@ -288,6 +288,58 @@ def test_an_early_right_call_gains_and_a_late_one_does_not(session, newsworld):
     rows = board(session, world)
     assert (rows["1908.nl"]["gain"], rows["1908.nl"]["first"]) == (1, 1)
     assert rows["VI"]["gain"] == 0 and rows["VI"]["agreeing"] == 1
+
+
+def test_earliness_runs_on_when_the_claim_reached_us_not_its_published_time(session, newsworld):
+    """R8 (the owner, 2026-11-12): published before the confirmed lineup but in our hands
+    only after it, a call is no longer early; it still counts as right."""
+    world, art, _ = newsworld
+    f = next(
+        x for x in world.pw.fixtures[5] if world.club(0).id in (x.home_club_id, x.away_club_id)
+    )
+    keeper2 = world.pw.players[(0, 1)]
+    xi = [world.pw.players[(0, s)] for s in pw.STARTERS]
+    side = "home" if f.home_club_id == world.club(0).id else "away"
+    lineup(session, f, "predicted", f.kickoff_at - timedelta(days=2), xi, [keeper2], side=side)
+    lineup(session, f, "confirmed", f.kickoff_at - timedelta(minutes=40), xi, side=side)
+    news_claim(
+        session,
+        world,
+        world.sources["1908"],
+        keeper2,
+        f,
+        "not_in_squad",
+        f.kickoff_at - timedelta(minutes=60),
+        available_at=f.kickoff_at - timedelta(minutes=20),
+        article_id=art,
+    )
+    row = board(session, world, "captain")["1908.nl"]
+    assert (row["scored"], row["right"], row["gain"], row["first"]) == (1, 1, 0, 0)
+
+
+def test_a_claim_that_reached_us_after_the_window_closed_is_not_in_it(session, newsworld):
+    world, art, _ = newsworld
+    f = next(
+        x for x in world.pw.fixtures[5] if world.club(0).id in (x.home_club_id, x.away_club_id)
+    )
+    keeper2 = world.pw.players[(0, 1)]
+    xi = [world.pw.players[(0, s)] for s in pw.STARTERS]
+    side = "home" if f.home_club_id == world.club(0).id else "away"
+    lineup(session, f, "predicted", f.kickoff_at - timedelta(days=2), xi, [keeper2], side=side)
+    news_claim(
+        session,
+        world,
+        world.sources["1908"],
+        keeper2,
+        f,
+        "not_in_squad",
+        f.kickoff_at - timedelta(minutes=30),
+        available_at=f.kickoff_at + timedelta(minutes=10),
+        article_id=art,
+    )
+    for window in audit.WINDOWS:
+        row = board(session, world, window)["1908.nl"]
+        assert (row["scored"], row["pending"]) == (0, 0), window
 
 
 def test_a_bench_call_against_a_prediction_without_a_bench_has_an_unknown_baseline(

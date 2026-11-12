@@ -65,10 +65,6 @@ owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
   sources at `trusted`. Then pre-register in `docs/backtest.md`, win the dev metrics
   (start log loss) and don't lose the gate, like every model change. Depends on the news
   layer running and its leaderboard.
-- **Decide the earliness clock after two live rounds** (eng review D10/D19, 2026-10-20).
-  Each claim stores both its published time and when the verified claim became available
-  to us; after the first 2 live rounds with sources running, compare how often they
-  disagree on "early" and pick the rule. Trust and captain warnings depend on it.
 
 ## Draft (slice 8, December)
 

@@ -1188,7 +1188,8 @@ class NewsClaim(Base):
 
     Two clocks (R8): `ordering_at` (the page's published time when plausible, else our
     first-seen time) orders sources for originality; `available_at` is when the verified
-    claim was in our hands, max(first seen of its version, extraction time)."""
+    claim was in our hands, max(first seen of its version, extraction time), and decides
+    earliness and which window a claim falls in (the owner, 2026-11-12)."""
 
     __tablename__ = "news_claim"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
