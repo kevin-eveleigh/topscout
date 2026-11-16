@@ -19,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from functools import cache
 from typing import Any, ClassVar
 
 from bs4 import BeautifulSoup
@@ -204,13 +205,60 @@ class Players:
         return match_name(self.rows, name, club_id)
 
 
+@cache
+def fold(token: str) -> str:
+    """A spelling key for a name a source wrote without its letters: sportsgambler's
+    "Soerensen", "Hansen-Aaroeen", "Oerjasaeter" and "Buerger" for the market's Sørensen,
+    Aaröen, Ørjasæter and Bürger (2026-11). Doubled letters go first ("aa", "ee"), then
+    the spelled-out umlauts."""
+    squeezed = re.sub(r"(.)\1+", r"\1", token)
+    return squeezed.replace("oe", "o").replace("ae", "a").replace("ue", "u")
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """One letter added, dropped or changed: "Hawkings" for "Hawkins"."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i + 1 :] == b[i + 1 :] if len(a) == len(b) else a[i:] == b[i + 1 :]
+
+
 def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int | None):
     """The one player in `rows` (id, normalized name tokens, club) that `name` names: in
-    his club first, then anywhere. None when no rule singles one out."""
+    his club first, then anywhere; each first as written, then spelled loosely (`fold`).
+    None when no rule singles one out, and a rule that fits two players ends the search
+    in that pool: a looser rule never gets to guess."""
     tokens = normalize(name).split()
     if not tokens:
         return None
     candidates = [r for r in rows if club_id is None or r[2] == club_id]
+    pools = ((candidates, True), (rows, False)) if club_id is not None else ((rows, False),)
+    for pool, in_club in pools:
+        found = _match_in(pool, tokens, in_club)
+        if found:
+            return found
+    return None
+
+
+def _match_in(pool: list[tuple[int, list[str], int]], tokens: list[str], in_club: bool):
+    """The player id; 0 when a rule fits two (this pool stops: no looser spelling or rule
+    gets to guess, as before); None when nothing fits."""
+    for spell in (str, fold):
+        found = _rule_match(
+            [(pid, [spell(x) for x in t]) for pid, t, _ in pool],
+            [spell(x) for x in tokens],
+            in_club and spell is fold,
+        )
+        if found is not None:
+            return found
+    return None
+
+
+def _rule_match(pool: list[tuple[int, list[str]]], tokens: list[str], typos: bool):
     rules = [
         lambda t: t == tokens,
         # "Ivan Márquez" for "Iván Márquez Álvarez": a two-part surname cut short
@@ -222,6 +270,15 @@ def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int |
             and t[-len(tokens) + 1 :] == tokens[1:]
             and t[0].startswith(tokens[0])
         ),
+        # "T. van den" for "Tobias van den Elshout", "L. Vennegoor of" for "Lucas Vennegoor
+        # of Hesselink": sportsgambler's bench cuts a long name after three words (2026-11)
+        lambda t: (
+            len(tokens) >= 3
+            and len(tokens[0]) == 1
+            and len(t) > len(tokens)
+            and t[0].startswith(tokens[0])
+            and t[1 : len(tokens)] == tokens[1:]
+        ),
         # "Dele Thomas" for "Ayodele Thomas" (N.E.C., 2026-10): a short form that ends the
         # first name, the same surname
         lambda t: (
@@ -232,13 +289,21 @@ def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int |
         ),
         lambda t: t[-1] == tokens[-1] and (len(tokens) == 1 or t[0][0] == tokens[0][0]),
     ]
-    for pool in (candidates, rows) if club_id is not None else (rows,):
-        for rule in rules:
-            hits = {pid for pid, t, _ in pool if rule(t)}
-            if len(hits) == 1:
-                return hits.pop()
-            if len(hits) > 1:
-                break  # ambiguous at this rule: don't guess with a looser one
+    if typos:  # in his own club only: "Jalen Hawkings", "Viktor Tsigankov" (2026-11)
+        rules.append(
+            lambda t: (
+                len(t) == len(tokens) >= 2
+                and t[:-1] == tokens[:-1]
+                and len(tokens[-1]) >= 5
+                and _one_edit(t[-1], tokens[-1])
+            )
+        )
+    for rule in rules:
+        hits = {pid for pid, t in pool if rule(t)}
+        if len(hits) == 1:
+            return hits.pop()
+        if len(hits) > 1:
+            return 0  # ambiguous at this rule: don't guess with a looser one
     return None
 
 
@@ -392,10 +457,11 @@ class Blessures(WebAvailability):
     Reservespeler, Sterspeler: how much he plays, nothing to do with fitness), and
     "ROTATIESPELER" failed the whole page (Bárány, 2026-10-16). An empty pill with the
     Twijfelgeval icon is doubtful without a percentage; any other card we can't read is
-    skipped with a warning."""
+    skipped with a warning. Version 5: names spelled without their letters, cut after
+    three words, or one letter off in the player's own club match (`match_name`)."""
 
     adapter = web.BLESSURES
-    version = 4
+    version = 5
     source = provenance = "blessuresenschorsingen"
     # Their club codes, where they differ from Scorito's.
     CLUB_ALIASES: ClassVar[dict[str, str]] = {"AZA": "AZ"}
@@ -453,10 +519,11 @@ class FcUpdate(WebAvailability):
     ("Sinds") is a typo on the page (Schouten, 2026-09-25: since 04-04-2026, back
     03-01-2026) and reads as no date. Version 2: that check. Version 3: a name that starts
     a longer market name matches (`Players.match`). Version 4: a short first name that ends
-    the market's ("Dele" for "Ayodele")."""
+    the market's ("Dele" for "Ayodele"). Version 5: names spelled without their letters,
+    cut after three words, or one letter off in the player's own club (`match_name`)."""
 
     adapter = web.FCUPDATE
-    version = 4
+    version = 5
     source = provenance = "fcupdate"
     CLUBS: ClassVar[dict[str, str]] = {
         "ado": "ADO", "ajax": "AJA", "az": "AZ", "cambuur": "CAM", "excelsior": "EXC",

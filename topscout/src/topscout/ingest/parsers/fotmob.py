@@ -109,8 +109,10 @@ class FotmobLeague(Parser):
 
 
 class FotmobMatch(Parser):
+    """Version 2: the looser name matching of `match_name` (2026-11-16)."""
+
     adapter = web.FOTMOB_MATCH
-    version = 1
+    version = 2
     provenance = "fotmob"
 
     def parse(self, body: bytes, params: dict[str, Any]) -> dict[str, Any]:

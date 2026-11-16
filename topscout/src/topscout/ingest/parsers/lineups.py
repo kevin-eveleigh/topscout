@@ -124,6 +124,7 @@ def write_lineup(
         latest.last_seen_at = max(latest.last_seen_at, at)
         if latest.bench_listed_home is None:  # a version from before the flag existed
             latest.bench_listed_home, latest.bench_listed_away = benches["home"], benches["away"]
+        _fill_unmatched(session, latest, slots)
         return "same"
     lineup = m.Lineup(
         fixture_id=fixture_id,
@@ -150,6 +151,20 @@ def write_lineup(
         for s in slots
     )  # fmt: skip
     return "new"
+
+
+def _fill_unmatched(session: Session, lineup: m.Lineup, slots: list[Slot]) -> None:
+    """The same version seen again (a later poll, or a reparse): a name the matcher missed
+    then and places now gets its player. A name it placed is never changed."""
+    found = {(s.side, s.role, normalize(s.name)): s.player_id for s in slots if s.player_id}
+    if not found:
+        return
+    for row in session.scalars(
+        select(m.LineupPlayer).where(
+            m.LineupPlayer.lineup_id == lineup.id, m.LineupPlayer.player_id.is_(None)
+        )
+    ):
+        row.player_id = found.get((row.side, row.role, normalize(row.name)))
 
 
 # --- the list: kickoffs weeks ahead -----------------------------------------------------------
@@ -317,8 +332,12 @@ class Detail:
 
 
 class SportsgamblerLineup(Parser):
+    """Version 2: the bench's names written without their letters ("Soerensen"), cut after
+    three words ("T. van den") or one letter off ("Hawkings") match (`match_name`), and a
+    version seen again fills in a name it missed before (2026-11-16)."""
+
     adapter = web.SPORTSGAMBLER_LINEUP
-    version = 1
+    version = 2
     provenance = "sportsgambler"
 
     def parse(self, body: bytes, params: dict[str, Any]) -> Detail:

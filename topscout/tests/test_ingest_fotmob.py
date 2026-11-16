@@ -45,7 +45,7 @@ def test_a_match_lands_on_its_fixture_and_players(session):
     xg = session.scalar(select(m.FixtureXg))
     assert xg.fixture_id == fixture.id and xg.fotmob_match_id == AZ_TEL
     assert (xg.home_xg, xg.away_xg) == (Decimal("2.61"), Decimal("0.11"))
-    assert xg.provenance == "fotmob" and xg.parser_version == "fotmob.match@1"
+    assert xg.provenance == "fotmob" and xg.parser_version == "fotmob.match@2"
     counts = report.counts
     assert counts["matched"] == counts["players"]  # every player who played
     # Each matched player played for that club in that fixture, by Scorito's account.

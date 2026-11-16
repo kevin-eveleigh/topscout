@@ -96,6 +96,61 @@ def test_a_short_first_name_that_ends_the_market_name_matches():
     assert match_name([*rows, (4, ["kodele", "thomas"], 6)], "Dele Thomas", 6) is None
 
 
+def test_names_written_without_their_letters_match():
+    """sportsgambler spells out the letters it can't write (2026-11): ø and ö as "oe", æ
+    as "ae", ü as "ue"; and the market itself sometimes drops one (Roaldsøy)."""
+    names = ["Elias Sørensen", "Isak Hansen-Aaröen", "Sondre Ørjasæter", "Jan Bürger",
+             "Alwande Roaldsoy", "Mats Rots"]  # fmt: skip
+    rows = [(i, normalize(n).split(), 13) for i, n in enumerate(names, 1)]
+    assert match_name(rows, "Elias Soerensen", 13) == 1
+    assert match_name(rows, "Isak Hansen-Aaroeen", 13) == 2
+    assert match_name(rows, "Sondre Oerjasaeter", 13) == 3
+    assert match_name(rows, "Jan Buerger", 13) == 4
+    assert match_name(rows, "Alwande Roaldsoey", 13) == 5
+    assert match_name(rows, "Mats Roots", 13) == 6  # doubled letters fold too
+    assert match_name(rows, "Elias Soerensen", None) == 1  # also without a club
+    # As written beats spelled loosely: no fold when the name is there as it is.
+    both = [*rows, (7, ["jan", "buerger"], 13)]
+    assert match_name(both, "Jan Buerger", 13) == 7
+
+
+def test_a_name_cut_after_three_words_matches():
+    """sportsgambler's bench prints an initial and two words of a long name (2026-11)."""
+    rows = [
+        (1, normalize("Tobias van den Elshout").split(), 2),
+        (2, normalize("Lucas Vennegoor of Hesselink").split(), 8),
+        (3, normalize("Eric da Silva Moreira").split(), 12),
+        (4, normalize("Ilano Silva Timas").split(), 12),
+        (5, normalize("Jadiel Pereira da Gama").split(), 13),
+        (6, normalize("Shaqueel van Persie").split(), 2),
+    ]
+    assert match_name(rows, "T. van den", 2) == 1
+    assert match_name(rows, "L. Vennegoor of", 8) == 2
+    assert match_name(rows, "E. da Silva", 12) == 3
+    assert match_name(rows, "J. Pereira da", 13) == 5
+    assert match_name(rows, "S. van den", 2) is None  # the initial must fit too
+    # Two players the cut name could be: no guess.
+    twins = [*rows, (7, normalize("Thomas van den Berg").split(), 2)]
+    assert match_name(twins, "T. van den", 2) is None
+
+
+def test_one_letter_off_matches_in_his_own_club_only():
+    rows = [
+        (1, normalize("Jalen Hawkins").split(), 19),
+        (2, normalize("Viktor Tsygankov").split(), 1),
+        (3, normalize("Jalen Hawkins").split(), 5),  # a namesake elsewhere
+        (4, normalize("Mees Hilgers").split(), 4),
+    ]
+    assert match_name(rows, "Jalen Hawkings", 19) == 1
+    assert match_name(rows, "Viktor Tsigankov", 1) == 2
+    assert match_name(rows, "Viktor Tsigankov", 9) is None  # not across clubs
+    assert match_name(rows, "Viktor Tsigankov", None) is None  # nor without a club
+    assert match_name(rows, "Jalen Hawkings", None) is None
+    assert match_name(rows, "Mees Eppink", 4) is None  # another player, not a typo
+    assert match_name(rows, "Mees Hilger", 4) == 4
+    assert match_name(rows, "Mees Hil", 4) is None  # surname too short to trust a typo
+
+
 def test_availability_is_a_change_stream(session):
     ingest(session, *MARKET, "availability_7343")
     first = signals(session, "scorito")

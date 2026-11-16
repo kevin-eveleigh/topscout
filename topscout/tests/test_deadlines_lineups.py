@@ -74,9 +74,36 @@ def test_a_confirmed_lineup_is_stored_once_and_matched(session):
     starters = [r for r in rows if r.role == "starting"]
     assert sum(r.player_id is not None for r in starters) >= 18
 
+    # The bench's "Isak Hansen-Aaroeen" is the market's Hansen-Aaröen (2026-11).
+    isak = next(r for r in rows if r.name == "Isak Hansen-Aaroeen")
+    assert session.get(m.Player, isak.player_id).name == "Isak Hansen-Aaröen"
+
     # Fetched again, unchanged: no second version, just a later "last seen".
     again = store(session, "sportsgambler_detail_confirmed", at=LISTED + timedelta(minutes=10))
     assert again is None or again.counts.get("same") == 1
+    assert count(session, m.Lineup) == 1
+
+
+def test_a_version_seen_again_fills_in_a_name_it_missed(session):
+    """A name the matcher could not place when the version came in (here: wiped, as an
+    older parser left it) gets its player when the same version is read again; one it
+    placed is never changed."""
+    ingest(session, *SCORITO_ROUND7)
+    store(session, "sportsgambler_detail_confirmed")
+    rows = session.scalars(select(m.LineupPlayer).order_by(m.LineupPlayer.id)).all()
+    placed = {r.id: r.player_id for r in rows if r.player_id is not None}
+    isak = next(r for r in rows if r.name == "Isak Hansen-Aaroeen")
+    isak.player_id = None
+    other = next(r for r in rows if r.player_id is not None and r.id != isak.id)
+    other.player_id = isak_id = placed[isak.id]  # placed wrongly before: left alone
+    session.flush()
+
+    again = store(session, "sportsgambler_detail_confirmed", at=LISTED + timedelta(minutes=10))
+    assert again is None or again.counts.get("same") == 1
+    session.refresh(isak)
+    session.refresh(other)
+    assert isak.player_id == placed[isak.id]
+    assert other.player_id == isak_id
     assert count(session, m.Lineup) == 1
 
 
