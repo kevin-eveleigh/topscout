@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Schemas, Week } from "./api/client";
+import type { PlayerLine, Schemas, Week } from "./api/client";
 import { LineupEditor } from "./pages/Lineup";
 import { LastRound, YourLineup } from "./pages/Week";
 
@@ -73,7 +73,7 @@ describe("the editor (C1)", () => {
 function week(selection: Partial<NonNullable<Week["selection"]>> | null): Week {
   const players = SPEC.map(([id, name, position, role]) => ({
     player_id: id, name, club: "PSV", position, role, captain: id === 14, xp: 40, on_market: true,
-    fixtures: [{}], lineup: [],
+    fixtures: [{}], lineup_notes: [],
   }));
   return {
     round: 10, captain_factor: 2,
@@ -148,6 +148,65 @@ describe("Deze week (A2)", () => {
     wrap(<YourLineup week={week({ matches_recommendation: true, differences: { same: true, players: [], prediction: null } })}
                      selected={null} onPick={() => {}} />);
     expect(screen.getByText(/✓ Zo opgesteld in Scorito/)).toBeTruthy();
+  });
+});
+
+describe("what the lineups said about a player", () => {
+  // jsdom has no scrollIntoView; the detail scrolls itself into view when it opens.
+  Element.prototype.scrollIntoView = () => {};
+
+  const detail = (id: number, over: Partial<PlayerLine>) => {
+    const w = week(null);
+    Object.assign(w.recommendation!.players.find((p) => p.player_id === id)!, over);
+    const { container } = wrap(<YourLineup week={w} selected={id} onPick={() => {}} />);
+    return container.querySelector(".pitch-detail")!;
+  };
+  const tags = (el: Element) => [...el.querySelectorAll(".tag")].map((t) => t.textContent);
+  const note = (kind: string, role: string) => ({ kind, role });
+
+  it("tags a confirmed bench or absence, and a predicted one for a starter only", () => {
+    expect(tags(detail(8, { lineup_notes: [note("confirmed", "bench")] }))).toEqual(["op de bank"]);
+    cleanup();
+    expect(tags(detail(8, { lineup_notes: [note("confirmed", "absent")] }))).toEqual(["niet in de selectie"]);
+    cleanup();
+    expect(tags(detail(8, { lineup_notes: [note("predicted", "absent")] }))).toEqual(["bank verwacht"]);
+    cleanup();
+    expect(tags(detail(11, { lineup_notes: [note("predicted", "bench")] }))).toEqual([]); // on your bench anyway
+    cleanup();
+    expect(tags(detail(8, { lineup_notes: [note("predicted", "starting")] }))).toEqual([]);
+  });
+
+  it("counts the second match of a double round too", () => {
+    const el = detail(8, {
+      fixtures: [{ opponent: "AZ", home: true }, { opponent: "GAE", home: false }] as PlayerLine["fixtures"],
+      lineup_notes: [note("confirmed", "starting"), note("confirmed", "bench")],
+    });
+    expect(tags(el)).toEqual(["op de bank", "2 wedstrijden"]);
+  });
+
+  // A start chance the lineup or an injury source moved away from his own 80%.
+  const breakdown: NonNullable<PlayerLine["breakdown"]> = {
+    start_chance: 0.3, sub_chance: 0.4, base_start: 0.8, base_sub: 0.1, pts_start: 30, pts_sub: 8,
+    range: [0, 31], decay: 0.9, matches: [], prior_season: null,
+    price_prior: { start: 0.6, sub: 0.2, k: 2 }, weighted: { starts: 4, subs: 1, total: 5 },
+    rate_k: 4, per_start: { n: 6, parts: [] }, per_sub: { n: 6, parts: [] }, situation: null,
+  };
+
+  it("shows the server's ± and names the lineup in the calculation", () => {
+    const el = detail(8, {
+      xp: 12.3, vs_normal: -0.24, availability: "doubtful", breakdown,
+      fixtures: [{ opponent: "AJA", home: false }] as PlayerLine["fixtures"],
+      lineup_notes: [note("predicted", "bench")],
+    });
+    const line = el.querySelector(".matchline")!;
+    expect(line.textContent).toBe("Uit tegen AJA−24% t.o.v. normaal");
+    expect(line.querySelector("b")!.className).toBe("down");
+    expect(el.querySelector(".formula")!.textContent).toContain("→ 30% (twijfelachtig, voorspeld: bank)");
+  });
+
+  it("says when no lineup is known yet", () => {
+    const el = detail(8, { xp: 12.3, availability: null, breakdown });
+    expect(el.querySelector(".formula")!.textContent).toContain("→ 30% (nog geen opstelling bekend)");
   });
 });
 

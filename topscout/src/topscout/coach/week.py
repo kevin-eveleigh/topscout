@@ -20,6 +20,7 @@ from topscout.coach import explain, lineup, news_feed, results, teams
 from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
 from topscout.notify import news as newsfeed
+from topscout.projections.explanation import Explanation, Match
 
 AVAILABILITY_WINDOW = timedelta(days=7)
 
@@ -115,21 +116,23 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         extra = _names(
             session, [int(p) for p in rec.detail.get("players", {})], now, team.season_id
         )
-        fixtures = _fixtures(session, rec.detail.get("players", {}).values())
+        explained = _explained(rec)
+        fixtures = _fixtures(session, explained.values())
         lines = []
         for pid_s, d in rec.detail.get("players", {}).items():
             pid = int(pid_s)
-            fx = [
-                f for f in d.get("fixtures", []) if isinstance(f, dict) and f.get("id") in fixtures
-            ]
+            ex = explained[pid_s]
             meta = info.get(pid) or extra.get(pid) or {"name": "?", "club": None, "position": "?"}
+            calc = ex.calculation()
             lines.append({
                 "player_id": pid, **meta, "role": role.get(pid),
                 "captain": pid == rec.captain_player_id, "xp": d.get("xp"),
-                "p_start": d.get("p_start"), "availability": d.get("availability"),
-                "lineup": d.get("lineup") or [], "on_market": d.get("on_market", True),
-                "fixtures": [_fixture_line(fixtures, f, meta.get("club")) for f in fx],
-                "breakdown": explain.breakdown(session, d, meta.get("club")),
+                "p_start": d.get("p_start"), "vs_normal": calc.vs_normal if calc else None,
+                "availability": ex.availability,
+                "lineup_notes": [{"kind": n.kind, "role": n.role} for n in ex.notes],
+                "on_market": d.get("on_market", True),
+                "fixtures": _fixture_lines(fixtures, ex, meta.get("club")),
+                "breakdown": explain.breakdown(session, ex, meta.get("club")),
             })  # fmt: skip
         out["recommendation"] = {
             "id": rec.id,
@@ -187,9 +190,16 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
     return out
 
 
-def _fixtures(session: Session, players) -> dict[int, tuple[str, str, datetime]]:
+def _explained(rec: m.Recommendation | None) -> dict[str, Explanation]:
+    """Per player (the detail's own keys): the advice's copy of his projection's
+    explanation."""
+    players = rec.detail.get("players", {}) if rec else {}
+    return {pid: Explanation.of_advice(d) for pid, d in players.items()}
+
+
+def _fixtures(session: Session, explained) -> dict[int, tuple[str, str, datetime]]:
     """fixture id -> (home club, away club, kickoff) for the fixtures these players play."""
-    ids = {f["id"] for d in players for f in d.get("fixtures", []) if isinstance(f, dict)}
+    ids = {match.fixture_id for ex in explained for match in ex.matches}
     if not ids:
         return {}
     clubs = dict(session.execute(select(m.Club.id, m.Club.short_name)).all())
@@ -199,18 +209,22 @@ def _fixtures(session: Session, players) -> dict[int, tuple[str, str, datetime]]
     }
 
 
-def _fixture_line(fixtures, f: dict, club: str | None) -> dict:
-    home, away, kickoff = fixtures[f["id"]]
+def _fixture_lines(fixtures, ex: Explanation, club: str | None) -> list[dict]:
+    """His matches of the round that are (still) on the schedule."""
+    return [_fixture_line(fixtures, mt, club) for mt in ex.matches if mt.fixture_id in fixtures]
+
+
+def _fixture_line(fixtures, match: Match, club: str | None) -> dict:
+    home, away, kickoff = fixtures[match.fixture_id]
     is_home = club == home
-    mult = f.get("mult") or [None] * 4
     return {
         "opponent": away if is_home else home,
         "home": is_home,
         "kickoff_at": kickoff,
-        "p_start": f.get("p_start"),
-        "attack": mult[0],
-        "clean_sheet": mult[1],
-        "result": mult[3],
+        "p_start": match.p_start,
+        "attack": match.factor("attack"),
+        "clean_sheet": match.factor("clean_sheet"),
+        "result": match.factor("result"),
     }
 
 
@@ -437,7 +451,8 @@ def lineup_view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> 
     info = _names(session, ids, at, team.season_id)
     captain = sel.captain_player_id if entered else rec.captain_player_id if rec else None
     detail = rec.detail.get("players", {}) if rec else {}
-    fixtures = _fixtures(session, detail.values())
+    explained = _explained(rec)
+    fixtures = _fixtures(session, explained.values())
 
     def labels(p: int) -> dict:
         """What the shirt's rows show, as on Deze week: xP, the start chance, and each
@@ -445,15 +460,13 @@ def lineup_view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> 
         d = detail.get(str(p))
         if not d:
             return {}
-        b = explain.breakdown(session, d, info[p]["club"])
-        fx = [f for f in d.get("fixtures", []) if isinstance(f, dict) and f.get("id") in fixtures]
+        ex = explained[str(p)]
+        calc = ex.calculation()
         return {
             "xp": d.get("xp"),
-            "p_start": b["start_chance"] if b else d.get("p_start"),
-            "vs_normal": b["pts_start"] / b["normal_start"] - 1
-            if b and b["normal_start"]
-            else None,
-            "fixtures": [_fixture_line(fixtures, f, info[p]["club"]) for f in fx],
+            "p_start": calc.start_chance if calc else d.get("p_start"),
+            "vs_normal": calc.vs_normal if calc else None,
+            "fixtures": _fixture_lines(fixtures, ex, info[p]["club"]),
         }
 
     players = [

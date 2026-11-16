@@ -212,10 +212,12 @@ function tags(p: PlayerLine): { text: string; tone: "amber" | "red" }[] {
   if (!p.on_market) out.push({ text: "niet op de markt", tone: "red" });
   if (p.availability === "out") out.push({ text: "valt af", tone: "red" });
   else if (p.availability === "doubtful") out.push({ text: "twijfel", tone: "amber" });
-  const notes = (p.lineup ?? []).join(" ");
-  if (/confirmed:(bench)/.test(notes)) out.push({ text: "op de bank", tone: "amber" });
-  else if (/confirmed:absent/.test(notes)) out.push({ text: "niet in de selectie", tone: "red" });
-  else if (/predicted:(bench|absent)/.test(notes) && p.role === "xi")
+  // A lineup said so for at least one of his matches this round.
+  const said = (kind: string, ...roles: string[]) =>
+    (p.lineup_notes ?? []).some((n) => n.kind === kind && roles.includes(n.role));
+  if (said("confirmed", "bench")) out.push({ text: "op de bank", tone: "amber" });
+  else if (said("confirmed", "absent")) out.push({ text: "niet in de selectie", tone: "red" });
+  else if (said("predicted", "bench", "absent") && p.role === "xi")
     out.push({ text: "bank verwacht", tone: "amber" });
   const fixtures = p.fixtures ?? [];
   if (fixtures.length > 1) out.push({ text: "2 wedstrijden", tone: "amber" });
@@ -223,18 +225,14 @@ function tags(p: PlayerLine): { text: string; tone: "amber" | "red" }[] {
   return out;
 }
 
-function lineupNote(notes: string[]): string {
+const LINEUP_ROLE: Record<string, string> = {
+  starting: "basis", bench: "bank", absent: "niet in de selectie",
+};
+
+function lineupNote(notes: NonNullable<PlayerLine["lineup_notes"]>): string {
   const n = notes[0];
   if (!n) return "nog geen opstelling bekend";
-  const [kind, role] = n.split(":");
-  const r = { starting: "basis", bench: "bank", absent: "niet in de selectie" }[role] ?? role;
-  return `${kind === "confirmed" ? "bevestigd" : "voorspeld"}: ${r}`;
-}
-
-/** The points if he starts in this match against his normal match (the detail's ±). */
-function vsNormal(p: PlayerLine): number | null {
-  const b = p.breakdown;
-  return b && b.normal_start ? b.pts_start / b.normal_start - 1 : null;
+  return `${n.kind === "confirmed" ? "bevestigd" : "voorspeld"}: ${LINEUP_ROLE[n.role] ?? n.role}`;
 }
 
 function status(p: PlayerLine): "red" | "amber" | null {
@@ -257,7 +255,7 @@ function Token({ p, selected, onSelect, small = false, diff = false }: {
       </span>
       <span className="tag-name">{surname(p.name)}</span>
       <ShirtRows xp={p.xp} start={p.breakdown?.start_chance ?? p.p_start} fixtures={p.fixtures ?? []}
-                 vsNormal={vsNormal(p)} />
+                 vsNormal={p.vs_normal} />
     </button>
   );
 }
@@ -302,7 +300,8 @@ function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
     return <div ref={ref} className="detail pitch-detail" aria-live="polite">{head}{sub}</div>;
   }
   const none = Math.max(0, 1 - b.start_chance - b.sub_chance);
-  const vs = vsNormal(p) ?? 0;
+  // The points if he starts in this match against his normal match.
+  const vs = p.vs_normal ?? 0;
   const seg = (v: number) => ({ width: `${Math.max(v * 100, v > 0 ? 6 : 0)}%` });
   return (
     <div ref={ref} className="detail pitch-detail" aria-live="polite">
@@ -382,7 +381,7 @@ function Calculation({ b, p }: { b: NonNullable<PlayerLine["breakdown"]>; p: Pla
         ({num(b.weighted.starts, 2)} basis + {num(k, 0)} × {num(b.price_prior.start, 2)}) ÷
         ({num(b.weighted.total, 2)} + {num(k, 0)}) = <b><Percent v={b.situation?.raw_start ?? b.base_start} /></b>
         {b.situation && <> → <b><Percent v={b.base_start} /></b> (situatie)</>}
-        {adjusted && <> → <b><Percent v={b.start_chance} /></b> ({p.availability ? `${STATUS[p.availability as keyof typeof STATUS] ?? p.availability}, ` : ""}{lineupNote(p.lineup ?? [])})</>}
+        {adjusted && <> → <b><Percent v={b.start_chance} /></b> ({p.availability ? `${STATUS[p.availability as keyof typeof STATUS] ?? p.availability}, ` : ""}{lineupNote(p.lineup_notes ?? [])})</>}
       </p>
       {b.situation && (
         <p className="faint">

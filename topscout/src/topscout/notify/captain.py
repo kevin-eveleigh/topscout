@@ -30,6 +30,7 @@ from topscout.core import models as m
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
 from topscout.projections import live
+from topscout.projections.explanation import Explanation
 
 
 @dataclass(frozen=True)
@@ -133,10 +134,8 @@ def alternatives(
         rumours = [x for x in currents if x.claim.value in newsfeed.ADVERSE]
         rumour = newsfeed.line(rumours[-1]) if rumours else None
         if c.confirmed == "starting":
-            fixtures = (row.components or {}).get("fixtures") or []
-            per_start = next(
-                (f["pts_start"] for f in fixtures if f.get("fixture") == c.fixture_id), None
-            )
+            match = Explanation.of(row.components).match(c.fixture_id)
+            per_start = match.pts_start if match else None
             value = float(per_start) if per_start is not None else float(row.xp)
         else:
             value = float(row.xp)

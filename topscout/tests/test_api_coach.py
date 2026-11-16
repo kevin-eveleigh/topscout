@@ -109,6 +109,34 @@ def test_the_friend_onboarding_path(client, world):
     assert not client.get("/api/week").json()["recommendation"]["changed_since_seen"]
 
 
+def test_a_players_line_says_what_the_page_shows(client, world):
+    """What a club's lineup said and the match against his normal one come ready from the
+    server (the page parsed and recomputed them before), the same ± as in the editor."""
+    uid = sign_in(client)
+    client.post("/api/sync", json={"payload": cw.payload(world, 5), "via": "bookmarklet"})
+    rec_id = recommend_now(uid)
+    with session_scope() as s:  # a confirmed lineup put one starter on the bench
+        rec = s.get(m.Recommendation, rec_id)
+        benched = rec.starters[0]
+        players = {**rec.detail["players"]}
+        players[str(benched)] = {**players[str(benched)], "lineup": ["confirmed:bench"]}
+        rec.detail = {**rec.detail, "players": players}
+
+    lines = {p["player_id"]: p for p in client.get("/api/week").json()["recommendation"]["players"]}
+    assert lines[benched]["lineup_notes"] == [{"kind": "confirmed", "role": "bench"}]
+    assert all(p["lineup_notes"] == [] for pid, p in lines.items() if pid != benched)
+    assert "lineup" not in lines[benched]
+
+    editor = {p["player_id"]: p for p in client.get("/api/rounds/5/lineup").json()["players"]}
+    shown = [p for p in lines.values() if p["breakdown"]]
+    assert len(shown) >= 10
+    for p in shown:
+        b = p["breakdown"]
+        assert "normal_start" not in b
+        assert p["vs_normal"] is not None and p["vs_normal"] > -1
+        assert p["vs_normal"] == editor[p["player_id"]]["vs_normal"]
+
+
 def test_what_you_fielded(client, world):
     """ "Advies gebruikt", an own lineup, a refused one, the rounds page and "Wissen"."""
     uid = sign_in(client)

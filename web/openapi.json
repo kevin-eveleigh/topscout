@@ -119,10 +119,6 @@
       "title": "Matches",
       "type": "array"
      },
-     "normal_start": {
-      "title": "Normal Start",
-      "type": "number"
-     },
      "per_start": {
       "$ref": "#/components/schemas/BreakdownPoints"
      },
@@ -190,7 +186,6 @@
      "base_sub",
      "pts_start",
      "pts_sub",
-     "normal_start",
      "range",
      "decay",
      "matches",
@@ -1472,6 +1467,25 @@
     "title": "LineupIn",
     "type": "object"
    },
+   "LineupNote": {
+    "description": "What a club's lineup said about him for one of his matches, as the model used it.",
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "role"
+    ],
+    "title": "LineupNote",
+    "type": "object"
+   },
    "LineupPlayer": {
     "properties": {
      "advice_captain": {
@@ -2262,11 +2276,11 @@
       "title": "Fixtures",
       "type": "array"
      },
-     "lineup": {
+     "lineup_notes": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/LineupNote"
       },
-      "title": "Lineup",
+      "title": "Lineup Notes",
       "type": "array"
      },
      "name": {
@@ -2307,6 +2321,17 @@
        }
       ],
       "title": "Role"
+     },
+     "vs_normal": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vs Normal"
      },
      "xp": {
       "anyOf": [

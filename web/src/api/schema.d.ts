@@ -616,8 +616,6 @@ export interface components {
             decay: number;
             /** Matches */
             matches: components["schemas"]["BreakdownMatch"][];
-            /** Normal Start */
-            normal_start: number;
             per_start: components["schemas"]["BreakdownPoints"];
             per_sub: components["schemas"]["BreakdownPoints"];
             price_prior: components["schemas"]["BreakdownPrice"];
@@ -1026,6 +1024,16 @@ export interface components {
             /** Xi */
             xi: number[];
         };
+        /**
+         * LineupNote
+         * @description What a club's lineup said about him for one of his matches, as the model used it.
+         */
+        LineupNote: {
+            /** Kind */
+            kind: string;
+            /** Role */
+            role: string;
+        };
         /** LineupPlayer */
         LineupPlayer: {
             /** Advice Captain */
@@ -1276,8 +1284,8 @@ export interface components {
             club: string | null;
             /** Fixtures */
             fixtures?: components["schemas"]["FixtureLine"][];
-            /** Lineup */
-            lineup?: string[];
+            /** Lineup Notes */
+            lineup_notes?: components["schemas"]["LineupNote"][];
             /** Name */
             name: string;
             /**
@@ -1293,6 +1301,8 @@ export interface components {
             position: string;
             /** Role */
             role?: string | null;
+            /** Vs Normal */
+            vs_normal?: number | null;
             /** Xp */
             xp?: number | null;
         };

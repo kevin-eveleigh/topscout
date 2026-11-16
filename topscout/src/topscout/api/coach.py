@@ -215,7 +215,6 @@ class Breakdown(BaseModel):
     base_sub: float
     pts_start: float
     pts_sub: float
-    normal_start: float
     range: list[float]  # [10th, 90th percentile]
     decay: float
     matches: list[BreakdownMatch]
@@ -228,6 +227,13 @@ class Breakdown(BaseModel):
     situation: BreakdownSituation | None = None
 
 
+class LineupNote(BaseModel):
+    """What a club's lineup said about him for one of his matches, as the model used it."""
+
+    kind: str  # confirmed | predicted
+    role: str  # starting | bench | absent
+
+
 class PlayerLine(BaseModel):
     player_id: int
     name: str
@@ -237,8 +243,9 @@ class PlayerLine(BaseModel):
     captain: bool = False
     xp: float | None = None
     p_start: float | None = None
+    vs_normal: float | None = None  # points if he starts in this match against his normal one
     availability: str | None = None
-    lineup: list[str] = Field(default_factory=list)
+    lineup_notes: list[LineupNote] = Field(default_factory=list)  # one per match with a lineup
     on_market: bool = True
     fixtures: list[FixtureLine] = Field(default_factory=list)
     breakdown: Breakdown | None = None

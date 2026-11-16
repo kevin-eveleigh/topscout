@@ -28,6 +28,7 @@ from engine.ruleset import load_ruleset
 from topscout.core import models as m
 from topscout.projections import model as v3
 from topscout.projections.asof import COMPONENTS, build_inputs
+from topscout.projections.explanation import Explanation
 
 W_GRID = tuple(round(0.1 * i, 1) for i in range(11))
 V_GRID = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -131,16 +132,16 @@ def attack_check(
         for v in grid:
             acc = out[v]
             for proj in v3.project(inputs, replace(base, attack_xg_weight=v)):
-                c = proj.components
-                if "per_start" not in c:
+                explanation = Explanation.of(proj.components)
+                basis = explanation.basis
+                if basis is None or basis.per_start is None:
                     continue
-                for f in c["fixtures"]:
-                    hit = scored.get((f["fixture"], proj.player_id))
+                for match in explanation.matches:
+                    hit = scored.get((match.fixture_id, proj.player_id))
                     if hit is None:
                         continue
                     started, actual = hit
-                    rate = (c["per_start"] if started else c["per_sub"])[0]
-                    predicted = rate * f["mult"][0]
+                    predicted = basis.attack(match, started)
                     acc["squared_error"] += (predicted - actual) ** 2
                     acc["appearances"] += 1
     for acc in out.values():

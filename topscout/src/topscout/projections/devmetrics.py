@@ -17,7 +17,7 @@ idea is tried:
   after being in the squad earlier that season. Their start log loss and predicted
   against actual start rate, for all of them and for those back in the squad that round.
 - **Range coverage** (reported): how often a player's points fell below, inside and above
-  the "meestal tussen X en Y" range the web app shows (`coach.explain.outcome_range`);
+  the "meestal tussen X en Y" range the web app shows (`explanation.outcome_range`);
   a true 10–90% range holds 80% with 10% on either side.
 
 A played match where a side has nobody with minutes yet is left out of the start and role
@@ -39,12 +39,12 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach.explain import outcome_range
 from topscout.core import models as m
 from topscout.projections import live
 from topscout.projections import model as v3
 from topscout.projections.asof import build_inputs
 from topscout.projections.backtest import Fold, outcomes
+from topscout.projections.explanation import Explanation, outcome_range
 
 TOP_N = 60
 EPS = 1e-3
@@ -204,13 +204,14 @@ def _add(metrics: Metrics, session: Session, round_id: int, projections, absent:
     top = sorted(projections, key=lambda p: (-float(p.xp), p.player_id))[:TOP_N]
     metrics.top.append(sum(actual.get(p.player_id, (0.0, 0))[0] for p in top) / len(top))
     for p in projections:
-        fixtures = p.components["fixtures"]
-        if len(fixtures) != 1:
+        explanation = Explanation.of(p.components)
+        match = explanation.single
+        if match is None:
             continue  # blank or double round: no single start chance to score
-        if fixtures[0].get("fixture") in pending:
+        if match.fixture_id in pending:
             metrics.left_out += 1
             continue
-        ps, pb = fixtures[0]["p_start"], fixtures[0]["p_sub"]
+        ps, pb = match.p_start, match.p_sub
         what = role.get(p.player_id, "none")
         started = what == "started"
         q = min(1 - EPS, max(EPS, ps))
@@ -231,10 +232,9 @@ def _add(metrics: Metrics, session: Session, round_id: int, projections, absent:
         b[0] += 1
         b[1] += ps
         b[2] += started
-        per_sub, mult = p.components.get("per_sub"), fixtures[0]["mult"]
-        if per_sub is not None:
-            pts_sub = sum(r * x for r, x in zip(per_sub[:4], mult, strict=True)) + per_sub[4]
-            lo, hi = outcome_range(ps, pb, fixtures[0]["pts_start"], pts_sub)
+        basis = explanation.basis
+        if basis is not None and basis.per_sub is not None:
+            lo, hi = outcome_range(ps, pb, match.pts_start, basis.pts_sub(match))
             pts = actual.get(p.player_id, (0.0, 0))[0]
             where = 0 if pts < lo else (2 if pts > hi else 1)
             metrics.range_hits[where] += 1

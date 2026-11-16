@@ -25,6 +25,7 @@ from topscout.core import models as m
 from topscout.projections import model as v3
 from topscout.projections.asof import build_inputs
 from topscout.projections.devmetrics import roles
+from topscout.projections.explanation import Explanation, logit
 
 RIDGE = 1.0
 
@@ -42,15 +43,16 @@ def samples(session: Session, season: m.Season, rounds: range) -> list[tuple]:
         if not role:
             continue
         for p in v3.project(inputs):
-            if len(p.components["fixtures"]) != 1:
+            explanation = Explanation.of(p.components)
+            if explanation.single is None:
                 continue
-            _, ps, pb = p.components["usage"]
+            basis = explanation.basis
+            ps, pb = basis.p_start, basis.p_sub
             q = pb / (1 - ps) if ps < 1 else 0.0
             what = role.get(p.player_id)
             out.append(
-                (v3._logit(ps), v3._logit(q), p.components["situation"],
-                 what == "started", what == "sub")
-            )  # fmt: skip
+                (logit(ps), logit(q), list(basis.situation), what == "started", what == "sub")
+            )
     return out
 
 

@@ -31,12 +31,10 @@ output, bit for bit.
 
 from __future__ import annotations
 
-import json
 import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
-from importlib import resources
 
 import numpy as np
 
@@ -49,13 +47,28 @@ from topscout.projections.asof import (
     Listing,
     Signal,
 )
+from topscout.projections.explanation import (
+    APPEARANCE_CV,
+    FACTORS,
+    PARTS,
+    Basis,
+    Explanation,
+    LineupNote,
+    Match,
+    Rates,
+    Why,
+    calibrate,
+    chances,
+    load_calibration,
+    match_points,
+    predicted,
+    shrunk,
+)
 
 MODEL = "topscout-v1"
 VARIANTS = ("base", "fixture", "odds")
-PARTS = ("attack", "clean_sheet", "conceded", "result", "base")
 POSITIONS = ("GK", "DEF", "MID", "FWD")
 MAX_GOALS = 10
-APPEARANCE_CV = 1.0
 
 
 @dataclass(frozen=True)
@@ -98,10 +111,8 @@ class Params:
 
 @dataclass(frozen=True)
 class Projection:
-    """One player in one round. `components` explains it: per fixture p_start, p_sub,
-    points per start and the multipliers for attack, clean sheet, conceded and result
-    (PARTS order); on the first target round also usage (matches seen, p_start, p_sub
-    before availability and lineups) and points per start by part."""
+    """One player in one round. `components` is its explanation as a run stores it
+    (`explanation.Explanation.stored`); read it back with `Explanation.of`."""
 
     player_id: int
     round_number: int
@@ -365,35 +376,6 @@ def situation(states: list[str], position: str, price: int) -> list[str]:
     return terms
 
 
-_CALIBRATIONS: dict[str, dict] = {}
-
-
-def load_calibration(name: str) -> dict:
-    if name not in _CALIBRATIONS:
-        path = resources.files("topscout.projections") / "calibration" / name
-        _CALIBRATIONS[name] = json.loads(path.read_text())
-    return _CALIBRATIONS[name]
-
-
-def _logit(p: float) -> float:
-    p = min(1 - 1e-4, max(1e-4, p))
-    return math.log(p / (1 - p))
-
-
-def _sigmoid(z: float) -> float:
-    return 1 / (1 + math.exp(-z))
-
-
-def calibrate(fit: dict, ps: float, pb: float, terms: list[str]) -> tuple[float, float]:
-    """v1's start and sub chances through the fitted situation factors (idea 7)."""
-    st, sb = fit["start"], fit["sub"]
-    z = st["intercept"] + st["logit"] * _logit(ps) + sum(st["terms"].get(t, 0.0) for t in terms)
-    ps2 = _sigmoid(z)
-    q = pb / (1 - ps) if ps < 1 else 0.0
-    z2 = sb["intercept"] + sb["logit"] * _logit(q) + sum(sb["terms"].get(t, 0.0) for t in terms)
-    return ps2, (1 - ps2) * _sigmoid(z2)
-
-
 def _latest_availability(inputs: FoldInputs) -> dict[int, Signal]:
     """The statement that counts per player (`core.availability`: blessuresenschorsingen
     leads, fcupdate fills, a match played since voids a statement)."""
@@ -526,11 +508,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
 
     def p_usage(pid: int) -> tuple[float, float]:
         u = usage[pid]
-        prior_start, prior_sub = usage_prior(pid)
-        k = params.usage_prior_matches
-        ps = (u.started + k * prior_start) / (u.total + k)
-        pb = (u.subbed + k * prior_sub) / (u.total + k)
-        return ps, min(pb, 1.0 - ps)
+        return chances(u.started, u.subbed, u.total, *usage_prior(pid), params.usage_prior_matches)
 
     # 3. Points per start / per sub appearance, by component, shrunk to a price prior.
     expected_attack = _attack_coefficients(pool, by_player) if params.attack_xg_weight else {}
@@ -577,7 +555,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 fit = _wls(xs, ys, ws) if started else None
                 rate_prior[(pos, started, part)] = fit or (mean, 0.0)
 
-    def rate_parts(pid: int, started: bool) -> dict:
+    def rate_parts(pid: int, started: bool) -> Rates:
         """Explanation only: appearances, own average and price prior per component."""
         listing, key = pool[pid], (pid, started)
         n = counts.get(key, 0.0)
@@ -585,9 +563,9 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
         for part in PARTS:
             a, b = rate_prior[(listing.position, started, part)]
             pr = a + b * _price_m(listing.price)
-            prior[part] = round(max(0.0, pr) if part != "conceded" else pr, 2)
-            own[part] = round(sums[key][part] / n, 2) if key in sums and n else None
-        return {"n": round(n, 2), "own": own, "prior": prior}
+            prior[part] = max(0.0, pr) if part != "conceded" else pr
+            own[part] = sums[key][part] / n if key in sums and n else None
+        return Rates(n, own, prior)
 
     def rates(pid: int, started: bool) -> tuple[dict[str, float], float]:
         listing = pool[pid]
@@ -601,8 +579,8 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             if part in ("attack", "clean_sheet", "result", "base"):
                 prior = max(0.0, prior)
             own = sums[key][part] if key in sums else 0.0
-            out[part] = (own + k * prior) / (n + k)
-        mins = (minutes.get(key, 0.0) + k * minute_prior[(listing.position, started)]) / (n + k)
+            out[part] = shrunk(own, n, prior, k)
+        mins = shrunk(minutes.get(key, 0.0), n, minute_prior[(listing.position, started)], k)
         return out, mins
 
     # 4. Fixture multipliers relative to the club's average match.
@@ -686,9 +664,33 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
             )
         start_rates, start_mins = rates(pid, True)
         sub_rates, sub_mins = rates(pid, False)
+        per_start = tuple(start_rates[p] for p in PARTS)
+        per_sub = tuple(sub_rates[p] for p in PARTS)
+        # What holds for every round is kept with the first target round only.
+        basis = Basis(
+            matches=usage[pid].matches,
+            p_start=base_start,
+            p_sub=base_sub,
+            per_start=per_start,
+            per_sub=per_sub,
+            situation=tuple(terms),
+            uncalibrated=raw if params.calibration else None,
+        )
+        why = Why(
+            recent=tuple(tuple(r) for r in usage[pid].recent),
+            prior_season=tuple(usage[pid].prior),
+            usage_prior=usage_prior(pid),
+            usage_k=params.usage_prior_matches,
+            decay=params.usage_decay,
+            totals=(usage[pid].started, usage[pid].subbed, usage[pid].total),
+            rate_k=params.rate_prior_apps,
+            start=rate_parts(pid, True),
+            sub=rate_parts(pid, False),
+            situation=(tuple(terms), params.calibration) if params.calibration else None,
+        )
         for rnd in sorted(targets):
             xp = ps_sum = pp_sum = mins = var = 0.0
-            detail = []
+            matches = []
             for f in round_fixtures.get(rnd, []):
                 club = listing.club_id
                 if club not in (f.home_club_id, f.away_club_id):
@@ -703,22 +705,17 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                         if role == "starting"
                         else ((0.0, params.confirmed_bench_sub) if role == "bench" else (0.0, 0.0))
                     )
-                    note = f"confirmed:{role or 'absent'}"
+                    note = LineupNote.of("confirmed", role or "absent")
                 else:
                     if view:
-                        target = (
-                            params.predicted_start
-                            if view[1].get(pid) == "starting"
-                            else params.predicted_not_start
-                        )
-                        ps = 0.5 * ps + 0.5 * target
-                        pb = min(pb, 1.0 - ps)
-                        note = f"predicted:{view[1].get(pid) or 'absent'}"
+                        ps, pb = predicted(ps, pb, view[1].get(pid), params)
+                        note = LineupNote.of("predicted", view[1].get(pid) or "absent")
                     avail = _availability(availability.get(pid), f.kickoff_at, as_of, params)
                     ps, pb = ps * avail, pb * avail
                 mult = multipliers(club, f)
-                pts_start = sum(start_rates[p] * mult[p] for p in PARTS)
-                pts_sub = sum(sub_rates[p] * mult[p] for p in PARTS)
+                factors = tuple(mult[p] for p in FACTORS)
+                pts_start = match_points(per_start, factors)
+                pts_sub = match_points(per_sub, factors)
                 xp += ps * pts_start + pb * pts_sub
                 ps_sum += ps
                 pp_sum += ps + pb
@@ -727,14 +724,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 # is about their mean (2025-26: SD 45 on a mean of 47 per start).
                 mean = ps * pts_start + pb * pts_sub
                 var += (1 + APPEARANCE_CV**2) * (ps * pts_start**2 + pb * pts_sub**2) - mean**2
-                detail.append({
-                    "fixture": f.id,
-                    "p_start": round(ps, 3),
-                    "p_sub": round(pb, 3),
-                    "pts_start": round(pts_start, 1),
-                    "mult": [round(mult[p], 3) for p in PARTS[:4]],
-                    **({"lineup": note} if note else {}),
-                })  # fmt: skip
+                matches.append(Match(f.id, ps, pb, pts_start, factors, note))
             signal = availability.get(pid)
             out.append(
                 Projection(
@@ -745,62 +735,12 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                     p_play=min(1.0, pp_sum),
                     expected_minutes=mins,
                     band=math.sqrt(max(0.0, var)),
-                    components={
-                        "fixtures": detail,
-                        # Round-independent: kept on the first target round only.
-                        **(
-                            {
-                                "usage": [
-                                    usage[pid].matches,
-                                    round(base_start, 3),
-                                    round(base_sub, 3),
-                                ],
-                                # Idea 7's inputs (the fitter reads them), and v1's own
-                                # chances when fitted factors changed them.
-                                "situation": terms,
-                                **(
-                                    {"uncalibrated": [round(raw[0], 4), round(raw[1], 4)]}
-                                    if params.calibration
-                                    else {}
-                                ),
-                                "per_start": [round(start_rates[p], 2) for p in PARTS],
-                                "per_sub": [round(sub_rates[p], 2) for p in PARTS],
-                                # How the numbers above were built (docs/web.md): the
-                                # recency-weighted matches, the price priors, and each
-                                # point type's own average against its prior.
-                                "why": {
-                                    "recent": usage[pid].recent[:12],
-                                    "prior_season": [round(x, 3) for x in usage[pid].prior],
-                                    "usage_prior": [round(x, 3) for x in usage_prior(pid)],
-                                    "usage_k": params.usage_prior_matches,
-                                    "decay": params.usage_decay,
-                                    "totals": [
-                                        round(usage[pid].started, 3),
-                                        round(usage[pid].subbed, 3),
-                                        round(usage[pid].total, 3),
-                                    ],
-                                    "rate_k": params.rate_prior_apps,
-                                    # Idea 7: the fitted factors applied to the chances
-                                    # the lines above build (coach/explain.py).
-                                    **(
-                                        {
-                                            "situation": {
-                                                "terms": terms,
-                                                "calibration": params.calibration,
-                                            }
-                                        }
-                                        if params.calibration
-                                        else {}
-                                    ),
-                                    "start": rate_parts(pid, True),
-                                    "sub": rate_parts(pid, False),
-                                },
-                            }
-                            if rnd == first
-                            else {}
-                        ),
-                        **({"availability": signal.status} if signal else {}),
-                    },
+                    components=Explanation(
+                        matches=tuple(matches),
+                        availability=signal.status if signal else None,
+                        basis=basis if rnd == first else None,
+                        why=why if rnd == first else None,
+                    ).stored(),
                 )
             )
     return out

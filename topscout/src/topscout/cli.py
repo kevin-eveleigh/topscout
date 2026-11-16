@@ -438,6 +438,7 @@ def _lineup(args: argparse.Namespace) -> None:
     from topscout.core.db import session_scope
     from topscout.core.models import Player, PlayerRoundProjection, Round, Season
     from topscout.projections import live
+    from topscout.projections.explanation import Explanation
     from topscout.projections.pool import engine_pool
 
     with session_scope() as session:
@@ -469,9 +470,9 @@ def _lineup(args: argparse.Namespace) -> None:
             pos = pool.player(pid).position if pid in pool else "?"
             if r is None:
                 return f"  {role:<8} {pos:<3} {p.name:<26} (no projection)"
-            notes = [f.get("lineup") for f in r.components.get("fixtures", []) if f.get("lineup")]
-            av = r.components.get("availability")
-            extra = ", ".join(x for x in [av, *notes] if x)
+            explanation = Explanation.of(r.components)
+            notes = [n.text for n in explanation.notes]
+            extra = ", ".join(x for x in [explanation.availability, *notes] if x)
             return (f"  {role:<8} {pos:<3} {p.name:<26} xp {float(r.xp):6.1f}  "
                     f"p_start {float(r.p_start or 0):.2f}  {extra}")  # fmt: skip
 

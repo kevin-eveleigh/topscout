@@ -28,6 +28,7 @@ from engine.prediction import DIXON_COLES_RHO, pick
 from engine.scoring import best_lineup
 from topscout.coach import teams, transfers
 from topscout.core import models as m
+from topscout.projections.explanation import Explanation
 
 log = logging.getLogger(__name__)
 
@@ -134,27 +135,14 @@ def _explain(row: m.PlayerRoundProjection | None, listing: m.MarketListing, as_o
     )
     if row is None:
         return {"xp": 0.0, "on_market": on_market}
-    comp = row.components or {}
-    notes = [f["lineup"] for f in comp.get("fixtures", []) if f.get("lineup")]
     return {
         "xp": float(row.xp),
         "p_start": float(row.p_start or 0),
         "on_market": on_market,
-        **({"availability": comp["availability"]} if comp.get("availability") else {}),
-        **({"lineup": notes} if notes else {}),
-        # How the model built these numbers (coach/explain.py reads it back).
-        **({"why": comp["why"]} if comp.get("why") else {}),
-        # Per fixture: start and sub chance and the factors (attack, clean sheet,
-        # conceded, result) against the club's average match; the web app's detail.
-        "fixtures": [
-            {
-                "id": f["fixture"],
-                "p_start": f.get("p_start"),
-                "p_sub": f.get("p_sub"),
-                "mult": f.get("mult"),
-            }
-            for f in comp.get("fixtures", [])
-        ],
+        # The advice's copy of the projection's explanation: the lineup notes, the
+        # availability, each match's chances and factors, and how the numbers were built.
+        # Read back with `Explanation.of_advice` (coach/week.py, coach/explain.py).
+        **Explanation.of(row.components).advice(),
     }
 
 

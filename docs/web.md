@@ -61,7 +61,7 @@ Top to bottom (owner's order):
    each case, "meestal tussen X en Y" (the model's own 10th-90th percentile, floored at
    0), the match against his normal match, and the captain's double. **"Hoe is dit
    berekend?"** opens the tables behind every number, read back from the run's stored
-   explanation (`components.why`, coach/explain.py): his recent club matches with their
+   explanation (`projections/explanation.py`): his recent club matches with their
    weights, last season, the price estimate and the formula for the start chance, then
    (since 2026-09-26) the fitted situation factors ("situatie": last match started, came
    on, missing lately, the match back, position and price) that turn v1's chance into
