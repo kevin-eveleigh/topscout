@@ -119,6 +119,23 @@ def _reparse(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=1))
 
 
+def _rematch_lineups(args: argparse.Namespace) -> None:
+    """Stored lineup names nobody was matched to, matched again (2026-11-16)."""
+    from topscout.core.db import session_scope
+    from topscout.ingest.parsers.lineups import rematch
+
+    with session_scope() as session:
+        found = rematch(session, write=args.yes)
+        for r in found:
+            print(f"{r.club:<4} {r.name:<28} -> {r.player} (#{r.player_id}), {r.rows} rows")
+        rows = sum(r.rows for r in found)
+        if args.yes:
+            print(f"filled {rows} rows for {len(found)} names")
+        else:
+            session.rollback()
+            print(f"would fill {rows} rows for {len(found)} names; --yes to write")
+
+
 def _parity(args: argparse.Namespace) -> None:
     from topscout.core.db import session_scope
     from topscout.ingest import parity
@@ -792,6 +809,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--source", required=True, help="an adapter key, or a prefix like scorito")
     p.add_argument("--since", help="ISO date/time, or rN (since round N's window opened)")
     p.set_defaults(func=_reparse)
+
+    p = sub.add_parser(
+        "rematch-lineups", help="match sportsgambler lineup names nobody was matched to again"
+    )
+    p.add_argument("--yes", action="store_true", help="write (without: only what it would do)")
+    p.set_defaults(func=_rematch_lineups)
 
     p = sub.add_parser("audit", help="audit the injury and lineup sources (slice 6)")
     asub = p.add_subparsers(dest="what", required=True)

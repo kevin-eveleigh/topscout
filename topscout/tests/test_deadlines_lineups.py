@@ -14,7 +14,7 @@ from topscout.agent.state import State
 from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.parsers.lineups import SportsgamblerLineup, cards
+from topscout.ingest.parsers.lineups import SportsgamblerLineup, cards, rematch
 from topscout.ingest.sources import scorito
 from topscout.worker import tasks
 
@@ -82,6 +82,48 @@ def test_a_confirmed_lineup_is_stored_once_and_matched(session):
     again = store(session, "sportsgambler_detail_confirmed", at=LISTED + timedelta(minutes=10))
     assert again is None or again.counts.get("same") == 1
     assert count(session, m.Lineup) == 1
+
+
+def test_a_reparse_stores_no_lineup_twice(session):
+    """A reparse replays the pages oldest first. Each is compared with the version in force
+    at its own time, not the newest: a predicted page replayed after the confirmed one is
+    stored already, not a new version (2026-11-16)."""
+    ingest(session, *SCORITO_ROUND7)
+    confirmed = body("sportsgambler_detail_confirmed")
+    predicted = confirmed.replace(b"Confirmed Lineup", b"Predicted Lineup")
+    store(session, "sportsgambler_detail_confirmed", predicted, at=LISTED - timedelta(hours=2))
+    store(session, "sportsgambler_detail_confirmed", confirmed, at=LISTED)
+    before = [(v.id, v.kind, v.observed_at) for v in session.scalars(select(m.Lineup))]
+    assert sorted(k for _, k, _ in before) == ["confirmed", "predicted"]
+
+    report = service.reparse(session, "sportsgambler.lineup")
+    assert report["parsed"] == 2 and report["failed"] == 0
+    assert [(v.id, v.kind, v.observed_at) for v in session.scalars(select(m.Lineup))] == before
+
+
+def test_rematch_fills_names_left_empty_and_previews_first(session):
+    """`topscout rematch-lineups` for versions stored before the matcher learned a
+    spelling: it previews, then fills only the empty rows, each against the market of its
+    own version's time."""
+    ingest(session, *SCORITO_ROUND7)
+    store(session, "sportsgambler_detail_confirmed")
+    rows = session.scalars(select(m.LineupPlayer).order_by(m.LineupPlayer.id)).all()
+    placed = {r.id: r.player_id for r in rows}
+    isak = next(r for r in rows if r.name == "Isak Hansen-Aaroeen")
+    isak.player_id = None  # as the old matcher left it
+    session.flush()
+
+    preview = rematch(session, write=False)
+    assert [(r.name, r.player, r.rows) for r in preview] == [
+        ("Isak Hansen-Aaroeen", "Isak Hansen-Aaröen", 1)
+    ]
+    session.refresh(isak)
+    assert isak.player_id is None  # nothing written yet
+
+    assert rematch(session, write=True) == preview
+    session.flush()
+    assert {r.id: r.player_id for r in rows} == placed  # filled, nothing else moved
+    assert rematch(session, write=False) == []  # and nothing left to do
 
 
 def test_a_version_seen_again_fills_in_a_name_it_missed(session):

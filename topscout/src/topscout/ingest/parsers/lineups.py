@@ -110,13 +110,19 @@ def write_lineup(
     content = sha256(
         canonical([kind, *formations, sorted((s.side, s.role, normalize(s.name)) for s in slots)])
     )
+    at = ctx.observed_at
+    # The version in force when this page was seen: the newest one for a live fetch, an
+    # older one when a reparse replays history, so a replay stores nothing twice.
     latest = session.scalars(
         select(m.Lineup)
-        .where(m.Lineup.fixture_id == fixture_id, m.Lineup.source == source)
+        .where(
+            m.Lineup.fixture_id == fixture_id,
+            m.Lineup.source == source,
+            m.Lineup.observed_at <= at,
+        )
         .order_by(m.Lineup.observed_at.desc(), m.Lineup.id.desc())
         .limit(1)
     ).first()
-    at = ctx.observed_at
     # A confirmed XI may come without a bench: then a player not in it may still be on
     # the bench, not out of the squad (slice 7, R24).
     benches = {side: any(s.side == side and s.role == "bench" for s in slots) for side in SIDES}
@@ -151,6 +157,55 @@ def write_lineup(
         for s in slots
     )  # fmt: skip
     return "new"
+
+
+@dataclass(frozen=True)
+class Rematched:
+    club: str
+    name: str  # as the source wrote it
+    player_id: int
+    player: str  # the market's name
+    rows: int  # lineup rows it fills (one per version that named him)
+
+
+def rematch(session: Session, *, write: bool, source: str = "sportsgambler") -> list[Rematched]:
+    """Names in stored lineups that no player was matched to, matched again with today's
+    rules against the market as it was at each version's time (2026-11-16, after the
+    matcher learned spelled-out letters, cut names and typos). Only empty rows are
+    filled; a placed name is never changed. With `write=False`, only what it would do."""
+    P, L, F = m.LineupPlayer, m.Lineup, m.Fixture
+    rows = session.execute(
+        select(P, L.observed_at, F.season_id, F.home_club_id, F.away_club_id)
+        .join(L, L.id == P.lineup_id)
+        .join(F, F.id == L.fixture_id)
+        .where(L.source == source, P.player_id.is_(None))
+        .order_by(L.observed_at, P.id)
+    ).all()
+    clubs = dict(session.execute(select(m.Club.id, m.Club.short_name)).all())
+    markets: dict[tuple[int, datetime], Players] = {}
+    found: dict[tuple[int, str, int], list[m.LineupPlayer]] = {}
+    for row, at, season_id, home, away in rows:
+        players = markets.get((season_id, at))
+        if players is None:
+            players = markets[(season_id, at)] = Players(session, season_id, at)
+        club = home if row.side == "home" else away
+        pid = players.match(row.name, club)
+        if pid is not None:
+            found.setdefault((club, row.name, pid), []).append(row)
+    names = dict(
+        session.execute(
+            select(m.Player.id, m.Player.name).where(m.Player.id.in_({k[2] for k in found}))
+        ).all()
+    )
+    out = []
+    for (club, name, pid), hits in sorted(
+        found.items(), key=lambda x: (clubs.get(x[0][0], ""), x[0][1])
+    ):
+        if write:
+            for row in hits:
+                row.player_id = pid
+        out.append(Rematched(clubs.get(club, "?"), name, pid, names.get(pid, "?"), len(hits)))
+    return out
 
 
 def _fill_unmatched(session: Session, lineup: m.Lineup, slots: list[Slot]) -> None:
