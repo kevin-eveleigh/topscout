@@ -452,11 +452,11 @@ def _lineup(args: argparse.Namespace) -> None:
     nothing is stored)."""
     from engine.lineup import lineup
     from engine.ruleset import load_ruleset
+    from topscout.coach import teams
     from topscout.core.db import session_scope
     from topscout.core.models import Player, PlayerRoundProjection, Round, Season
     from topscout.projections import live
     from topscout.projections.explanation import Explanation
-    from topscout.projections.pool import engine_pool
 
     with session_scope() as session:
         run = live.latest(session)
@@ -464,13 +464,13 @@ def _lineup(args: argparse.Namespace) -> None:
             raise SystemExit("no projection run yet: topscout projections")
         rnd = args.round or run.params["target_rounds"][0]
         squad = _squad_ids(session, args)
-        pool = engine_pool(session, run, [rnd])
+        pool, gone = teams.squad_pool(session, run, [rnd], squad)
         rules = load_ruleset(session.get(Season, run.season_id).slug)
-        missing = [p for p in squad if p not in pool]
-        if missing:
-            names = [session.get(Player, p).name for p in missing]
-            print(f"not on the market at the run's cutoff (count 0): {', '.join(names)}")
-        picked, info = lineup(pool, rules, [p for p in squad if p in pool], rnd)
+        if gone:
+            names = [session.get(Player, p).name for p in gone]
+            print(f"off the market at the run's cutoff (kept at their last listing): "
+                  f"{', '.join(names)}")  # fmt: skip
+        picked, info = lineup(pool, rules, squad, rnd)
         if picked is None:
             raise SystemExit(f"no legal lineup ({info.status})")
         round_id = session.query(Round.id).filter_by(season_id=run.season_id, number=rnd).scalar()
@@ -484,7 +484,7 @@ def _lineup(args: argparse.Namespace) -> None:
         def line(pid: int, role: str) -> str:
             r = rows.get(pid)
             p = session.get(Player, pid)
-            pos = pool.player(pid).position if pid in pool else "?"
+            pos = pool.player(pid).position
             if r is None:
                 return f"  {role:<8} {pos:<3} {p.name:<26} (no projection)"
             explanation = Explanation.of(r.components)

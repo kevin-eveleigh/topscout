@@ -14,14 +14,11 @@ says so.
 
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from engine.pool import Player, Pool
 from engine.transfer import transfer_options
 from topscout.coach import teams
 from topscout.core import models as m
-from topscout.projections.backtest import market_at
 
 TIME_LIMIT_S = 20.0  # the best plan
 # The next-best ones: on 2026-10-06 the third took 25 s to prove (the best 5 s).
@@ -54,27 +51,7 @@ def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -
         return {**base, "swaps": [], "gain_points": 0.0, "status": "no_subs_left"}
 
     squad = teams.roster_players(session, roster.id)
-    market = {p.id: p for p in market_at(session, run.season_id, run.as_of)}
-    gone = [p for p in squad if p not in market]
-    listings = teams.listings_for(session, run.season_id, gone, run.as_of)
-    players = list(market.values()) + [
-        Player(p, listings[p].position, listings[p].club_id, listings[p].price) for p in gone
-    ]
-    R, P = m.Round, m.PlayerRoundProjection
-    number = dict(
-        session.execute(
-            select(R.id, R.number).where(R.season_id == run.season_id, R.number.in_(horizon))
-        ).all()
-    )
-    xp = {
-        (pid, number[rid]): value
-        for pid, rid, value in session.execute(
-            select(P.player_id, P.round_id, P.xp).where(
-                P.projection_run_id == run.id, P.round_id.in_(list(number))
-            )
-        )
-    }
-    pool = Pool.build(players, horizon, xp)
+    pool, gone = teams.squad_pool(session, run, horizon, squad)
     plans = transfer_options(
         pool, rules, squad, horizon, n=OPTIONS,
         t_max=left, unused_bonus=half.golden_subs.unused_bonus, budget=half.budget,

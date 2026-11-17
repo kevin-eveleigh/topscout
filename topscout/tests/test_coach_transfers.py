@@ -56,6 +56,29 @@ def test_a_player_who_left_the_market_is_swapped_out(session, monkeypatch):
     assert {s["round"] for o in options for s in o["swaps"]} == {advice["horizon"][0]}
 
 
+def test_a_squads_pool_keeps_who_left_the_market_and_its_lineup_still_solves(session):
+    """The pool the advice, the calculator and the owner's lineup dry run all solve on."""
+    from engine.lineup import lineup
+
+    world = cw.build(session)
+    gone = world.players[(0, 9)].id
+    listing = session.scalar(select(m.MarketListing).where(m.MarketListing.player_id == gone))
+    _, now = cw.run_before(session, world, 5)
+    listing.valid_to = now - timedelta(hours=1)
+    session.flush()
+    run, _ = cw.run_before(session, world, 5, hours=24)
+    squad = cw.squad_ids(world)
+    pool, left = teams.squad_pool(session, run, [5, 6], squad)
+    assert left == [gone] and pool.rounds == (5, 6)
+    kept = pool.player(gone)
+    assert (kept.position, kept.club, kept.price) == (
+        listing.position, listing.club_id, listing.price,
+    )  # fmt: skip
+    assert all(pool.xp[pool.index(gone), j] == 0 for j in range(2))
+    picked, info = lineup(pool, teams.ruleset_for(session, world.season.id), squad, 5)
+    assert info.is_exact and gone not in picked.starters
+
+
 def test_an_injured_player_in_a_swap_carries_what_the_model_assumes(session):
     world, _, _, now = setup(session)
     squad = cw.squad_ids(world)

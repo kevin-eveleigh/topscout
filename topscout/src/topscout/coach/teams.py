@@ -7,14 +7,18 @@ creates nothing, which is what keeps Laravel's squad sprawl out by construction.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from engine.pool import Player, Pool
 from engine.ruleset import Ruleset, load_ruleset
 from topscout.core import models as m
+from topscout.projections.backtest import market_at
+from topscout.projections.pool import run_xp
 
 
 def next_round(session: Session, now: datetime) -> m.Round | None:
@@ -141,3 +145,27 @@ def listings_for(
         before = [r for r in rows if r.valid_from <= at]
         out[pid] = (active or before or rows)[-1 if (active or before) else 0]
     return out
+
+
+def squad_pool(
+    session: Session,
+    run: m.ProjectionRun,
+    rounds: Iterable[int],
+    squad: Iterable[int],
+    xp: Mapping[tuple[int, int], float | Decimal] | None = None,
+) -> tuple[Pool, list[int]]:
+    """What the solver sees for a squad: the market at the run's cutoff plus the squad's
+    players who left it by then (at their last listing), with the run's xp over `rounds`
+    unless `xp` is given. Also returns those gone players: they can go, never come back."""
+    rounds = list(rounds)
+    market = {p.id: p for p in market_at(session, run.season_id, run.as_of)}
+    gone = [p for p in squad if p not in market]
+    listings = listings_for(session, run.season_id, gone, run.as_of)
+    if missing := [p for p in gone if p not in listings]:
+        raise ValueError(f"players without any listing: {missing}")
+    players = list(market.values()) + [
+        Player(p, listings[p].position, listings[p].club_id, listings[p].price) for p in gone
+    ]
+    if xp is None:
+        xp = run_xp(session, run, rounds)
+    return Pool.build(players, rounds, xp), gone

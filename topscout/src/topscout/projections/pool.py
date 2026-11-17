@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,13 +29,21 @@ def engine_pool(
     wanted = sorted(set(rounds or run.params.get("target_rounds") or []))
     if not wanted:
         raise ValueError(f"projection run {run.id} names no rounds")
+    players = market_at(session, run.season_id, at or run.as_of)
+    return Pool.build(players, wanted, run_xp(session, run, wanted))
+
+
+def run_xp(
+    session: Session, run: m.ProjectionRun, rounds: Iterable[int]
+) -> dict[tuple[int, int], Decimal]:
+    """The run's xp by (player, round number) over `rounds`: only the rows it has."""
     R, P = m.Round, m.PlayerRoundProjection
     number = dict(
         session.execute(
-            select(R.id, R.number).where(R.season_id == run.season_id, R.number.in_(wanted))
+            select(R.id, R.number).where(R.season_id == run.season_id, R.number.in_(list(rounds)))
         ).all()
     )
-    xp = {
+    return {
         (pid, number[rid]): value
         for pid, rid, value in session.execute(
             select(P.player_id, P.round_id, P.xp).where(
@@ -42,5 +51,3 @@ def engine_pool(
             )
         )
     }
-    players = market_at(session, run.season_id, at or run.as_of)
-    return Pool.build(players, wanted, xp)

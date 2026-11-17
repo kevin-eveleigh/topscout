@@ -20,19 +20,20 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from engine.pool import Player, Pool
+from engine.pool import Pool
 from engine.ruleset import Ruleset
 from engine.transfer import Swap, score_plan, transfer_options
 from topscout.coach import teams, transfers
 from topscout.coach.recommend import latest
 from topscout.core import models as m
 from topscout.projections import live, returns
-from topscout.projections.backtest import market_at
+from topscout.projections.pool import run_xp
 
 SEARCH_KEPT = timedelta(days=1)
 CANDIDATES = 40
@@ -125,12 +126,6 @@ def context(
         raise NotAvailable("Nog geen projecties voor de rest van de helft.")
 
     squad = teams.roster_players(session, roster.id)
-    market = {p.id: p for p in market_at(session, run.season_id, run.as_of)}
-    gone = [p for p in squad if p not in market]
-    listings = teams.listings_for(session, run.season_id, gone, run.as_of)
-    players = list(market.values()) + [
-        Player(p, listings[p].position, listings[p].club_id, listings[p].price) for p in gone
-    ]
     guesses = guesses or {}
     hurt = unavailable(session, [p for p in guesses if p in squad or p in set(extra)])
     applied = {
@@ -138,36 +133,29 @@ def context(
         for pid, back in guesses.items()
         if pid in hurt and (back is None or rnd.number <= back <= half.last_round)
     }
-    xp = _xp(session, run, horizon, applied)
+    pool, gone = teams.squad_pool(session, run, horizon, squad, _xp(session, run, horizon, applied))
     return Context(
         team=team, rnd=rnd, run=run, rules=rules, horizon=horizon, squad=squad, used=used,
         left=left, count=half.golden_subs.count, bonus=half.golden_subs.unused_bonus,
-        budget=half.budget, pool=Pool.build(players, horizon, xp), gone=set(gone),
+        budget=half.budget, pool=pool, gone=set(gone),
         returns=applied,
     )  # fmt: skip
 
 
 def _xp(
     session: Session, run: m.ProjectionRun, horizon: list[int], guesses: Mapping[int, int | None]
-) -> dict[tuple[int, int], float]:
-    R, P = m.Round, m.PlayerRoundProjection
-    number = dict(
-        session.execute(
-            select(R.id, R.number).where(
-                R.season_id == run.season_id, R.number.in_(run.params.get("target_rounds") or [])
-            )
-        ).all()
-    )
-    wanted = [rid for rid, n in number.items() if n in horizon]
-    xp = {
-        (pid, number[rid]): float(value)
-        for pid, rid, value in session.execute(
-            select(P.player_id, P.round_id, P.xp).where(
-                P.projection_run_id == run.id, P.round_id.in_(wanted)
-            )
-        )
-    }
+) -> dict[tuple[int, int], float | Decimal]:
+    xp: dict[tuple[int, int], float | Decimal] = dict(run_xp(session, run, horizon))
     if guesses:
+        R, P = m.Round, m.PlayerRoundProjection
+        number = dict(
+            session.execute(
+                select(R.id, R.number).where(
+                    R.season_id == run.season_id,
+                    R.number.in_(run.params.get("target_rounds") or []),
+                )
+            ).all()
+        )
         rows: dict[int, list] = {}
         for pid, rid, value, comp in session.execute(
             select(P.player_id, P.round_id, P.xp, P.components).where(
