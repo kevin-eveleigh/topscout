@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 from test_coach_results import play_round
 
-from topscout.coach import lineup, recommend, results, selection, sync, teams, week
+from topscout.coach import lineup, recommend, results, round_selection, selection, sync, teams, week
 from topscout.core import models as m
 from topscout.notify import captain as captaincy
 
@@ -47,8 +47,11 @@ def test_advice_used_is_the_advice_as_an_entry(session):
     _, user, team, rnd, rec, now = advised(session)
     sel = lineup.use_advice(session, team, rnd, now)
     assert sel.source == "manual" and sel.status == "submitted" and sel.locked_at is None
-    roles = lineup.roles_of(session, sel)
-    assert roles == lineup.advice_roles(rec) and sel.captain_player_id == rec.captain_player_id
+    roles = round_selection.roles(session, sel)
+    assert (
+        roles == round_selection.advice_roles(rec)
+        and sel.captain_player_id == rec.captain_player_id
+    )
     cmp = lineup.compare(session, rnd, team.season_id, sel, rec, points=False)
     assert cmp == {"same": True, "players": [], "prediction": None}
     view = week.week_view(session, user.id, now)
@@ -128,7 +131,7 @@ def test_an_entry_is_checked_against_the_18_and_the_rules(session, change, messa
 
 def test_the_formation_and_the_captain_are_checked(session):
     _, _, team, rnd, rec, now = advised(session)
-    listings = teams.listings_for(session, rnd.season_id, lineup.advice_roles(rec), now)
+    listings = teams.listings_for(session, rnd.season_id, round_selection.advice_roles(rec), now)
     keeper_out = next(p for p in rec.tribune + rec.bench if listings[p].position == "GK")
     field = next(p for p in rec.starters if listings[p].position != "GK")
     xi = [keeper_out if p == field else p for p in rec.starters]  # two keepers
@@ -184,7 +187,7 @@ def test_clearing_goes_back_to_nothing_entered(session):
     assert sel.points_actual is not None
     lineup.clear(session, team, rnd, after)
     assert sel.status == "recommended" and sel.source is None and sel.points_actual is None
-    assert lineup.roles_of(session, sel) == {}
+    assert round_selection.roles(session, sel) == {}
     assert sel.recommended_points is not None  # the advice keeps its score
 
 
@@ -199,7 +202,7 @@ def test_a_newer_advice_after_the_entry_is_flagged(session):
                                 "created_at": later, "checked_at": later})  # fmt: skip
     session.add(newer)
     session.flush()
-    lineup.selection_of(session, team, rnd).recommendation_id = newer.id
+    round_selection.of(session, team.id, rnd.id).recommendation_id = newer.id
     session.flush()
     view = week.week_view(session, user.id, later)
     assert view["selection"]["advice_changed"] is True
@@ -209,7 +212,7 @@ def test_a_sync_after_an_entry_wins(session):
     world, user, team, rnd, _, now = advised(session)
     lineup.use_advice(session, team, rnd, now)
     sync.apply(session, user.id, cw.payload(world, 5), "bookmarklet", now + timedelta(hours=1))
-    sel = lineup.selection_of(session, team, rnd)
+    sel = round_selection.of(session, team.id, rnd.id)
     assert sel.source == "sync"
 
 

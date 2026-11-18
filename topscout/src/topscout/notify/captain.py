@@ -5,8 +5,9 @@ kicks off, to a player whose match hasn't started. So once a confirmed lineup of
 captain's match is out, the user hears whether he starts (a captain on the bench counts
 as not playing) and, when he doesn't, the best one or two of their own XI to switch to.
 
-- **Which captain:** the one from the user's last sync after the deadline (what they
-  fielded); without one, TopScout's advised captain. The message says which.
+- **Which captain:** the user's own when it counts (an entry by hand, or a sync after the
+  deadline: `round_selection.counts_for_captain`); without one, the captain of the advice
+  the round is judged on. The message says which.
 - **Which XI:** the synced XI when that sync had the roles, else the advised one.
 - **Alternatives:** XI players whose match hasn't kicked off and who aren't confirmed on
   the bench or out. While news is on (slice 7, R15), nor reported out, on the bench or
@@ -25,7 +26,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import teams
+from topscout.coach import round_selection, teams
 from topscout.core import models as m
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
@@ -48,46 +49,16 @@ class Option:
     rumour: str | None = None  # an untrusted adverse report ("VI: begint op de bank")
 
 
-def advice(session: Session, team_id: int, rnd: m.Round) -> m.Recommendation | None:
-    """The last recommendation before the deadline: the advice the round was played on."""
-    R = m.Recommendation
-    return session.scalars(
-        select(R)
-        .where(R.team_id == team_id, R.round_id == rnd.id, R.created_at <= rnd.deadline_at)
-        .order_by(R.created_at.desc(), R.id.desc())
-        .limit(1)
-    ).first()
-
-
 def checked(session: Session, team: m.Team, rnd: m.Round) -> Checked | None:
-    sel = session.scalar(
-        select(m.RoundSelection).where(
-            m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-        )
-    )
-    # A sync counts from after the deadline; a lineup entered by hand (coach/lineup.py)
-    # whenever it was entered: it is the user's own word.
-    synced = sel is not None and (
-        (sel.source == "sync" and sel.locked_at is not None) or sel.source == "manual"
-    )
-    xi: list[int] = []
-    if synced:
-        xi = list(
-            session.scalars(
-                select(m.RoundSelectionSlot.player_id).where(
-                    m.RoundSelectionSlot.selection_id == sel.id,
-                    m.RoundSelectionSlot.role == "xi",
-                )
-            )
-        )
-    rec = advice(session, team.id, rnd)
-    ok = rec is not None and rec.status == "ok"
-    if not xi and ok:
+    sel = round_selection.of(session, team.id, rnd.id)
+    own = round_selection.counts_for_captain(sel)
+    xi = [p for p, r in round_selection.roles(session, sel).items() if r == "xi"] if own else []
+    rec = round_selection.judged_advice(session, team.id, rnd, sel)
+    if not xi and rec is not None:
         xi = list(rec.starters)
-    if synced and sel.captain_player_id is not None:
-        at = sel.locked_at if sel.source == "sync" else sel.updated_at
-        return Checked(sel.captain_player_id, sel.source, at, xi)
-    if ok and rec.captain_player_id is not None:
+    if own and sel.captain_player_id is not None:
+        return Checked(sel.captain_player_id, sel.source, round_selection.captain_set_at(sel), xi)
+    if rec is not None and rec.captain_player_id is not None:
         return Checked(rec.captain_player_id, "advice", None, xi)
     return None
 

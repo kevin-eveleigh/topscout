@@ -22,13 +22,13 @@ from datetime import datetime
 from typing import Any
 
 import numpy as np
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.prediction import points as prediction_points_for
 from engine.prediction import scorelines
 from engine.ruleset import POSITIONS
-from topscout.coach import results, selection, sync, teams
+from topscout.coach import results, round_selection, teams
 from topscout.coach.recommend import match_of_the_week
 from topscout.core import models as m
 
@@ -57,57 +57,16 @@ def round_of(session: Session, user_id: int, number: int, now: datetime):
     return team, rnd
 
 
-def selection_of(session: Session, team: m.Team, rnd: m.Round) -> m.RoundSelection | None:
-    return session.scalar(
-        select(m.RoundSelection).where(
-            m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-        )
-    )
-
-
-def advice(
-    session: Session, team: m.Team, rnd: m.Round, sel: m.RoundSelection | None
-) -> m.Recommendation | None:
-    """The advice the round is judged on (the last before its deadline), if it had one."""
-    rec = None
-    if sel is not None and sel.recommendation_id:
-        rec = session.get(m.Recommendation, sel.recommendation_id)
-    if rec is None:
-        R = m.Recommendation
-        rec = session.scalars(
-            select(R)
-            .where(R.team_id == team.id, R.round_id == rnd.id, R.created_at <= rnd.deadline_at)
-            .order_by(R.created_at.desc(), R.id.desc())
-            .limit(1)
-        ).first()
-    return rec if rec is not None and rec.status == "ok" else None
-
-
-def roles_of(session: Session, sel: m.RoundSelection | None) -> dict[int, str]:
-    if sel is None:
-        return {}
-    S = m.RoundSelectionSlot
-    return dict(session.execute(select(S.player_id, S.role).where(S.selection_id == sel.id)).all())
-
-
-def advice_roles(rec: m.Recommendation) -> dict[int, str]:
-    return {
-        **dict.fromkeys(rec.starters, "xi"),
-        **dict.fromkeys(rec.bench, "bench"),
-        **dict.fromkeys(rec.tribune, "tribune"),
-    }
-
-
 def squad(
     session: Session, team: m.Team, rnd: m.Round, sel: m.RoundSelection | None,
     rec: m.Recommendation | None,
 ) -> list[int]:  # fmt: skip
     size = teams.ruleset_for(session, rnd.season_id).squad_size
-    roles = roles_of(session, sel)
+    roles = round_selection.roles(session, sel)
     if len(roles) == size:
         return sorted(roles)
     if rec is not None:
-        return sorted(advice_roles(rec))
+        return sorted(round_selection.advice_roles(rec))
     roster_id = sel.roster_id if sel is not None and sel.roster_id else None
     if roster_id is None:
         roster = teams.current_roster(session, team.id)
@@ -127,9 +86,10 @@ def save(
     """Store what the user fielded; checked against the round's 18 (`players`, by default
     `squad`) and the ruleset."""
     rules = teams.ruleset_for(session, rnd.season_id)
-    sel = selection_of(session, team, rnd)
     if players is None:
-        players = set(squad(session, team, rnd, sel, advice(session, team, rnd, sel)))
+        sel = round_selection.of(session, team.id, rnd.id)
+        rec = round_selection.judged_advice(session, team.id, rnd, sel)
+        players = set(squad(session, team, rnd, sel, rec))
     if len(set(xi)) != len(xi) or len(set(bench)) != len(bench) or set(xi) & set(bench):
         raise LineupError("Een speler staat er twee keer in.")
     if not set(xi) | set(bench) <= players:
@@ -151,18 +111,7 @@ def save(
         **dict.fromkeys(players, "tribune"), **dict.fromkeys(bench, "bench"),
         **dict.fromkeys(xi, "xi"),
     }  # fmt: skip
-    sel = sel or selection.selection_for(session, team, rnd, now)
-    sync.set_selection(session, sel, sel.roster_id, roles, captain, prediction)
-    sel.prediction = _score(prediction)
-    sel.source = "manual"
-    sel.scored_at = None
-    sel.updated_at = now
-    if now < rnd.deadline_at:
-        sel.status, sel.submitted_at, sel.locked_at = "submitted", now, None
-    else:
-        sel.status, sel.locked_at = "locked", now
-        sel.submitted_at = sel.submitted_at or now
-    session.flush()
+    sel = round_selection.entered(session, team, rnd, roles, captain, _score(prediction), now)
     if now >= rnd.deadline_at:
         results.score_round(session, rnd, now, team_id=team.id)
     return sel
@@ -170,25 +119,18 @@ def save(
 
 def use_advice(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> m.RoundSelection:
     """The "Advies gebruikt" button: the advice as it stands (the last before the deadline)."""
-    rec = advice(session, team, rnd, selection_of(session, team, rnd))
+    sel = round_selection.of(session, team.id, rnd.id)
+    rec = round_selection.judged_advice(session, team.id, rnd, sel)
     if rec is None:
         raise LineupError("Er is geen advies voor deze ronde.")
     pred = _score(rec.prediction) if match_of_the_week(session, rnd) else None
     return save(session, team, rnd, list(rec.starters), list(rec.bench), rec.captain_player_id,
-                pred, now, players=set(advice_roles(rec)))  # fmt: skip
+                pred, now, players=set(round_selection.advice_roles(rec)))  # fmt: skip
 
 
 def clear(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> None:
     """The "Wissen" link: back to nothing entered (also forgets a sync's lineup for the round)."""
-    sel = selection_of(session, team, rnd)
-    if sel is None:
-        return
-    session.execute(delete(m.RoundSelectionSlot).where(m.RoundSelectionSlot.selection_id == sel.id))
-    sel.status, sel.source, sel.captain_player_id, sel.prediction = "recommended", None, None, None
-    sel.submitted_at = sel.locked_at = sel.scored_at = None
-    sel.points_actual, sel.prediction_points, sel.unconfirmed = None, None, False
-    sel.updated_at = now
-    session.flush()
+    round_selection.cleared(session, team, rnd, now)
 
 
 def compare(
@@ -199,10 +141,10 @@ def compare(
     each differing player counted on both sides (None while his club still plays). With
     `expected`, the same on the advice's expected points (a round still to play), the
     predictions' expected points from the pick's goal rates, and both lineups' totals."""
-    roles = roles_of(session, sel)
+    roles = round_selection.roles(session, sel)
     if not roles or rec is None:
         return None
-    adv = advice_roles(rec)
+    adv = round_selection.advice_roles(rec)
     ids = sorted(
         p for p in set(roles) | set(adv)
         if roles.get(p) != adv.get(p)
@@ -288,9 +230,9 @@ def history(session: Session, team: m.Team, now: datetime) -> dict[str, Any]:
     ).all()
     out, mine_total, adv_total, counted, used = [], 0.0, 0.0, 0, 0
     for rnd in rounds:
-        sel = selection_of(session, team, rnd)
-        rec = advice(session, team, rnd, sel)
-        entered = bool(roles_of(session, sel))
+        sel = round_selection.of(session, team.id, rnd.id)
+        rec = round_selection.judged_advice(session, team.id, rnd, sel)
+        entered = bool(round_selection.roles(session, sel))
         done = results.complete(session, rnd, now)
         cmp = compare(session, rnd, team.season_id, sel, rec, points=True)
         mine = (

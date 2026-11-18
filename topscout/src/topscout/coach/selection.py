@@ -1,34 +1,17 @@
 """The squad picker: a user's 18 without a Scorito sync, for friends who only use the
-Scorito app. TopScout tracks the squad, not each round's lineup (owner, 2026-09-24):
-nobody reports what they fielded every round, and Scorito gets nothing back."""
+Scorito app; Scorito gets nothing back. What they fielded each round is the round
+selection (`coach/round_selection.py`, owner 2026-10-26)."""
 
 from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from topscout.coach import teams
 from topscout.coach.sync import SyncError
 from topscout.core import models as m
-
-
-def selection_for(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> m.RoundSelection:
-    row = session.scalar(
-        select(m.RoundSelection).where(
-            m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-        )
-    )
-    if row is None:
-        row = m.RoundSelection(
-            user_id=team.user_id, team_id=team.id, round_id=rnd.id, status="recommended",
-            updated_at=now,
-        )  # fmt: skip
-        session.add(row)
-        session.flush()
-    return row
 
 
 def set_squad(

@@ -28,11 +28,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.ruleset import POSITIONS
-from topscout.coach import teams
+from topscout.coach import round_selection, teams
 from topscout.core import models as m
 
 FORMAT = "topscout-sync"
@@ -289,31 +289,9 @@ def _apply(session, team, rnd, parsed: Parsed, row, now, duplicate) -> Applied:
     captain = by_contract.get(parsed.captain) if parsed.captain else None
     if roles and captain is not None and roles.get(captain) != "xi":
         notes.append("de kapitein staat niet in de basis")
-    status = "submitted" if now < rnd.deadline_at else "locked"
-    selection = session.scalar(
-        select(m.RoundSelection).where(
-            m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-        )
+    status = round_selection.synced(
+        session, team, rnd, roster.id, roles, captain, parsed.prediction, row.id, now
     )
-    if selection is None:
-        selection = m.RoundSelection(
-            user_id=team.user_id, team_id=team.id, round_id=rnd.id, status=status, updated_at=now
-        )
-        session.add(selection)
-        session.flush()
-    changed = set_selection(session, selection, roster.id, roles, captain, parsed.prediction)
-    if changed or selection.status != status or selection.sync_id != row.id:
-        selection.status = status
-        selection.source = "sync"
-        selection.sync_id = row.id
-        selection.scored_at = None
-        selection.updated_at = now
-        if status == "submitted":
-            selection.submitted_at = now
-        else:
-            selection.locked_at = now
-            selection.submitted_at = selection.submitted_at or now
-    session.flush()
     return Applied(
         sync_id=row.id,
         round=rnd.number,
@@ -323,35 +301,3 @@ def _apply(session, team, rnd, parsed: Parsed, row, now, duplicate) -> Applied:
         roles_known=roles is not None,
         notes=notes,
     )
-
-
-def set_selection(session, selection, roster_id, roles, captain, prediction) -> bool:
-    """Write the lineup into the selection; True when anything changed."""
-    old = dict(
-        session.execute(
-            select(m.RoundSelectionSlot.player_id, m.RoundSelectionSlot.role).where(
-                m.RoundSelectionSlot.selection_id == selection.id
-            )
-        ).all()
-    )
-    new = roles or {}
-    changed = (
-        old != new
-        or selection.roster_id != roster_id
-        or selection.captain_player_id != captain
-        or (prediction is not None and selection.prediction != prediction)
-    )
-    if old != new:
-        session.execute(
-            delete(m.RoundSelectionSlot).where(m.RoundSelectionSlot.selection_id == selection.id)
-        )
-        session.add_all(
-            m.RoundSelectionSlot(selection_id=selection.id, player_id=p, role=r)
-            for p, r in sorted(new.items())
-        )
-    selection.roster_id = roster_id
-    selection.captain_player_id = captain
-    if prediction is not None:
-        selection.prediction = prediction
-    session.flush()
-    return changed

@@ -26,7 +26,7 @@ from engine.lineup import lineup
 from engine.pool import Player, Pool
 from engine.prediction import DIXON_COLES_RHO, pick
 from engine.scoring import best_lineup
-from topscout.coach import teams, transfers
+from topscout.coach import round_selection, teams, transfers
 from topscout.core import models as m
 from topscout.projections.explanation import Explanation
 
@@ -225,24 +225,7 @@ def recommend(
         )
         session.add(rec)
         session.flush()
-    if rnd.deadline_at is not None and now < rnd.deadline_at:
-        selection = session.scalar(
-            select(m.RoundSelection).where(
-                m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-            )
-        )
-        if selection is None:
-            selection = m.RoundSelection(
-                user_id=team.user_id,
-                team_id=team.id,
-                round_id=rnd.id,
-                status="recommended",
-                roster_id=result["roster_id"],
-                updated_at=now,
-            )
-            session.add(selection)
-        selection.recommendation_id = rec.id  # the last advice before the deadline
-        session.flush()
+    round_selection.advised(session, team, rnd, rec, result["roster_id"], now)
     return rec
 
 

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from engine.ruleset import POSITIONS
 from topscout.api import deps
 from topscout.api.deps import Viewer, current_user, throttle
-from topscout.coach import calculator, lineup, screenshot, selection, sync, teams
+from topscout.coach import calculator, lineup, round_selection, screenshot, selection, sync, teams
 from topscout.coach.week import history_view, lineup_view, week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
@@ -506,8 +506,8 @@ def seen(body: Seen, user: Viewer = Depends(current_user)) -> Response:
         if rec is None or rec.user_id != user.id:
             raise HTTPException(404, "Onbekend advies.")
         team = session.get(m.Team, rec.team_id)
-        sel = selection.selection_for(session, team, session.get(m.Round, rec.round_id), _now())
-        sel.seen_recommendation_id = rec.id
+        rnd = session.get(m.Round, rec.round_id)
+        round_selection.seen(session, team, rnd, rec, _now())
     return Response(status_code=204)
 
 

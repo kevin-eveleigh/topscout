@@ -23,7 +23,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import lineup, selection, teams
+from topscout.coach import lineup, round_selection, selection, teams
 from topscout.core import models as m
 from topscout.ingest.news_llm import price
 
@@ -259,7 +259,7 @@ def save(
         if found is None:
             raise lineup.LineupError(f"Ronde {round_no} kun je (nog) niet invullen.")
         team, rnd = found
-        sel = lineup.selection_of(session, team, rnd)
+        sel = round_selection.of(session, team.id, rnd.id)
         pred = sel.prediction if sel is not None else None  # not on the screenshots: keep it
         lineup.save(session, team, rnd, xi, bench, captain, pred, now, players=set(player_ids))
     return roster

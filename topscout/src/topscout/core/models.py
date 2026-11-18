@@ -869,7 +869,8 @@ class RoundSelection(Base):
     """A team's round: recommended -> submitted (a sync before the deadline, provisional)
     -> locked (a sync after it) -> scored. Without a post-deadline sync the round is
     scored on the last provisional lineup and marked unconfirmed. Points are lineup
-    points from the shared per-player points; the prediction is scored separately."""
+    points from the shared per-player points; the prediction is scored separately.
+    `coach/round_selection.py` owns it: its life and the questions asked of it."""
 
     __tablename__ = "round_selection"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

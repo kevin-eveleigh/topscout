@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from engine.prediction import points as prediction_points_for
-from topscout.coach import teams
+from topscout.coach import round_selection, teams
 from topscout.coach.recommend import match_of_the_week
 from topscout.core import models as m
 
@@ -126,18 +126,9 @@ def score_round(session: Session, rnd: m.Round, now: datetime, team_id: int | No
     pts = round_points(session, rnd)
     motw = match_of_the_week(session, rnd)
     done = complete(session, rnd, now)
-    q = select(m.RoundSelection).where(m.RoundSelection.round_id == rnd.id)
-    if team_id is not None:
-        q = q.where(m.RoundSelection.team_id == team_id)
-    selections = session.scalars(q).all()
+    selections = round_selection.of_round(session, rnd.id, team_id)
     for sel in selections:
-        slots = dict(
-            session.execute(
-                select(m.RoundSelectionSlot.player_id, m.RoundSelectionSlot.role).where(
-                    m.RoundSelectionSlot.selection_id == sel.id
-                )
-            ).all()
-        )
+        slots = round_selection.roles(session, sel)
         if slots:
             xi = [p for p, r in slots.items() if r == "xi"]
             bench = [p for p, r in slots.items() if r == "bench"]
@@ -147,24 +138,13 @@ def score_round(session: Session, rnd: m.Round, now: datetime, team_id: int | No
         else:
             sel.points_actual = None
         sel.prediction_points = prediction_score(sel.prediction, motw, toto, extra)
-        rec = (
-            session.get(m.Recommendation, sel.recommendation_id) if sel.recommendation_id else None
-        )
-        if rec is not None and rec.status == "ok":
+        rec = round_selection.judged_advice(session, sel.team_id, rnd, sel)
+        if rec is not None:
             sel.recommended_points = lineup_points(
                 pts, rec.starters, rec.bench, rec.captain_player_id, factor, bench_weight
             )
             sel.recommended_prediction_points = prediction_score(rec.prediction, motw, toto, extra)
-        # Nothing after the deadline confirmed a synced lineup: it is scored as last synced.
-        # A lineup entered by hand is the user's own word, whenever it was entered.
-        sel.unconfirmed = (
-            sel.source == "sync" and sel.status in ("submitted", "scored") and sel.locked_at is None
-        )
-        if done:
-            if sel.status in ("submitted", "locked"):
-                sel.status = "scored"
-            sel.scored_at = now
-        sel.updated_at = now
+        round_selection.scored(sel, now, done=done)
     session.flush()
     return len(selections)
 

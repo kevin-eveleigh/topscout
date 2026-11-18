@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.prediction import points as prediction_points_for
-from topscout.coach import explain, lineup, news_feed, results, teams
+from topscout.coach import explain, lineup, news_feed, results, round_selection, teams
 from topscout.coach.recommend import latest, match_of_the_week
 from topscout.core import models as m
 from topscout.notify import news as newsfeed
@@ -98,21 +98,12 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         return out
     squad = teams.roster_players(session, roster.id)
     info = _names(session, squad, now, team.season_id)
-    sel = (
-        session.scalar(
-            select(m.RoundSelection).where(
-                m.RoundSelection.team_id == team.id, m.RoundSelection.round_id == rnd.id
-            )
-        )
-        if rnd
-        else None
-    )
+    sel = round_selection.of(session, team.id, rnd.id) if rnd else None
     rec = latest(session, team.id, rnd.id) if rnd else None
     if rec is not None:
         transfer = _transfer(session, rec.detail.get("transfer"), now, team.season_id)
         run = session.get(m.ProjectionRun, rec.checked_run_id) if rec.checked_run_id else None
-        role = {**dict.fromkeys(rec.starters, "xi"), **dict.fromkeys(rec.bench, "bench"),
-                **dict.fromkeys(rec.tribune, "tribune")}  # fmt: skip
+        role = round_selection.advice_roles(rec)
         extra = _names(
             session, [int(p) for p in rec.detail.get("players", {})], now, team.season_id
         )
@@ -151,19 +142,13 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
             "transfer": _current_subs(session, team, roster, rnd, transfer),
         }
     if sel is not None and sel.status != "recommended":
-        slots = dict(
-            session.execute(
-                select(m.RoundSelectionSlot.player_id, m.RoundSelectionSlot.role).where(
-                    m.RoundSelectionSlot.selection_id == sel.id
-                )
-            ).all()
-        )
+        slots = round_selection.roles(session, sel)
         lines = [
             {"player_id": p, **info.get(p, {"name": "?", "club": None, "position": "?"}),
              "role": slots.get(p), "captain": p == sel.captain_player_id}
             for p in squad
         ]  # fmt: skip
-        judged = lineup.advice(session, team, rnd, sel)
+        judged = round_selection.judged_advice(session, team.id, rnd, sel)
         cmp = lineup.compare(session, rnd, team.season_id, sel, judged, points=False, expected=True)
         out["selection"] = {
             "status": sel.status,
@@ -336,18 +321,12 @@ def _availability(session, squad, info, now) -> list[dict]:
 
 
 def _last_result(session, team, now) -> dict | None:
-    sel = session.scalars(
-        select(m.RoundSelection)
-        .join(m.Round, m.Round.id == m.RoundSelection.round_id)
-        .where(m.RoundSelection.team_id == team.id, m.Round.deadline_at <= now)
-        .order_by(m.Round.deadline_at.desc())
-        .limit(1)
-    ).first()
+    sel = round_selection.last_played(session, team.id, now)
     if sel is None:
         return None
     num = lambda v: float(v) if v is not None else None  # noqa: E731
     rnd = session.get(m.Round, sel.round_id)
-    entered = bool(lineup.roles_of(session, sel))
+    entered = bool(round_selection.roles(session, sel))
     toto, extra = prediction_points_for(teams.ruleset_for(session, rnd.season_id))
     motw = match_of_the_week(session, rnd)
     return {
@@ -377,7 +356,7 @@ def _last_result(session, team, now) -> dict | None:
                 rnd,
                 team.season_id,
                 sel,
-                lineup.advice(session, team, rnd, sel),
+                round_selection.judged_advice(session, team.id, rnd, sel),
                 points=True,
             ),
             {},
@@ -406,8 +385,8 @@ def _past_advice(
     """The advice a past round is judged against, player by player on the official points:
     what each counted (the bench at its weight, the captain at his factor), or None while
     his club still has a match to play."""
-    rec = session.get(m.Recommendation, sel.recommendation_id) if sel.recommendation_id else None
-    if rec is None or rec.status != "ok":
+    rec = round_selection.judged_advice(session, team.id, rnd, sel)
+    if rec is None:
         return None
     rules = teams.ruleset_for(session, rnd.season_id)
     ids = [*rec.starters, *rec.bench]
@@ -441,10 +420,10 @@ def _past_advice(
 def lineup_view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> dict[str, Any]:
     """`/opstelling/N`: the round's 18 with what was entered, else the advice to start
     from, and the advice's own roles to mark the differences."""
-    sel = lineup.selection_of(session, team, rnd)
-    rec = lineup.advice(session, team, rnd, sel)
-    roles = lineup.roles_of(session, sel)
-    adv = lineup.advice_roles(rec) if rec else {}
+    sel = round_selection.of(session, team.id, rnd.id)
+    rec = round_selection.judged_advice(session, team.id, rnd, sel)
+    roles = round_selection.roles(session, sel)
+    adv = round_selection.advice_roles(rec) if rec else {}
     entered = bool(roles)
     ids = lineup.squad(session, team, rnd, sel, rec)
     at = now if now < rnd.deadline_at else rnd.deadline_at
