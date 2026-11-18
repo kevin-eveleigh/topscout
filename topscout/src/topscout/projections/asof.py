@@ -27,8 +27,8 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED
-from topscout.ingest.parsers.availability import normalize
-from topscout.ingest.parsers.odds import TEAMS as ODDS_TEAMS
+from topscout.ingest import resolve
+from topscout.ingest.resolve import normalize
 
 # Scorito's points types, grouped by what a fixture changes (checked against the events
 # on 15,088 legacy appearances: type 2 tracks goals, 4 assists, 9 clean sheets, ...).
@@ -158,16 +158,7 @@ def _f(value) -> float | None:
     return None if value is None else float(value)
 
 
-def _club_names(session: Session) -> dict[str, int]:
-    """Normalized team name -> club id: the odds API's names, then our own."""
-    short = {normalize(s): cid for cid, s in session.execute(select(m.Club.id, m.Club.short_name))}
-    names = {name: short.get(normalize(code)) for name, code in ODDS_TEAMS.items()}
-    for cid, name in session.execute(select(m.Club.id, m.Club.name)):
-        names.setdefault(normalize(name), cid)
-    return {k: v for k, v in names.items() if v is not None}
-
-
-def _side(selection: str, club_of: dict[str, int], home: int, away: int) -> str | None:
+def _side(selection: str, clubs: resolve.Clubs, home: int, away: int) -> str | None:
     key = normalize(selection)
     if key in ("draw", "x", "tie"):
         return "draw"
@@ -175,7 +166,7 @@ def _side(selection: str, club_of: dict[str, int], home: int, away: int) -> str 
         return "home"
     if key in ("away", "2"):
         return "away"
-    club = club_of.get(key)
+    club = clubs.id(selection)
     return "home" if club == home else "away" if club == away else None
 
 
@@ -327,14 +318,14 @@ def build_inputs(
     )
 
     O = m.OddsQuote  # noqa: E741
-    club_of = _club_names(session)
+    clubs = resolve.Clubs(session, "odds")
     odds = tuple(
         OddsRow(
             o.fixture_id,
             o.bookmaker,
             o.market_type,
             o.selection,
-            _side(o.selection, club_of, home, away),
+            _side(o.selection, clubs, home, away),
             _f(o.line),
             float(o.decimal_odds),
             o.fetched_at,

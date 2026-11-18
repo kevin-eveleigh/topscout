@@ -40,7 +40,7 @@ from topscout.core import alerts, jobs
 from topscout.core import models as m
 from topscout.core.db import session_scope
 from topscout.core.models import Fixture, GoldenSubSearch, RawPayload, Season, Team
-from topscout.ingest import freshness, news, parity, service
+from topscout.ingest import freshness, news, parity, resolve, service
 from topscout.ingest.parsers.fotmob import league_matches
 from topscout.ingest.parsers.lineups import cards, is_placeholder
 from topscout.ingest.sources import base, scorito, web
@@ -306,6 +306,7 @@ def fetch_odds_quotes(timestamp: int) -> None:
 def check_freshness(timestamp: int) -> None:
     with session_scope() as session:
         freshness.check(session)
+        resolve.check(session, datetime.now(UTC))
 
 
 # Consecutive failed checks of the public site (worker memory; a restart starts at 0).

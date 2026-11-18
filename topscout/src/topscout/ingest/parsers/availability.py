@@ -15,11 +15,9 @@ from __future__ import annotations
 import json
 import logging
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from functools import cache
 from typing import Any, ClassVar
 
 from bs4 import BeautifulSoup
@@ -28,8 +26,10 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED
+from topscout.ingest import resolve
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report, season_for
 from topscout.ingest.parsers.scorito_game import _content
+from topscout.ingest.resolve import Players, normalize
 from topscout.ingest.sources import scorito, web
 from topscout.ingest.sources.base import canonical, sha256
 
@@ -164,147 +164,6 @@ class AvailabilityParser(Parser):
         if since is not None:
             stmt = stmt.where(m.AvailabilitySignal.observed_at >= since)
         session.execute(stmt)
-
-
-# --- matching names from the websites to market players -----------------------------------
-
-
-def normalize(name: str) -> str:
-    folded = unicodedata.normalize("NFKD", name)
-    folded = "".join(c for c in folded if not unicodedata.combining(c))
-    for raw, plain in (("ø", "o"), ("Ø", "o"), ("ß", "ss"), ("ð", "d"), ("Ð", "d"),
-                       ("þ", "th"), ("Þ", "th"), ("æ", "ae"), ("Æ", "ae"), ("ł", "l"),
-                       ("Ł", "l")):  # fmt: skip
-        folded = folded.replace(raw, plain)
-    return re.sub(r"[^a-z0-9]+", " ", folded.lower()).strip()
-
-
-class Players:
-    """Market players (open listings at `at`) with their current club."""
-
-    def __init__(self, session: Session, season_id: int, at: datetime):
-        rows = session.execute(
-            select(m.Player.id, m.Player.name, m.MarketListing.club_id)
-            .join(m.MarketListing, m.MarketListing.player_id == m.Player.id)
-            .where(
-                m.MarketListing.season_id == season_id,
-                m.MarketListing.valid_from <= at,
-                (m.MarketListing.valid_to.is_(None)) | (m.MarketListing.valid_to > at),
-            )
-        ).all()
-        self.rows = [(pid, normalize(name).split(), club) for pid, name, club in rows]
-        self.clubs = {
-            normalize(short): cid
-            for cid, short in session.execute(select(m.Club.id, m.Club.short_name))
-        }
-
-    def club(self, code: str | None) -> int | None:
-        return self.clubs.get(normalize(code)) if code else None
-
-    def match(self, name: str, club_id: int | None) -> int | None:
-        return match_name(self.rows, name, club_id)
-
-
-@cache
-def fold(token: str) -> str:
-    """A spelling key for a name a source wrote without its letters: sportsgambler's
-    "Soerensen", "Hansen-Aaroeen", "Oerjasaeter" and "Buerger" for the market's Sørensen,
-    Aaröen, Ørjasæter and Bürger (2026-11). Doubled letters go first ("aa", "ee"), then
-    the spelled-out umlauts."""
-    squeezed = re.sub(r"(.)\1+", r"\1", token)
-    return squeezed.replace("oe", "o").replace("ae", "a").replace("ue", "u")
-
-
-def _one_edit(a: str, b: str) -> bool:
-    """One letter added, dropped or changed: "Hawkings" for "Hawkins"."""
-    if a == b or abs(len(a) - len(b)) > 1:
-        return False
-    if len(a) > len(b):
-        a, b = b, a
-    i = 0
-    while i < len(a) and a[i] == b[i]:
-        i += 1
-    return a[i + 1 :] == b[i + 1 :] if len(a) == len(b) else a[i:] == b[i + 1 :]
-
-
-def match_name(rows: list[tuple[int, list[str], int]], name: str, club_id: int | None):
-    """The one player in `rows` (id, normalized name tokens, club) that `name` names: in
-    his club first, then anywhere; each first as written, then spelled loosely (`fold`).
-    None when no rule singles one out, and a rule that fits two players ends the search
-    in that pool: a looser rule never gets to guess."""
-    tokens = normalize(name).split()
-    if not tokens:
-        return None
-    candidates = [r for r in rows if club_id is None or r[2] == club_id]
-    pools = ((candidates, True), (rows, False)) if club_id is not None else ((rows, False),)
-    for pool, in_club in pools:
-        found = _match_in(pool, tokens, in_club)
-        if found:
-            return found
-    return None
-
-
-def _match_in(pool: list[tuple[int, list[str], int]], tokens: list[str], in_club: bool):
-    """The player id; 0 when a rule fits two (this pool stops: no looser spelling or rule
-    gets to guess, as before); None when nothing fits."""
-    for spell in (str, fold):
-        found = _rule_match(
-            [(pid, [spell(x) for x in t]) for pid, t, _ in pool],
-            [spell(x) for x in tokens],
-            in_club and spell is fold,
-        )
-        if found is not None:
-            return found
-    return None
-
-
-def _rule_match(pool: list[tuple[int, list[str]]], tokens: list[str], typos: bool):
-    rules = [
-        lambda t: t == tokens,
-        # "Ivan Márquez" for "Iván Márquez Álvarez": a two-part surname cut short
-        lambda t: len(tokens) >= 2 and t[: len(tokens)] == tokens,
-        # "M. Sin" / "Sin": an initial or no first name, the same surname
-        lambda t: (
-            len(tokens) >= 2
-            and len(tokens[0]) == 1
-            and t[-len(tokens) + 1 :] == tokens[1:]
-            and t[0].startswith(tokens[0])
-        ),
-        # "T. van den" for "Tobias van den Elshout", "L. Vennegoor of" for "Lucas Vennegoor
-        # of Hesselink": sportsgambler's bench cuts a long name after three words (2026-11)
-        lambda t: (
-            len(tokens) >= 3
-            and len(tokens[0]) == 1
-            and len(t) > len(tokens)
-            and t[0].startswith(tokens[0])
-            and t[1 : len(tokens)] == tokens[1:]
-        ),
-        # "Dele Thomas" for "Ayodele Thomas" (N.E.C., 2026-10): a short form that ends the
-        # first name, the same surname
-        lambda t: (
-            len(tokens) == 2 == len(t)
-            and len(tokens[0]) >= 3
-            and t[1] == tokens[1]
-            and t[0].endswith(tokens[0])
-        ),
-        lambda t: t[-1] == tokens[-1] and (len(tokens) == 1 or t[0][0] == tokens[0][0]),
-    ]
-    if typos:  # in his own club only: "Jalen Hawkings", "Viktor Tsigankov" (2026-11)
-        rules.append(
-            lambda t: (
-                len(t) == len(tokens) >= 2
-                and t[:-1] == tokens[:-1]
-                and len(tokens[-1]) >= 5
-                and _one_edit(t[-1], tokens[-1])
-            )
-        )
-    for rule in rules:
-        hits = {pid for pid, t in pool if rule(t)}
-        if len(hits) == 1:
-            return hits.pop()
-        if len(hits) > 1:
-            return 0  # ambiguous at this rule: don't guess with a looser one
-    return None
 
 
 def reason_of(text: str) -> str:
@@ -525,13 +384,6 @@ class FcUpdate(WebAvailability):
     adapter = web.FCUPDATE
     version = 5
     source = provenance = "fcupdate"
-    CLUBS: ClassVar[dict[str, str]] = {
-        "ado": "ADO", "ajax": "AJA", "az": "AZ", "cambuur": "CAM", "excelsior": "EXC",
-        "feyenoord": "FEY", "fortuna": "FOR", "go-ahead": "GAE", "groningen": "GRO",
-        "heerenveen": "HEE", "heracles": "HER", "nac": "NAC", "nec": "NEC", "pec": "PEC",
-        "psv": "PSV", "sparta-rotterdam": "SPA", "telstar": "TEL", "twente": "TWE",
-        "fc-utrecht": "UTR", "volendam": "VOL", "willem-ii": "WIL",
-    }  # fmt: skip
     DOUBTFUL = ("niet fit", "niet wedstrijdfit", "twijfel")
 
     def entries(self, body: bytes) -> list[Entry]:
@@ -563,7 +415,7 @@ class FcUpdate(WebAvailability):
             out.append(
                 Entry(
                     name=person.get("name", "").strip(),
-                    club_code=self.CLUBS.get(slug),
+                    club_code=resolve.FCUPDATE.get(slug),
                     status="doubtful" if doubtful else "out",
                     reason=reason_of(what),
                     play_probability=None,

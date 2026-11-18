@@ -16,29 +16,18 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from topscout.core import alerts
 from topscout.core import models as m
-from topscout.ingest.parsers.availability import _current_season, normalize
+from topscout.ingest import resolve
+from topscout.ingest.parsers.availability import _current_season
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report
 from topscout.ingest.sources import web
 from topscout.ingest.sources.scorito import utc
 
-# The odds API's team names (as in the legacy odds history) -> Scorito short names.
-TEAMS = {
-    "ado den haag": "ADO", "ajax": "AJA", "az alkmaar": "AZ", "excelsior": "EXC",
-    "fc twente enschede": "TWE", "fc utrecht": "UTR", "fc volendam": "VOL", "fc zwolle": "PEC",
-    "feyenoord": "FEY", "fortuna sittard": "FOR", "go ahead eagles": "GAE", "groningen": "GRO",
-    "heerenveen": "HEE", "heracles almelo": "HER", "nac breda": "NAC", "nec nijmegen": "NEC",
-    "psv eindhoven": "PSV", "sc cambuur": "CAM", "sc telstar": "TEL",
-    "sparta rotterdam": "SPA", "willem ii": "WIL",
-}  # fmt: skip
 KICKOFF_TOLERANCE = timedelta(minutes=10)
-# Scorito keeps placeholder kickoffs for rounds the league hasn't scheduled yet, so a
-# fixture is found by its clubs within a window, not by an exact time.
-FIXTURE_WINDOW = timedelta(days=4)
 
 
 def _events(body: bytes) -> list[dict[str, Any]]:
@@ -56,29 +45,15 @@ def _events(body: bytes) -> list[dict[str, Any]]:
 
 
 class Fixtures:
-    def __init__(self, session: Session, season_id: int):
-        clubs = {
-            normalize(short): cid
-            for cid, short in session.execute(select(m.Club.id, m.Club.short_name))
-        }
-        self.club = {name: clubs.get(normalize(short)) for name, short in TEAMS.items()}
-        for cid, name in session.execute(select(m.Club.id, m.Club.name)):
-            self.club.setdefault(normalize(name), cid)
-        self.rows = session.execute(
-            select(m.Fixture.id, m.Fixture.home_club_id, m.Fixture.away_club_id,
-                   m.Fixture.kickoff_at, m.Fixture.round_id)
-            .where(m.Fixture.season_id == season_id)
-        ).all()  # fmt: skip
+    """The season's fixtures by the odds API's club names, nearest the event's kickoff."""
 
-    def find(self, home: str, away: str, at: datetime):
-        h, a = self.club.get(normalize(home)), self.club.get(normalize(away))
-        hits = [
-            f
-            for f in self.rows
-            if (f.home_club_id, f.away_club_id) == (h, a)
-            and abs(f.kickoff_at - at) <= FIXTURE_WINDOW
-        ]
-        return min(hits, key=lambda f: abs(f.kickoff_at - at)) if hits else None
+    def __init__(self, session: Session, season_id: int):
+        self.session, self.season_id = session, season_id
+        self.clubs = resolve.Clubs(session, "odds")
+
+    def find(self, home: str, away: str, at: datetime) -> m.Fixture | None:
+        h, a = self.clubs.id(home), self.clubs.id(away)
+        return resolve.fixture(self.session, h, a, at=at, season_id=self.season_id)
 
 
 class OddsEvents(Parser):

@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED, effective
-from topscout.ingest.parsers.availability import match_name, normalize
+from topscout.ingest.resolve import match_name, normalize
 
 SOURCES = ("blessuresenschorsingen", "fcupdate", "scorito")
 COMBINED = "combined"

@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest import news_claims, news_llm, service
-from topscout.ingest.parsers.availability import normalize
+from topscout.ingest.resolve import normalize
 from topscout.ingest.sources import article as reader
 from topscout.ingest.sources import news as fetch
 from topscout.ingest.sources.base import FetchError, NotFound

@@ -28,8 +28,10 @@ from sqlalchemy.orm import Session
 
 from topscout.core import alerts
 from topscout.core import models as m
-from topscout.ingest.parsers.availability import Players, _current_season, normalize
+from topscout.ingest import resolve
+from topscout.ingest.parsers.availability import _current_season
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report
+from topscout.ingest.resolve import Players, normalize
 from topscout.ingest.sources import web
 from topscout.ingest.sources.base import canonical, sha256
 
@@ -37,16 +39,6 @@ AMS = ZoneInfo("Europe/Amsterdam")
 TOLERANCE = timedelta(minutes=10)
 WATCH_AHEAD = timedelta(days=21)  # rounds whose deadline is this close get checked
 SIDES = ("home", "away")
-
-# sportsgambler's club names -> Scorito short names.
-CLUBS = {
-    "ajax": "AJA", "az alkmaar": "AZ", "cambuur": "CAM", "den haag": "ADO",
-    "excelsior": "EXC", "feyenoord": "FEY", "fortuna sittard": "FOR", "go ahead e": "GAE",
-    "groningen": "GRO", "heracles": "HER", "nac breda": "NAC", "nec nijmegen": "NEC",
-    "pec zwolle": "PEC", "psv": "PSV", "sc heerenveen": "HEE", "sp rotterdam": "SPA",
-    "telstar": "TEL", "twente": "TWE", "utrecht": "UTR", "volendam": "VOL",
-    "willem ii": "WIL",
-}  # fmt: skip
 
 
 def is_placeholder(kickoff: datetime) -> bool:
@@ -57,33 +49,6 @@ def is_placeholder(kickoff: datetime) -> bool:
 
 def _fmt(at: datetime) -> str:
     return at.astimezone(AMS).strftime("%a %d %b %H:%M")
-
-
-class Clubs:
-    def __init__(self, session: Session):
-        short = {
-            normalize(s): cid for cid, s in session.execute(select(m.Club.id, m.Club.short_name))
-        }
-        self.ids = {name: short.get(normalize(code)) for name, code in CLUBS.items()}
-        for cid, name in session.execute(select(m.Club.id, m.Club.name)):
-            self.ids.setdefault(normalize(name), cid)
-
-    def id(self, name: str) -> int | None:
-        return self.ids.get(normalize(name))
-
-
-def fixture_for(session: Session, season_id: int, clubs: Clubs, home: str, away: str):
-    """In a double round-robin each (home, away) pair meets once a season."""
-    h, a = clubs.id(home), clubs.id(away)
-    if h is None or a is None:
-        return None
-    return session.scalar(
-        select(m.Fixture).where(
-            m.Fixture.season_id == season_id,
-            m.Fixture.home_club_id == h,
-            m.Fixture.away_club_id == a,
-        )
-    )
 
 
 # --- writing a lineup version ---------------------------------------------------------------
@@ -303,11 +268,13 @@ class SportsgamblerList(Parser):
         report = Report()
         at = ctx.observed_at
         season = _current_season(session, at)
-        clubs = Clubs(session)
+        clubs = resolve.Clubs(session, "sportsgambler")
         seen: dict[int, datetime] = {}
         moved = set()
         for card in parsed:
-            fixture = fixture_for(session, season.id, clubs, card.home, card.away)
+            fixture = resolve.fixture(
+                session, clubs.id(card.home), clubs.id(card.away), season_id=season.id
+            )
             if fixture is None:
                 report.pending["fixture"] += 1
                 continue
@@ -436,8 +403,9 @@ class SportsgamblerLineup(Parser):
         report = Report()
         at = ctx.observed_at
         season = _current_season(session, at)
-        clubs = Clubs(session)
-        fixture = fixture_for(session, season.id, clubs, ctx.params["home"], ctx.params["away"])
+        clubs = resolve.Clubs(session, "sportsgambler")
+        home, away = clubs.id(ctx.params["home"]), clubs.id(ctx.params["away"])
+        fixture = resolve.fixture(session, home, away, season_id=season.id)
         if fixture is None:
             report.pending["fixture"] += 1
             return report

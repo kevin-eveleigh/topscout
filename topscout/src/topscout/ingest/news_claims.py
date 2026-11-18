@@ -40,8 +40,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
-from topscout.ingest.parsers.availability import Players, normalize
-from topscout.ingest.parsers.lineups import CLUBS as SPORTSGAMBLER_CLUBS
+from topscout.ingest import resolve
+from topscout.ingest.resolve import Players, normalize
 from topscout.ingest.sources import article as reader
 from topscout.ingest.sources.base import canonical, sha256
 
@@ -81,38 +81,6 @@ def norm_text(text: str) -> str:
 
 def _words(text: str) -> set[str]:
     return set(normalize(text).split())
-
-
-class NewsClubs:
-    """Club names as Dutch outlets write them: Scorito's names and short names, the
-    clubs' aliases, sportsgambler's spellings, and the names without FC/SC."""
-
-    PREFIX = re.compile(r"^(fc|sc|sbv|afc|bv|s c|f c) ")
-
-    def __init__(self, session: Session):
-        self.ids: dict[str, int] = {}
-        short = {}
-        for cid, name, code, aliases in session.execute(
-            select(m.Club.id, m.Club.name, m.Club.short_name, m.Club.aliases)
-        ):
-            short[normalize(code)] = cid
-            for n in (name, code, *(aliases or [])):
-                self._add(str(n), cid)
-        for name, code in SPORTSGAMBLER_CLUBS.items():
-            if normalize(code) in short:
-                self._add(name, short[normalize(code)])
-
-    def _add(self, name: str, cid: int) -> None:
-        key = normalize(name)
-        if key:
-            self.ids.setdefault(key, cid)
-            self.ids.setdefault(self.PREFIX.sub("", key), cid)
-
-    def id(self, name: str | None) -> int | None:
-        if not name:
-            return None
-        key = normalize(name)
-        return self.ids.get(key) or self.ids.get(self.PREFIX.sub("", key))
 
 
 @dataclass
@@ -204,7 +172,8 @@ class Validator:
                 select(m.Player.id, m.Player.name).where(m.Player.id.in_(list(self.club_of)))
             ).all()
         )
-        self.clubs = NewsClubs(session)
+        # Dutch outlets write club names as sportsgambler does, or as Scorito does.
+        self.clubs = resolve.Clubs(session, "sportsgambler")
         self._fixtures: dict[int, list[m.Fixture]] = {}
 
     def fixtures(self, club_id: int) -> list[m.Fixture]:

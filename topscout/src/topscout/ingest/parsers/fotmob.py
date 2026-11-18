@@ -17,28 +17,20 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from difflib import SequenceMatcher
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
-from topscout.ingest.parsers.availability import Players, match_name, normalize
+from topscout.ingest import resolve
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report, need, upsert
+from topscout.ingest.resolve import Players, match_name, normalize
 from topscout.ingest.sources import web
 from topscout.ingest.sources.scorito import utc
-
-# FotMob's team ids -> Scorito short names (every Eredivisie club of 2024-25 to 2026-27).
-TEAMS = {
-    10217: "ADO", 8593: "AJA", 4116: "ALM", 10229: "AZ", 7788: "CAM", 10218: "EXC",
-    6422: "FOR", 10235: "FEY", 6433: "GAE", 8674: "GRO", 10228: "HEE", 9791: "HER",
-    9761: "NAC", 8464: "NEC", 6413: "PEC", 8640: "PSV", 10219: "RKC", 8614: "SPA",
-    6414: "TEL", 8611: "TWE", 9908: "UTR", 6601: "VOL", 8525: "WIL",
-}  # fmt: skip
-FIXTURE_WINDOW = timedelta(days=4)
 
 
 def _json(body: bytes) -> dict[str, Any]:
@@ -164,7 +156,7 @@ class FotmobMatch(Parser):
             report.counts["no_xg"] = 1
             return report
         fixture = find_fixture(session, parsed["home"], parsed["away"], parsed["kickoff"])
-        if fixture is None:  # a play-off, or a club missing from TEAMS
+        if fixture is None:  # a play-off, or a club missing from resolve.FOTMOB
             report.pending["fixture"] += 1
             return report
         stamp = ctx.stamp()
@@ -215,24 +207,12 @@ class FotmobMatch(Parser):
 
 
 def find_fixture(session: Session, home: int, away: int, at: datetime | None):
-    clubs = {
-        normalize(short): cid
-        for cid, short in session.execute(select(m.Club.id, m.Club.short_name))
-    }
-    h, a = clubs.get(normalize(TEAMS.get(home, ""))), clubs.get(normalize(TEAMS.get(away, "")))
-    if h is None or a is None or at is None:
+    """Our fixture for FotMob's two team ids, nearest its kickoff."""
+    if at is None:
         return None
-    F = m.Fixture
-    return session.scalars(
-        select(F)
-        .where(
-            F.home_club_id == h,
-            F.away_club_id == a,
-            F.kickoff_at.between(at - FIXTURE_WINDOW, at + FIXTURE_WINDOW),
-        )
-        .order_by(func.abs(func.extract("epoch", F.kickoff_at - at)), F.id)
-        .limit(1)
-    ).first()
+    clubs = resolve.Clubs(session)
+    h, a = clubs.code(resolve.FOTMOB.get(home)), clubs.code(resolve.FOTMOB.get(away))
+    return resolve.fixture(session, h, a, at=at)
 
 
 class Matcher:

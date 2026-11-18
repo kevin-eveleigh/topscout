@@ -12,13 +12,8 @@ from sqlalchemy import func, select
 from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.parsers.availability import (
-    Blessures,
-    FcUpdate,
-    Players,
-    match_name,
-    normalize,
-)
+from topscout.ingest.parsers.availability import Blessures, FcUpdate
+from topscout.ingest.resolve import Players, match_name, normalize
 
 from payloads import body, ingest, load
 

@@ -10,8 +10,8 @@ from sqlalchemy import func, select
 
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.parsers.availability import normalize
 from topscout.ingest.parsers.fotmob import FotmobMatch, Matcher, league_matches
+from topscout.ingest.resolve import normalize
 from topscout.ingest.sources import web
 from topscout.worker import tasks
 
