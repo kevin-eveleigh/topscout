@@ -10,7 +10,17 @@ import pytest
 from sqlalchemy import select
 from test_coach_results import play_round
 
-from topscout.coach import lineup, recommend, results, round_selection, selection, sync, teams, week
+from topscout.coach import (
+    last_round,
+    lineup,
+    recommend,
+    results,
+    round_selection,
+    selection,
+    sync,
+    teams,
+    week,
+)
 from topscout.core import models as m
 from topscout.notify import captain as captaincy
 
@@ -156,7 +166,7 @@ def test_an_entry_after_the_deadline_is_scored_at_once_and_never_unconfirmed(ses
         sel.points_actual - sel.recommended_points
         == (pts.get(came_in, 0) - pts.get(went_out, 0)) / 2
     )  # one swapped between XI (100%) and bench (50%)
-    last = week._last_result(session, team, after)
+    last = last_round.view(session, team, after)
     assert last["entered"] and last["source"] == "manual"
     a, _ = sorted(last["differences"]["players"], key=lambda p: p["role"] != "xi")
     assert a["player_id"] == came_in and a["points"] == pts.get(came_in, 0)

@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from topscout.coach import recommend, selection, teams, transfers, week
+from topscout.coach import golden_sub_card, recommend, selection, teams, transfers
 from topscout.core import models as m
 
 import coach_world as cw
@@ -91,7 +91,7 @@ def test_an_injured_player_in_a_swap_carries_what_the_model_assumes(session):
     session.flush()
     swap = {"round": 6, "out": injured, "in": other}
     later = {"round": 6, "out": fine, "in": other}
-    shaped = week._transfer(session, {
+    shaped = golden_sub_card.shown(session, {
         "subs_left": 2, "subs_used_known": True, "bonus": 250, "status": "optimal",
         "gain_points": 40.0, "swaps": [swap],
         "options": [
@@ -121,10 +121,10 @@ def test_a_recommendation_stored_before_the_options_shows_its_one_plan(session):
         "gain_points": 30.0,
         "swaps": [swap],
     }
-    shaped = week._transfer(session, old, now, world.season.id)
+    shaped = golden_sub_card.shown(session, old, now, world.season.id)
     assert [o["gain_points"] for o in shaped["options"]] == [30.0]
     keep = {**old, "gain_points": 0.0, "swaps": []}
-    assert week._transfer(session, keep, now, world.season.id)["options"] == []
+    assert golden_sub_card.shown(session, keep, now, world.season.id)["options"] == []
 
 
 def test_no_subs_left_means_no_advice_to_swap(session):
@@ -133,7 +133,7 @@ def test_no_subs_left_means_no_advice_to_swap(session):
     roster.golden_subs_used = 2
     advice = transfers.advise(session, team, world.rounds[5], run)
     assert advice["status"] == "no_subs_left" and advice["swaps"] == []
-    assert week._transfer(session, advice, run.as_of, world.season.id)["options"] == []
+    assert golden_sub_card.shown(session, advice, run.as_of, world.season.id)["options"] == []
 
 
 def test_free_rounds_get_no_golden_sub_advice(session):
@@ -171,22 +171,22 @@ def test_one_sub_said_used_leaves_one_and_only_plans_that_fit(session):
         ],
     }
     stored = {"subs_left": 2, "subs_used_known": False, "bonus": 250, **two, "options": [two, one]}
-    shown = week._current_subs(
+    shown = golden_sub_card.against_subs_used(
         session,
         team,
         roster,
         world.rounds[5],
-        week._transfer(session, stored, now, world.season.id),
+        golden_sub_card.shown(session, stored, now, world.season.id),
     )
     assert shown["count"] == 2 and shown["subs_left"] == 1 and shown["subs_used_known"]
     assert shown["recomputing"] and shown["options"] == []
     stored = {**stored, "subs_left": 1, **one, "options": [one]}
-    shown = week._current_subs(
+    shown = golden_sub_card.against_subs_used(
         session,
         team,
         roster,
         world.rounds[5],
-        week._transfer(session, stored, now, world.season.id),
+        golden_sub_card.shown(session, stored, now, world.season.id),
     )
     assert not shown["recomputing"] and [o["gain_points"] for o in shown["options"]] == [20.0]
 

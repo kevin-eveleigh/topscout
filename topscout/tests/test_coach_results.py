@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from topscout.coach import recommend, results, selection, sync, teams, week
+from topscout.coach import last_round, recommend, results, selection, sync, teams
 from topscout.core import models as m
 
 import coach_world as cw
@@ -66,7 +66,7 @@ def test_submission_and_recommendation_are_scored_on_official_points(session):
     assert sel.recommended_points == rec_expected
     assert sel.recommendation_id == rec.id
     # The advice, player by player: what each counted adds up to its score.
-    advice = week._past_advice(session, team, sel, world.rounds[5])
+    advice = last_round.past_advice(session, team, sel, world.rounds[5])
     lines = advice["players"]
     assert {p["player_id"] for p in lines} == {*rec.starters, *rec.bench}
     assert sum(p["points"] for p in lines) == rec_expected
@@ -106,7 +106,7 @@ def test_past_advice_waits_for_the_matches_still_to_play(session):
     recommend.recommend(session, team, world.rounds[5], run, now)
     results.score_recent(session, pw.deadline(5) + timedelta(hours=2))
     sel = session.scalar(select(m.RoundSelection))
-    advice = week._past_advice(session, team, sel, world.rounds[5])
+    advice = last_round.past_advice(session, team, sel, world.rounds[5])
     assert advice["players"] and all(p["points"] is None for p in advice["players"])
     assert advice["score"] is None and advice["prediction_points"] is None
 
@@ -127,13 +127,13 @@ def test_the_past_prediction_scores_on_the_live_score(session):
     home, away = rec.prediction["home"], rec.prediction["away"]
 
     motw.status, motw.home_score, motw.away_score = "live", home, away  # exact, so far
-    advice = week._past_advice(session, team, sel, world.rounds[5])
+    advice = last_round.past_advice(session, team, sel, world.rounds[5])
     assert advice["live"] and advice["score"] == [home, away]
     assert advice["prediction_points"] == toto + extra
     assert sel.recommended_prediction_points is None  # nothing stored until it is played
 
     motw.status = "played"
-    advice = week._past_advice(session, team, sel, world.rounds[5])
+    advice = last_round.past_advice(session, team, sel, world.rounds[5])
     assert not advice["live"] and advice["prediction_points"] == toto + extra
 
 
@@ -160,10 +160,10 @@ def test_a_played_round_is_done_without_any_sync(session):
     recommend.recommend(session, team, world.rounds[5], run, now)
     during = pw.deadline(5) + timedelta(hours=2)
     results.score_recent(session, during)
-    assert week._last_result(session, team, during)["done"] is False
+    assert last_round.view(session, team, during)["done"] is False
     play_round(session, world, 5)
     after = pw.deadline(5) + timedelta(days=4)
     results.score_recent(session, after)
-    last = week._last_result(session, team, after)
+    last = last_round.view(session, team, after)
     assert last["status"] == "recommended" and last["done"] is True
     assert last["recommended_points"] is not None
