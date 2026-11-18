@@ -230,6 +230,33 @@ def test_checks_skip_the_full_read_while_nothing_moves(session, monkeypatch):
     assert reads == [1]
 
 
+def test_pausing_a_source_rebuilds_without_its_statements(session, monkeypatch):
+    """A paused list can't take a player off it (fcupdate, 2026-11-18): live runs leave
+    its statements out, and pausing alone rebuilds."""
+    world = pw.build(session, played_rounds=4)
+    now = pw.deadline(5) - timedelta(days=3)
+    player = world.players[(0, 9)]
+    session.add(m.AvailabilitySignal(
+        season_id=world.season.id, player_id=player.id, source="fcupdate",
+        subject=str(player.id), status="out", observed_at=now - timedelta(days=1),
+        last_seen_at=now - timedelta(days=1), content_hash="p", provenance="fcupdate",
+    ))  # fmt: skip
+    session.flush()
+
+    P = m.PlayerRoundProjection
+
+    def xp(run):
+        return session.scalar(select(P.xp).where(
+            P.projection_run_id == run.id, P.player_id == player.id,
+            P.round_id == world.rounds[5].id))  # fmt: skip
+
+    before = live.refresh(session, now)
+    assert xp(before) == 0
+    monkeypatch.setattr(live.settings(), "paused_sources", "fcupdate")
+    after = live.refresh(session, now + timedelta(minutes=10))
+    assert after is not None and xp(after) > 0
+
+
 def test_a_new_day_rebuilds_when_time_moves_an_availability_window(session):
     world = pw.build(session, played_rounds=4)
     first = pw.deadline(5) - timedelta(days=6)

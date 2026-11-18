@@ -13,6 +13,8 @@ TEST_URL = os.environ.get(
 os.environ["TOPSCOUT_DATABASE_URL"] = TEST_URL
 # A worker started by a test runs the periodic tasks too; they must never hit the network.
 os.environ["TOPSCOUT_FETCH_SOURCES"] = "false"
+# Tests seed fcupdate statements on purpose; pausing is tested with monkeypatch.
+os.environ["TOPSCOUT_PAUSED_SOURCES"] = ""
 
 import pytest  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402

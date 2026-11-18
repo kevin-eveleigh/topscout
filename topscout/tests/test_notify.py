@@ -472,3 +472,26 @@ def test_availability_news_by_email(session):
     tasks.tick(t0 + timedelta(minutes=10))
     [news] = [x for x in mails() if "valt af" in x.subject]
     assert news.subject.startswith(world.players[(0, 0)].name)
+
+
+def test_pausing_a_source_drops_its_statements_without_news(session, monkeypatch):
+    """2026-11-18: pausing fcupdate made 30 fcupdate-only players fit at once. Nobody said
+    so; only a source that still speaks makes news."""
+    world = cw.build(session)
+    linked_user(session, world)
+    owned, also = cw.squad_ids(world)[0], world.players[(5, 1)].id  # he never plays
+    t0 = world.rounds[5].deadline_at - timedelta(days=6)
+    signal(session, world, owned, "out", "fcupdate", t0 - timedelta(days=1), "injury")
+    signal(session, world, also, "out", "blessuresenschorsingen", t0 - timedelta(days=1))
+    tasks.tick(t0)  # the first run only seeds the state
+    monkeypatch.setattr(plan.settings(), "paused_sources", "fcupdate")
+    tasks.tick(t0 + timedelta(minutes=1))
+    tasks.tick(t0 + timedelta(minutes=2))
+    assert [t for t in texts() if "weer fit" in t] == []
+    states = {s.player_id: s.status for s in session.scalars(select(m.AvailabilityState))}
+    assert states[owned] == "available" and states[also] == "out"
+    # The source still read speaks as before.
+    signal(session, world, also, "available", "blessuresenschorsingen", t0 + timedelta(hours=1))
+    tasks.tick(t0 + timedelta(hours=1, minutes=1))
+    changes = session.scalars(select(m.AvailabilityChange.player_id)).all()
+    assert changes == [also]

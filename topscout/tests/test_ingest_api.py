@@ -369,3 +369,15 @@ def test_bronnen_bekeken_om_is_the_oldest_discovery_and_one_failing_source_makes
     news_source(session, "ed.nl", last=now - timedelta(hours=9), failing=now - timedelta(hours=7))
     status = freshness.news_status(session, now)
     assert status.stale and status.checked_at == now - timedelta(hours=9)
+
+
+def test_a_paused_source_has_no_staleness_watch(session, monkeypatch):
+    """fcupdate.nl, behind a Cloudflare check for everyone since 2026-11-17, is paused:
+    no stale alert, and the one already open resolves."""
+    now = datetime.now(UTC)
+    freshness.check(session, now)
+    assert "fcupdate" in {a.key for a in alerts.open_alerts(session, "stale")}
+    monkeypatch.setattr(freshness.settings(), "paused_sources", "fcupdate")
+    assert "fcupdate" not in {f.key for f in freshness.check(session, now)}
+    assert "fcupdate" not in {a.key for a in alerts.open_alerts(session, "stale")}
+    assert "blessuresenschorsingen" in {a.key for a in alerts.open_alerts(session, "stale")}

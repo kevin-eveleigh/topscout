@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # The odds API key comes from the owner.
     odds_api_key: str = ""
     odds_quotes_enabled: bool = False
+    # Sources the box no longer reads, comma-separated: not fetched, no stale alert, and
+    # the live model and the availability alerts ignore their old statements (a paused
+    # list can't take a player off it). Backtests and the audit still read them. fcupdate:
+    # a Cloudflare bot check for every client since 2026-11-17 (owner, 2026-11-18).
+    paused_sources: str = "fcupdate"
 
     # --- projections (slice 4) ---
     # The model variant live runs use: base | fixture | odds (the gate decides).
@@ -108,6 +113,10 @@ class Settings(BaseSettings):
     # proposes nothing (DR16).
     news_trust_min_claims: int | None = 5
     news_trust_min_gain: float | None = 2.0
+
+    @property
+    def paused(self) -> frozenset[str]:
+        return frozenset(s.strip() for s in self.paused_sources.split(",") if s.strip())
 
     @property
     def libpq_url(self) -> str:

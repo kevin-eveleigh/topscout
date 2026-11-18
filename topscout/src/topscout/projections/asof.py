@@ -19,6 +19,7 @@ schedule for that reason; their results are never read.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -171,9 +172,15 @@ def _side(selection: str, clubs: resolve.Clubs, home: int, away: int) -> str | N
 
 
 def build_inputs(
-    session: Session, season: m.Season, as_of: datetime, target_rounds: tuple[int, ...]
+    session: Session,
+    season: m.Season,
+    as_of: datetime,
+    target_rounds: tuple[int, ...],
+    *,
+    ignore_sources: Collection[str] = (),
 ) -> FoldInputs:
-    """Everything observable at `as_of` for projecting `target_rounds` of `season`."""
+    """Everything observable at `as_of` for projecting `target_rounds` of `season`.
+    `ignore_sources`: availability sources left out (live runs pass the paused ones)."""
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     prior = session.scalars(
@@ -288,6 +295,7 @@ def build_inputs(
         for r in session.execute(
             select(S)
             .where(S.season_id == season.id, S.player_id.is_not(None), S.observed_at <= as_of)
+            .where(S.source.not_in(sorted(ignore_sources)))
             .order_by(S.observed_at, S.id)
         ).scalars()
     )

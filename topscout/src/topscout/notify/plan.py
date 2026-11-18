@@ -38,6 +38,7 @@ from topscout.core import models as m
 from topscout.ingest.parsers.lineups import is_placeholder
 from topscout.notify import captain, lineups, outbox
 from topscout.notify import news as newsfeed
+from topscout.settings import settings
 
 AMS = ZoneInfo("Europe/Amsterdam")
 FINAL_CALL = timedelta(minutes=30)
@@ -284,10 +285,13 @@ def plan_captain_news(session: Session, now: datetime) -> int:
 
 
 def effective_statements(session: Session) -> dict[int, m.AvailabilitySignal]:
-    """Per player, the statement that counts (`core.availability`, the model's rule)."""
+    """Per player, the statement that counts (`core.availability`, the model's rule).
+    A paused source's statements don't count, as in live runs."""
     S = m.AvailabilitySignal
     signals = session.scalars(
-        select(S).where(S.player_id.is_not(None)).order_by(S.observed_at, S.id)
+        select(S)
+        .where(S.player_id.is_not(None), S.source.not_in(sorted(settings().paused)))
+        .order_by(S.observed_at, S.id)
     ).all()
     A, F = m.Appearance, m.Fixture
     last_played = dict(
@@ -299,6 +303,12 @@ def effective_statements(session: Session) -> dict[int, m.AvailabilitySignal]:
         ).all()
     )
     return availability.effective((_Listed(s) for s in signals), last_played)
+
+
+def _source_of(session: Session, signal_id: int) -> str | None:
+    return session.scalar(
+        select(m.AvailabilitySignal.source).where(m.AvailabilitySignal.id == signal_id)
+    )
 
 
 class _Listed:
@@ -329,6 +339,14 @@ def detect_availability(session: Session, now: datetime) -> int:
         status = row.status if row is not None else "available"
         state = current.get(pid)
         previous = state.status if state is not None else None
+        # Pausing the source his state came from changes it without anyone saying
+        # anything new (2026-11-18: 30 fcupdate-only players): no news.
+        paused = (
+            state is not None
+            and state.signal_id is not None
+            and previous != status
+            and _source_of(session, state.signal_id) in settings().paused
+        )
         changed_at = row.observed_at if row is not None else now
         if state is None:
             state = m.AvailabilityState(player_id=pid, changed_at=changed_at)
@@ -341,7 +359,7 @@ def detect_availability(session: Session, now: datetime) -> int:
         state.signal_id = row.id if row is not None else None
         first_seen = previous is None
         news = (previous != status) and not (first_seen and (seeding or status == "available"))
-        if not news:
+        if not news or paused:
             continue
         session.add(
             m.AvailabilityChange(

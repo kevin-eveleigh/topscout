@@ -109,6 +109,7 @@ def change_token(
         now.date(),
         variant,
         previous_id,
+        sorted(settings().paused),  # pausing a source changes what the model reads
     ]
     return hashlib.sha256(repr(parts).encode()).hexdigest()
 
@@ -139,7 +140,7 @@ def refresh(session: Session, now: datetime, *, force: bool = False) -> m.Projec
     token = change_token(session, now, rounds, params.variant, previous and previous.id)
     if not must_build and previous is not None and _checked.get(season.id) == token:
         return None  # nothing moved since the last full check
-    inputs = build_inputs(session, season, now, rounds)
+    inputs = build_inputs(session, season, now, rounds, ignore_sources=settings().paused)
     digest = fingerprint(inputs, params)
     _checked[season.id] = token
     unchanged = previous is not None and previous.params.get("fingerprint") == digest
@@ -183,7 +184,7 @@ def shadow(
     candidate = shadow_params(params)
     if candidate is None:
         return None
-    inputs = build_inputs(session, season, now, (round_number,))
+    inputs = build_inputs(session, season, now, (round_number,), ignore_sources=settings().paused)
     return runs.store(
         session,
         inputs,

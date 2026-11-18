@@ -128,6 +128,9 @@ def _source(request: base.Request, expect_json: bool) -> None:
     if not settings().fetch_sources:
         log.info("server-side fetching is off: skipping %s", request.adapter)
         return
+    if request.adapter in settings().paused:
+        log.info("%s is paused (TOPSCOUT_PAUSED_SOURCES): skipping", request.adapter)
+        return
     try:
         log.info("fetched %s", fetch_and_parse(request, expect_json=expect_json))
     except base.FetchError as exc:

@@ -119,7 +119,8 @@ def watches(session: Session | None = None) -> list[Watch]:
                 "warning",
             )
         )
-    return out
+    # A paused source isn't fetched, so it is never fresh; its open alert resolves.
+    return [w for w in out if w.key not in s.paused]
 
 
 @dataclass(frozen=True)
