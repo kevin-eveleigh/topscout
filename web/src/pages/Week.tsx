@@ -275,7 +275,9 @@ function Percent({ v }: { v: number }) {
 
 /** Variant B (owner, 2026-09-25): the chances, what each outcome is worth, and how wide
  * the result can go; "Hoe is dit berekend?" opens the tables behind every number. */
-function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
+function PlayerDetail({ p, reports = 0, captainFactor }: {
+  p: PlayerLine; reports?: number; captainFactor: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // A block body: scrollIntoView returns a promise in newer browsers, and an effect
@@ -332,7 +334,10 @@ function PlayerDetail({ p, reports = 0 }: { p: PlayerLine; reports?: number }) {
         </div>
       )}
       {p.captain && (
-        <div className="matchline"><span>Als kapitein telt hij dubbel</span><b className="up num">{num((p.xp ?? 0) * 2)}</b></div>
+        <div className="matchline">
+          <span>{captainFactor > 2 ? `Als superkapitein telt hij ×${captainFactor}` : "Als kapitein telt hij dubbel"}</span>
+          <b className="up num">{num((p.xp ?? 0) * captainFactor)}</b>
+        </div>
       )}
       <details className="howto">
         <summary>Hoe is dit berekend?</summary>
@@ -553,7 +558,8 @@ export function YourLineup({ week, selected, onPick }: {
     );
   }
   return (
-    <Advice players={players} round={week.round} selected={selected} onPick={onPick}
+    <Advice players={players} round={week.round} captainFactor={rec.captain_factor ?? week.captain_factor ?? 2}
+            selected={selected} onPick={onPick}
             reports={week.news?.counts} title={mine ? "Mijn opstelling" : undefined} diff={diff} head={head}>
       {mine && n > 0 && <p className="faint" style={{ margin: "8px 0 0" }}>Amber: anders dan het advies.</p>}
       {bar}
@@ -562,8 +568,9 @@ export function YourLineup({ week, selected, onPick }: {
   );
 }
 
-function Advice({ players, round, selected, onPick: pick, reports, title, diff, head, children }: {
-  players: PlayerLine[]; round: number | null; selected: number | null; onPick: (id: number) => void;
+function Advice({ players, round, captainFactor, selected, onPick: pick, reports, title, diff, head, children }: {
+  players: PlayerLine[]; round: number | null; captainFactor: number; selected: number | null;
+  onPick: (id: number) => void;
   reports?: Record<string, number>; title?: string; diff?: Set<number>; head?: ReactNode;
   children?: ReactNode;
 }) {
@@ -592,7 +599,8 @@ function Advice({ players, round, selected, onPick: pick, reports, title, diff, 
           </div>
         ))}
       </div>
-      {chosen && <PlayerDetail key={chosen.player_id} p={chosen} reports={reports?.[chosen.player_id]} />}
+      {chosen && <PlayerDetail key={chosen.player_id} p={chosen} reports={reports?.[chosen.player_id]}
+                               captainFactor={captainFactor} />}
       <div className="dugout">
         <div className="dugout-title">Bank <span>telt 50%</span></div>
         <div className="pitch-line">

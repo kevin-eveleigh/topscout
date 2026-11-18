@@ -70,14 +70,14 @@ describe("the editor (C1)", () => {
   });
 });
 
-function week(selection: Partial<NonNullable<Week["selection"]>> | null): Week {
+function week(selection: Partial<NonNullable<Week["selection"]>> | null, factor = 2): Week {
   const players = SPEC.map(([id, name, position, role]) => ({
     player_id: id, name, club: "PSV", position, role, captain: id === 14, xp: 40, on_market: true,
     fixtures: [{}], lineup_notes: [],
   }));
   return {
-    round: 10, captain_factor: 2,
-    recommendation: { id: 1, status: "ok", players, prediction: null, captain_factor: 2 },
+    round: 10, captain_factor: factor,
+    recommendation: { id: 1, status: "ok", players, prediction: null, captain_factor: factor },
     selection: selection && {
       status: "submitted", source: "manual", roles_known: true, updated_at: "2026-10-27T20:14:00Z",
       players: players.map((p) => ({
@@ -155,8 +155,8 @@ describe("what the lineups said about a player", () => {
   // jsdom has no scrollIntoView; the detail scrolls itself into view when it opens.
   Element.prototype.scrollIntoView = () => {};
 
-  const detail = (id: number, over: Partial<PlayerLine>) => {
-    const w = week(null);
+  const detail = (id: number, over: Partial<PlayerLine>, factor = 2) => {
+    const w = week(null, factor);
     Object.assign(w.recommendation!.players.find((p) => p.player_id === id)!, over);
     const { container } = wrap(<YourLineup week={w} selected={id} onPick={() => {}} />);
     return container.querySelector(".pitch-detail")!;
@@ -202,6 +202,13 @@ describe("what the lineups said about a player", () => {
     expect(line.textContent).toBe("Uit tegen AJA−24% t.o.v. normaal");
     expect(line.querySelector("b")!.className).toBe("down");
     expect(el.querySelector(".formula")!.textContent).toContain("→ 30% (twijfelachtig, voorspeld: bank)");
+  });
+
+  it("counts the captain at the round's factor", () => {
+    const captainLine = (el: Element) => [...el.querySelectorAll(".matchline")].at(-1)!.textContent;
+    expect(captainLine(detail(14, { xp: 12.3, breakdown }))).toBe("Als kapitein telt hij dubbel24,6");
+    cleanup();
+    expect(captainLine(detail(14, { xp: 12.3, breakdown }, 3))).toBe("Als superkapitein telt hij ×336,9");
   });
 
   it("says when no lineup is known yet", () => {
