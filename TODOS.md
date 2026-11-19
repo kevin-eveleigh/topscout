@@ -18,6 +18,12 @@ as a live shadow. Left:
   tie, a whole-market round draft −2.1% for the factors. Owner kept the factors live.
   Before the winter draft, score the phase draft both ways (live vs v1). Keep scoring
   each round.
+- **A sub chance for a player an XI without its bench leaves out** (owner, 2026-11-19).
+  `core.lineups` tells `not_starting` (the XI is listed, the bench isn't) from `absent`
+  (the bench is listed and he isn't on it), but the model still gives both no start and
+  no sub chance. Giving `not_starting` the predicted-bench sub chance is a model change:
+  through the gate, and the audit's round counts first (on 2026-11-16 no bench-less
+  confirmed lineup had decided anything on prod).
 - **Scorito leaves a match live at 0 minutes for a day or more.** At our last fetch
   (2026-10-12, about 14:00 UTC, one to two days after kickoff) round 8's three matches
   were still live at 90+ minutes, every player at 0 minutes in `matchoverview`, while

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED
+from topscout.core.lineups import Side, load_sides
 from topscout.ingest import resolve
 from topscout.ingest.resolve import normalize
 
@@ -103,16 +104,6 @@ class Signal:
 
 
 @dataclass(frozen=True)
-class LineupEntry:
-    fixture_id: int
-    source: str
-    kind: str
-    observed_at: datetime
-    player_id: int
-    role: str  # starting | bench
-
-
-@dataclass(frozen=True)
 class OddsRow:
     fixture_id: int
     bookmaker: str | None
@@ -137,8 +128,8 @@ class FoldInputs:
     fixtures: tuple[FixtureRow, ...]
     appearances: tuple[AppearanceRow, ...]
     signals: tuple[Signal, ...]
-    # The latest lineup version per (fixture, source) observed before the cutoff.
-    lineups: tuple[LineupEntry, ...]
+    # Every version covering a side of a projected match, observed by the cutoff.
+    lineups: tuple[Side, ...]
     odds: tuple[OddsRow, ...]
     club_stats: tuple[tuple[int, str, datetime], ...]  # (club, source, as_of)
 
@@ -150,7 +141,7 @@ class FoldInputs:
             "fixtures_xg": sum(f.home_xg is not None for f in self.fixtures),
             "appearances": len(self.appearances),
             "signals": len(self.signals),
-            "lineup_entries": len(self.lineups),
+            "lineup_sides": len(self.lineups),
             "odds": len(self.odds),
         }
 
@@ -300,30 +291,11 @@ def build_inputs(
         ).scalars()
     )
 
-    Lu, Lp = m.Lineup, m.LineupPlayer
-    versions = session.execute(
-        select(Lu.id, Lu.fixture_id, Lu.source, Lu.kind, Lu.observed_at)
-        .join(F, F.id == Lu.fixture_id)
-        .where(F.season_id == season.id, Lu.observed_at <= as_of)
-        .order_by(Lu.fixture_id, Lu.source, Lu.observed_at, Lu.id)
-    ).all()
-    newest = {(v.fixture_id, v.source): v for v in versions}
-    chosen = {v.id: v for v in newest.values()}
-    lineups = tuple(
-        LineupEntry(
-            chosen[r.lineup_id].fixture_id,
-            chosen[r.lineup_id].source,
-            chosen[r.lineup_id].kind,
-            chosen[r.lineup_id].observed_at,
-            r.player_id,
-            r.role,
-        )
-        for r in session.execute(
-            select(Lp.lineup_id, Lp.player_id, Lp.role)
-            .where(Lp.lineup_id.in_(list(chosen)), Lp.player_id.is_not(None))
-            .order_by(Lp.lineup_id, Lp.player_id)
-        )
-    )
+    # Only the projected rounds' matches: the model reads no other lineup.
+    targets = [
+        f.id for f in fixtures if f.season_id == season.id and f.round_number in target_rounds
+    ]
+    lineups = tuple(load_sides(session, targets, until=as_of))
 
     O = m.OddsQuote  # noqa: E741
     clubs = resolve.Clubs(session, "odds")

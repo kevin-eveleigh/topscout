@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from topscout.coach import teams
 from topscout.core import alerts, availability
 from topscout.core import models as m
+from topscout.core.lineups import load as load_lineups
 from topscout.ingest.parsers.lineups import is_placeholder
 from topscout.notify import captain, lineups, outbox
 from topscout.notify import news as newsfeed
@@ -154,7 +155,7 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
 
 
 def plan_captains(session: Session, now: datetime) -> int:
-    F, L, R = m.Fixture, m.Lineup, m.Round
+    F, R = m.Fixture, m.Round
     # Matches about to kick off in a round whose deadline has passed (usually one round;
     # two when a midweek round's deadline comes before the last round's last match).
     upcoming = [
@@ -168,15 +169,8 @@ def plan_captains(session: Session, now: datetime) -> int:
     ]
     if not upcoming:
         return 0
-    with_lineup = set(
-        session.scalars(
-            select(L.fixture_id).where(
-                L.fixture_id.in_([f.id for f in upcoming]),
-                L.kind == "confirmed",
-                L.observed_at <= now,
-            )
-        )
-    )
+    # A match counts once a confirmed lineup covers one of its sides (core.lineups).
+    with_lineup = load_lineups(session, [f.id for f in upcoming], until=now).confirmed_fixtures()
     added = 0
     for round_id in sorted({f.round_id for f in upcoming if f.id in with_lineup}):
         added += _plan_round_captains(session, session.get(R, round_id), with_lineup, now)

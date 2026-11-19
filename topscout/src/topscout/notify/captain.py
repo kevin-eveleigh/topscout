@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from topscout.coach import round_selection, teams
 from topscout.core import models as m
+from topscout.core.lineups import NOT_IN_XI
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
 from topscout.projections import live
@@ -97,7 +98,7 @@ def alternatives(
         row = proj.get(c.player_id)
         if c.kickoff_at is None or c.kickoff_at <= now or row is None:
             continue
-        if c.confirmed in ("bench", "out"):
+        if c.confirmed in NOT_IN_XI:
             continue
         currents = reports.get((c.player_id, c.fixture_id), [])
         if newsfeed.trigger(currents) is not None:

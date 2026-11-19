@@ -144,10 +144,22 @@ def test_a_captain_left_out_of_the_squad_is_not_playing(session):
     cap = r.p(3, 9)
     r.sync(xi_with_c3(r), cap)
     kickoff = r.saturday.kickoff_at
-    r.lineup(r.saturday, kickoff - timedelta(minutes=40), out={cap})
+    r.lineup(r.saturday, kickoff - timedelta(minutes=40), out={cap}, bench={r.p(3, 1)})
     tasks.tick(kickoff - timedelta(minutes=39))
     [text] = texts()
     assert f"Kapitein <b>{r.name(cap)}</b> speelt niet (niet in de selectie)" in text
+
+
+def test_a_captain_missing_from_an_xi_without_its_bench_is_not_starting(session):
+    """An XI without a bench can't prove he is out of the squad (owner, 2026-11-19)."""
+    r = Round5(session)
+    cap = r.p(3, 9)
+    r.sync(xi_with_c3(r), cap)
+    kickoff = r.saturday.kickoff_at
+    r.lineup(r.saturday, kickoff - timedelta(minutes=40), out={cap})
+    tasks.tick(kickoff - timedelta(minutes=39))
+    [text] = texts()
+    assert f"Kapitein <b>{r.name(cap)}</b> speelt niet (niet in de basis)" in text
 
 
 def test_without_a_sync_after_the_deadline_the_advised_captain_is_checked(session):

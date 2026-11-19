@@ -35,6 +35,8 @@ from sqlalchemy.orm import Session
 
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED, effective
+from topscout.core.lineups import ABSENT, BENCH, NOT_STARTING, STARTING, side_of
+from topscout.core.lineups import load as load_lineups
 from topscout.ingest.resolve import match_name, normalize
 
 SOURCES = ("blessuresenschorsingen", "fcupdate", "scorito")
@@ -595,14 +597,15 @@ def render(audit: dict) -> str:
 # the published clock gave the captain window 52 "early" calls that reached us after the
 # confirmed lineup and 43 that reached us after kickoff.
 
-SQUAD_STATES = ("start", "bench", "absent", "unknown", "not_starting")
+# A squad state is a lineup verdict (core.lineups) or what the match showed, else unknown.
+SQUAD_STATES = (STARTING, BENCH, ABSENT, "unknown", NOT_STARTING)
 OUTCOMES: dict[str, dict[str, str]] = {
-    # value: squad -> right | wrong | undetermined (R23's table, R24's not_starting)
-    "start": {"start": "right", "bench": "wrong", "absent": "wrong", "not_starting": "wrong"},
-    "bench": {"start": "wrong", "bench": "right", "absent": "wrong"},
-    "not_in_squad": {"start": "wrong", "bench": "wrong", "absent": "right"},
-    "out": {"start": "wrong", "bench": "wrong", "absent": "right"},
-    "available": {"start": "right", "bench": "right", "absent": "wrong"},
+    # claim value: squad -> right | wrong | undetermined (R23's table, R24's not_starting)
+    "start": {STARTING: "right", BENCH: "wrong", ABSENT: "wrong", NOT_STARTING: "wrong"},
+    "bench": {STARTING: "wrong", BENCH: "right", ABSENT: "wrong"},
+    "not_in_squad": {STARTING: "wrong", BENCH: "wrong", ABSENT: "right"},
+    "out": {STARTING: "wrong", BENCH: "wrong", ABSENT: "right"},
+    "available": {STARTING: "right", BENCH: "right", ABSENT: "wrong"},
     "doubtful": {},  # never a hit or a miss: Brier only
 }
 INFORMATIVE = ("out", "bench", "not_in_squad")
@@ -615,60 +618,8 @@ def claim_outcome(value: str, squad: str) -> str:
     return OUTCOMES.get(value, {}).get(squad, "undetermined")
 
 
-def _side(f: m.Fixture, club_id: int) -> str:
-    return "home" if f.home_club_id == club_id else "away"
-
-
-@dataclass(frozen=True)
-class LineupView:
-    observed_at: datetime
-    roles: dict[int, str]  # player -> starting | bench, this side
-    bench_listed: bool
-
-
-def lineup_views(session: Session, fixture_ids: list[int], kind: str) -> dict:
-    """(fixture, side) -> every version of this kind, oldest first (any source)."""
-    Lu, Lp = m.Lineup, m.LineupPlayer
-    versions = session.scalars(
-        select(Lu)
-        .where(Lu.fixture_id.in_(fixture_ids), Lu.kind == kind)
-        .order_by(Lu.observed_at, Lu.id)
-    ).all()
-    rows = defaultdict(list)
-    for lid, side, role, pid in session.execute(
-        select(Lp.lineup_id, Lp.side, Lp.role, Lp.player_id).where(
-            Lp.lineup_id.in_([v.id for v in versions])
-        )
-    ):
-        rows[lid].append((side, role, pid))
-    out: dict[tuple[int, str], list[LineupView]] = defaultdict(list)
-    for v in versions:
-        for side in ("home", "away"):
-            mine = [(role, pid) for s, role, pid in rows[v.id] if s == side]
-            if sum(r == "starting" for r, _ in mine) < 8:  # this version doesn't cover the side
-                continue
-            flag = v.bench_listed_home if side == "home" else v.bench_listed_away
-            listed = flag if flag is not None else any(r == "bench" for r, _ in mine)
-            roles = {pid: r for r, pid in mine if pid is not None}
-            out[(v.fixture_id, side)].append(LineupView(v.observed_at, roles, listed))
-    return out
-
-
-def lineup_squad(view: LineupView | None, player_id: int) -> str:
-    """A confirmed lineup's verdict on one player: in the XI, on the bench, out of the
-    squad only when the bench is listed (else not_starting), or unknown without one."""
-    if view is None:
-        return "unknown"
-    role = view.roles.get(player_id)
-    if role == "starting":
-        return "start"
-    if role == "bench":
-        return "bench"
-    return "absent" if view.bench_listed else "not_starting"
-
-
 def played_squads(session: Session, fixtures: list[m.Fixture]) -> dict[tuple[int, int], str]:
-    """(fixture, player) -> start | bench for a played match, from appearances of any
+    """(fixture, player) -> starting | bench for a played match, from appearances of any
     minutes plus the confirmed bench, so an unused substitute is "bench" (R23). A player
     of a club whose match has its minutes in, and who is in neither, is absent; until
     then (`_without_minutes`), everyone of that club is unknown."""
@@ -678,18 +629,21 @@ def played_squads(session: Session, fixtures: list[m.Fixture]) -> dict[tuple[int
     for fid, pid, started in session.execute(
         select(A.fixture_id, A.player_id, A.started).where(A.fixture_id.in_(ids))
     ):
-        out[(fid, pid)] = "start" if started else "bench"
-    for (fid, _side), views in lineup_views(session, ids, "confirmed").items():
-        for pid, role in views[-1].roles.items():
-            if role == "bench":
-                out.setdefault((fid, pid), "bench")
+        out[(fid, pid)] = STARTING if started else BENCH
+    lineups = load_lineups(session, ids)
+    for fid in ids:
+        for side in ("home", "away"):
+            confirmed = lineups.latest(fid, side, "confirmed")
+            for pid, role in (confirmed.roles if confirmed else {}).items():
+                if role == BENCH:
+                    out.setdefault((fid, pid), BENCH)
     return out
 
 
 def outcome_after(session, claim_fixture: m.Fixture, club_id: int, player_id: int, ctx) -> str:
     if claim_fixture.status != "played" or (claim_fixture.id, club_id) in ctx["pending"]:
         return "unknown"
-    return ctx["squads"].get((claim_fixture.id, player_id), "absent")
+    return ctx["squads"].get((claim_fixture.id, player_id), ABSENT)
 
 
 @dataclass
@@ -756,9 +710,7 @@ class Baseline:
             .order_by(F.kickoff_at)
         ):
             self.played[pid].append(kickoff)
-        ids = [f.id for f in fixtures]
-        self.predicted = lineup_views(session, ids, "predicted")
-        self.confirmed = lineup_views(session, ids, "confirmed")
+        self.lineups = load_lineups(session, [f.id for f in fixtures])
 
     def injury(self, player_id: int, at: datetime) -> str | None:
         mine = [s for s in self.by_player.get(player_id, []) if s.observed_at <= at]
@@ -767,50 +719,43 @@ class Baseline:
         s = eff.get(player_id)
         return s.status if s is not None and s.status != "available" else None
 
-    def lineup_at(self, views, fixture: m.Fixture, club_id: int, at: datetime):
-        mine = [
-            v for v in views.get((fixture.id, _side(fixture, club_id)), []) if v.observed_at <= at
-        ]
-        return mine[-1] if mine else None
-
     def judge(self, value: str, player_id: int, club_id: int, fixture: m.Fixture, at: datetime):
         """(same | otherwise | unknown, no injury baseline) for a claim made at `at`."""
-        if self.lineup_at(self.confirmed, fixture, club_id, at) is not None:
+        side = side_of(fixture, club_id)
+        if self.lineups.latest(fixture.id, side, "confirmed", at) is not None:
             return "same", False  # once a confirmed lineup is in, nothing is early
-        pred_view = self.lineup_at(self.predicted, fixture, club_id, at)
-        pred = None if pred_view is None else pred_view.roles.get(player_id, "")
-        listed = pred_view is not None and pred_view.bench_listed
+        predicted = self.lineups.latest(fixture.id, side, "predicted", at)
+        pred = predicted.verdict(player_id) if predicted else None
         covered = club_id in self.covered
         inj = self.injury(player_id, at) if covered else None
         if value in ("out", "doubtful", "available") and not covered:
-            if value == "doubtful" or pred_view is None:
+            if value == "doubtful" or pred is None:
                 return "unknown", True
-            in_squad = pred in ("starting", "bench") or (pred == "" and not listed)
             if value == "out":
-                return ("same" if pred == "" and listed else "otherwise"), True
-            return ("same" if in_squad else "otherwise"), True
+                return ("same" if pred == ABSENT else "otherwise"), True
+            return ("same" if pred != ABSENT else "otherwise"), True
         if value == "out":
             return ("same" if inj == "out" else "otherwise"), False
         if value == "doubtful":
             return ("same" if inj == "doubtful" else "otherwise"), False
         if value == "available":
             return ("same" if inj is None else "otherwise"), False
-        if pred_view is None:
+        if pred is None:
             if value == "not_in_squad" and inj == "out":
                 return "same", False
             return "unknown", False
         if value == "start":
-            return ("same" if pred == "starting" else "otherwise"), False
+            return ("same" if pred == STARTING else "otherwise"), False
         if value == "bench":
-            if pred == "bench":
+            if pred == BENCH:
                 return "same", False
-            if pred == "" and not listed:
+            if pred == NOT_STARTING:
                 return "unknown", False  # the prediction has no bench (R9)
             return "otherwise", False
         # not_in_squad
-        if inj == "out" or (pred == "" and listed):
+        if inj == "out" or pred == ABSENT:
             return "same", False
-        if pred == "" and not listed:
+        if pred == NOT_STARTING:
             return "unknown", False
         return "otherwise", False
 
@@ -888,7 +833,7 @@ def score_claims(session: Session, season_id: int, now: datetime) -> list[Scored
         base, no_inj = baseline.judge(
             run.value, run.player_id, run.club_id, f, run.first.available_at
         )
-        started = None if squad == "unknown" else squad == "start"
+        started = None if squad == "unknown" else squad == STARTING
         out.append(Scored(run, result, base, no_inj, started=started))
     # First, agreeing or a copy (R10): per player, match, value and window.
     by_call: dict[tuple, list[Scored]] = defaultdict(list)

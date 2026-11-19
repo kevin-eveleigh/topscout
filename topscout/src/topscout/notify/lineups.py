@@ -1,6 +1,6 @@
-"""What is known right now about who plays: for each of a user's players in a round,
-started / bench / out from a confirmed lineup, else the predicted role, plus injury
-status. The T-30 alert reads this at send time."""
+"""What is known right now about who plays: for each of a user's players in a round, the
+confirmed lineup's verdict, else the predicted one (core.lineups), plus injury status.
+The T-30, captain and captain-news alerts read this at send time."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from topscout.core import lineups
 from topscout.core import models as m
 from topscout.ingest.parsers.lineups import is_placeholder
 
@@ -22,42 +23,11 @@ class PlayerCall:
     fixture_id: int | None
     kickoff_at: datetime | None
     first_match: bool
-    # confirmed: starting | bench | out; otherwise None
+    # The verdicts of the newest covering confirmed and predicted lineups of his side
+    # (core.lineups): starting | bench | absent | not_starting; None without one.
     confirmed: str | None
-    # predicted: starting | bench | absent | None (no prediction)
     predicted: str | None
     availability: str | None  # doubtful | out (from availability_state), None if fine
-
-
-def _latest_lineups(
-    session: Session, fixture_ids: list[int], kind: str
-) -> dict[int, list[m.Lineup]]:
-    """Per fixture, the latest lineup of this kind per source, newest first."""
-    rows = session.scalars(
-        select(m.Lineup)
-        .where(m.Lineup.fixture_id.in_(fixture_ids), m.Lineup.kind == kind)
-        .order_by(m.Lineup.observed_at.desc(), m.Lineup.id.desc())
-    ).all()
-    out: dict[int, list[m.Lineup]] = {}
-    seen = set()
-    for row in rows:
-        if (row.fixture_id, row.source) in seen:
-            continue
-        seen.add((row.fixture_id, row.source))
-        out.setdefault(row.fixture_id, []).append(row)
-    return out
-
-
-def _roles(session: Session, lineup: m.Lineup, side: str) -> dict[int, str]:
-    return dict(
-        session.execute(
-            select(m.LineupPlayer.player_id, m.LineupPlayer.role).where(
-                m.LineupPlayer.lineup_id == lineup.id,
-                m.LineupPlayer.side == side,
-                m.LineupPlayer.player_id.is_not(None),
-            )
-        ).all()
-    )
 
 
 def calls(session: Session, rnd: m.Round, player_ids: list[int], at: datetime) -> list[PlayerCall]:
@@ -72,9 +42,7 @@ def calls(session: Session, rnd: m.Round, player_ids: list[int], at: datetime) -
     for f in sorted(fixtures, key=lambda f: f.kickoff_at):
         by_club.setdefault(f.home_club_id, (f, "home"))
         by_club.setdefault(f.away_club_id, (f, "away"))
-    ids = [f.id for f in fixtures]
-    confirmed = _latest_lineups(session, ids, "confirmed")
-    predicted = _latest_lineups(session, ids, "predicted")
+    sides = lineups.load(session, [f.id for f in fixtures], until=at)
     names = dict(
         session.execute(select(m.Player.id, m.Player.name).where(m.Player.id.in_(player_ids))).all()
     )
@@ -101,16 +69,10 @@ def calls(session: Session, rnd: m.Round, player_ids: list[int], at: datetime) -
         conf = pred = None
         if fx is not None:
             f, side = fx
-            for lu in confirmed.get(f.id, []):
-                roles = _roles(session, lu, side)
-                if sum(r == "starting" for r in roles.values()) >= 8:  # this side is covered
-                    conf = roles.get(pid, "out")
-                    break
-            for lu in predicted.get(f.id, []):
-                roles = _roles(session, lu, side)
-                if sum(r == "starting" for r in roles.values()) >= 8:
-                    pred = roles.get(pid, "absent")
-                    break
+            confirmed = sides.latest(f.id, side, "confirmed", at)
+            predicted = sides.latest(f.id, side, "predicted", at)
+            conf = confirmed.verdict(pid) if confirmed else None
+            pred = predicted.verdict(pid) if predicted else None
         out.append(
             PlayerCall(
                 player_id=pid,

@@ -34,7 +34,7 @@ export function says(value: string, reason?: string | null): string {
 }
 
 const CONFIRMED: Record<string, string> = {
-  start: "basis",
+  starting: "basis",
   bench: "bank",
   absent: "niet in de selectie",
   not_starting: "niet in de basis",

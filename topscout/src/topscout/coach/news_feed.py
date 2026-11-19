@@ -30,6 +30,8 @@ from sqlalchemy.orm import Session
 
 from topscout.coach import teams
 from topscout.core import models as m
+from topscout.core.lineups import load as load_lineups
+from topscout.core.lineups import side_of
 from topscout.ingest import audit, freshness
 
 OUTSIDE = {"out", "not_in_squad"}
@@ -111,7 +113,7 @@ def feed(
     if not rows:
         return out
     clubs = dict(session.execute(select(m.Club.id, m.Club.short_name)).all())
-    confirmed = audit.lineup_views(session, list(fixtures), "confirmed")
+    lineups = load_lineups(session, list(fixtures))
     by_block: dict[tuple[int, int], list] = {}
     for claim, source, url in rows:
         by_block.setdefault((claim.player_id, claim.fixture_id), []).append((claim, source, url))
@@ -124,9 +126,8 @@ def feed(
             if claim.status != "superseded":
                 latest[(claim.source_id, claim.kind)] = item  # later rows win
         shown = {id(v[0]) for v in latest.values()}
-        side = "home" if f.home_club_id == items[0][0].club_id else "away"
-        views = confirmed.get((fid, side), [])
-        squad_state = audit.lineup_squad(views[-1], pid) if views else None
+        confirmed = lineups.latest(fid, side_of(f, items[0][0].club_id), "confirmed")
+        squad_state = confirmed.verdict(pid) if confirmed else None
         lines = []
         for claim, source, url in latest.values():
             mark = None

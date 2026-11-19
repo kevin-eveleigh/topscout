@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from topscout.coach import teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
+from topscout.core.lineups import ABSENT, BENCH, NOT_IN_XI, NOT_STARTING
 from topscout.notify import captain as captaincy
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
@@ -139,11 +140,14 @@ def _call(c: lineups.PlayerCall) -> str:
         text = "✅ basis"
     elif c.confirmed == "bench":
         text = "🟡 bank"
-    elif c.confirmed == "out":
+    elif c.confirmed == ABSENT:
         text = "❌ niet in de selectie"
+    elif c.confirmed == NOT_STARTING:
+        text = "❌ niet in de basis"  # the lineup lists no bench: he may be on it
     else:
-        pred = {"starting": "basis", "bench": "bank", "absent": "niet in de basis"}.get(
-            c.predicted or ""
+        # A predicted bench is a guess: never "niet in de selectie" (owner, 2026-11-19).
+        pred = {None: None, "starting": "basis", "bench": "bank"}.get(
+            c.predicted, "niet in de basis"
         )
         text = "⏳ nog niet bevestigd" + (f" (verwacht: {pred})" if pred else "")
     if c.availability and c.confirmed != "starting":
@@ -167,11 +171,7 @@ def final_call(session, row, rnd, now):
         advised = {**dict.fromkeys(rec.starters, "xi"), **dict.fromkeys(rec.bench, "bench")}
     calls = lineups.calls(session, rnd, squad, now)
     first = [c for c in calls if c.first_match]
-    later = [
-        c
-        for c in calls
-        if not c.first_match and (c.availability or c.predicted in ("bench", "absent"))
-    ]
+    later = [c for c in calls if not c.first_match and (c.availability or c.predicted in NOT_IN_XI)]
     lines = [
         f"⏰ <b>Nog 30 minuten</b>: deadline speelronde {rnd.number} om {clock(rnd.deadline_at)}."
     ]
@@ -182,9 +182,7 @@ def final_call(session, row, rnd, now):
             note = {"xi": " · advies: basis", "bench": " · advies: bank"}.get(
                 advised.get(c.player_id), ""
             )
-            warn = (
-                " ⚠️" if advised.get(c.player_id) == "xi" and c.confirmed in ("bench", "out") else ""
-            )
+            warn = " ⚠️" if advised.get(c.player_id) == "xi" and c.confirmed in NOT_IN_XI else ""
             lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}{note}{warn}")
     if later:
         lines += ["", "<b>Later dit weekend</b>"]
@@ -231,7 +229,9 @@ def captain(session, row, now):
             f"({match(fixture.id)}, {clock(fixture.kickoff_at)}).\n<i>{which}</i>"
         )
         return text, [[("Open TopScout", app_url("/"))]]
-    why = "op de bank" if call.confirmed == "bench" else "niet in de selectie"
+    why = {BENCH: "op de bank", ABSENT: "niet in de selectie"}.get(
+        call.confirmed, "niet in de basis"
+    )
     lines = [
         f"⚠️ Kapitein <b>{name}</b> speelt niet ({why}). "
         f"Wissel je kapitein vóór {clock(fixture.kickoff_at)}!",

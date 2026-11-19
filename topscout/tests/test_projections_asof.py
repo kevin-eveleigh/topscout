@@ -106,8 +106,10 @@ def test_signals_lineups_odds_and_stats_by_observation_time(session):
     late = lineup(fixture, "confirmed", LATER)
     session.add_all([early, late])
     session.flush()
+    club0 = [w.players[(0, slot)] for slot in pw.STARTERS]  # p among them
     session.add_all([
-        m.LineupPlayer(lineup_id=early.id, side="home", role="starting", player_id=p.id, name="p"),
+        *(m.LineupPlayer(lineup_id=lu.id, side="home", role="starting", player_id=x.id, name="x")
+          for lu in (early, late) for x in club0 if not (lu is late and x is p)),
         m.LineupPlayer(lineup_id=late.id, side="home", role="bench", player_id=p.id, name="p"),
         m.OddsQuote(fixture_id=fixture.id, source="odds-api", market_type="h2h", selection="home",
                     decimal_odds=1.8, fetched_at=EARLIER, provenance="odds_api"),
@@ -119,13 +121,16 @@ def test_signals_lineups_odds_and_stats_by_observation_time(session):
     session.flush()
     inputs = build_inputs(session, w.season, CUTOFF, (4,))
     assert [(s.player_id, s.status) for s in inputs.signals] == [(p.id, "doubtful")]
-    assert [(x.kind, x.role) for x in inputs.lineups] == [("predicted", "starting")]
+    assert [(x.kind, x.verdict(p.id)) for x in inputs.lineups] == [("predicted", "starting")]
     assert [o.decimal_odds for o in inputs.odds] == [1.8]
     assert inputs.club_stats == ()
     # A minute later all of it is known.
     after = build_inputs(session, w.season, LATER, (4,))
     assert {(s.player_id, s.status) for s in after.signals} >= {(p.id, "out"), (q.id, "out")}
-    assert [(x.kind, x.role) for x in after.lineups] == [("confirmed", "bench")]
+    assert [(x.kind, x.verdict(p.id)) for x in after.lineups] == [
+        ("predicted", "starting"),  # every covering version: the model picks (core.lineups)
+        ("confirmed", "bench"),
+    ]
     assert len(after.odds) == 2 and len(after.club_stats) == 1
 
 

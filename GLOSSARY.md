@@ -29,3 +29,13 @@ _Avoid_: multiplier, mult
 **Fit again**:
 A player's expected points for a match as if no injury source held him back.
 _Avoid_: healthy xp, return override
+
+### Lineups
+
+**Covered side**:
+A lineup version that names at least 8 starters for one club, names we could not match to a player included. A version that doesn't cover a side says nothing about it.
+_Avoid_: complete lineup, full XI
+
+**Lineup verdict**:
+What the lineup that counts says about one player for a match: starting, bench, absent (the bench is listed and he is not on it) or not starting (an XI without its bench, which can't prove he is out of the squad). The lineup that counts is the newest confirmed one covering his side, else the newest predicted one.
+_Avoid_: squad state, role, call

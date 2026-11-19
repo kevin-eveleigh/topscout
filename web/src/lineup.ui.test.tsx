@@ -169,6 +169,11 @@ describe("what the lineups said about a player", () => {
     cleanup();
     expect(tags(detail(8, { lineup_notes: [note("confirmed", "absent")] }))).toEqual(["niet in de selectie"]);
     cleanup();
+    // An XI without its bench says he doesn't start, not that he is out of the squad.
+    expect(tags(detail(8, { lineup_notes: [note("confirmed", "not_starting")] }))).toEqual(["niet in de basis"]);
+    cleanup();
+    expect(tags(detail(8, { lineup_notes: [note("predicted", "not_starting")] }))).toEqual(["bank verwacht"]);
+    cleanup();
     expect(tags(detail(8, { lineup_notes: [note("predicted", "absent")] }))).toEqual(["bank verwacht"]);
     cleanup();
     expect(tags(detail(11, { lineup_notes: [note("predicted", "bench")] }))).toEqual([]); // on your bench anyway

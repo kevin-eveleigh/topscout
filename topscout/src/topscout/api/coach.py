@@ -443,7 +443,8 @@ class NewsBlock(BaseModel):
     opponent: str
     home: bool
     kickoff_at: datetime
-    # The confirmed lineup's verdict: start | bench | absent | not_starting; None before.
+    # The confirmed lineup's verdict (core.lineups): starting | bench | absent | not_starting;
+    # None before.
     confirmed: str | None
     clash: bool
     claims: list[NewsClaimLine]

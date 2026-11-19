@@ -161,22 +161,6 @@ def lineup(session, f, kind, at, starters, bench=(), side="home", listed=None):
     return lu
 
 
-def test_a_confirmed_xi_proves_absence_only_with_its_bench(session):
-    world = pw.build(session, played_rounds=4)
-    f = next(x for x in world.fixtures[5] if world.clubs[0].id == x.home_club_id)
-    xi = [world.players[(0, s)] for s in pw.STARTERS]
-    at = f.kickoff_at - timedelta(minutes=40)
-    lineup(session, f, "confirmed", at, xi)
-    (view,) = audit.lineup_views(session, [f.id], "confirmed")[(f.id, "home")]
-    keeper2 = world.players[(0, 1)]
-    assert audit.lineup_squad(view, keeper2.id) == "not_starting"
-    assert audit.lineup_squad(view, xi[0].id) == "start"
-    lineup(session, f, "confirmed", at + timedelta(minutes=5), xi, [world.players[(0, 1)]])
-    views = audit.lineup_views(session, [f.id], "confirmed")[(f.id, "home")]
-    assert audit.lineup_squad(views[-1], keeper2.id) == "bench"
-    assert audit.lineup_squad(views[-1], world.players[(1, 1)].id) == "absent"
-
-
 def news_claim(session, world, source, player, f, value, at, **kw):
     kind = "role" if value in ("start", "bench", "not_in_squad") else "availability"
     c = m.NewsClaim(

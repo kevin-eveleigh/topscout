@@ -152,7 +152,9 @@ def _tuple(value: Sequence | None) -> tuple | None:
 @dataclass(frozen=True)
 class LineupNote:
     """What a club's lineup said about him for a match, as the model used it:
-    `confirmed` or `predicted`, and `starting`, `bench` or `absent`."""
+    `confirmed` or `predicted`, and the lineup's verdict (core.lineups): `starting`,
+    `bench`, `absent` or `not_starting` (runs before 2026-11-19 stored `absent` for both
+    of the last two)."""
 
     text: str  # as stored: "confirmed:bench"
 

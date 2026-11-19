@@ -217,7 +217,9 @@ function tags(p: PlayerLine): { text: string; tone: "amber" | "red" }[] {
     (p.lineup_notes ?? []).some((n) => n.kind === kind && roles.includes(n.role));
   if (said("confirmed", "bench")) out.push({ text: "op de bank", tone: "amber" });
   else if (said("confirmed", "absent")) out.push({ text: "niet in de selectie", tone: "red" });
-  else if (said("predicted", "bench", "absent") && p.role === "xi")
+  // An XI without its bench: he may still be on it (owner, 2026-11-19).
+  else if (said("confirmed", "not_starting")) out.push({ text: "niet in de basis", tone: "amber" });
+  else if (said("predicted", "bench", "absent", "not_starting") && p.role === "xi")
     out.push({ text: "bank verwacht", tone: "amber" });
   const fixtures = p.fixtures ?? [];
   if (fixtures.length > 1) out.push({ text: "2 wedstrijden", tone: "amber" });
@@ -226,7 +228,7 @@ function tags(p: PlayerLine): { text: string; tone: "amber" | "red" }[] {
 }
 
 const LINEUP_ROLE: Record<string, string> = {
-  starting: "basis", bench: "bank", absent: "niet in de selectie",
+  starting: "basis", bench: "bank", absent: "niet in de selectie", not_starting: "niet in de basis",
 };
 
 function lineupNote(notes: NonNullable<PlayerLine["lineup_notes"]>): string {

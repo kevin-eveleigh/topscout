@@ -39,11 +39,11 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from topscout.core.availability import effective
+from topscout.core.lineups import BENCH, STARTING, Lineups
 from topscout.projections.asof import (
     AppearanceRow,
     FixtureRow,
     FoldInputs,
-    LineupEntry,
     Listing,
     Signal,
 )
@@ -623,28 +623,7 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
 
     # 5. Availability and lineups known at the cutoff.
     availability = _latest_availability(inputs)
-    lineups: dict[int, dict[str, list[LineupEntry]]] = defaultdict(lambda: defaultdict(list))
-    for e in inputs.lineups:
-        lineups[e.fixture_id][e.source].append(e)
-
-    def lineup_view(f: FixtureRow, club: int) -> tuple[str, dict[int, str]] | None:
-        """The most authoritative lineup covering this club: confirmed before predicted,
-        then the most recent. None when no lineup names at least 8 of its starters."""
-        best = None
-        for source in sorted(lineups.get(f.id, {})):
-            entries = lineups[f.id][source]
-            mine = {
-                e.player_id: e.role
-                for e in entries
-                if pool.get(e.player_id) and pool[e.player_id].club_id == club
-            }
-            if sum(r == "starting" for r in mine.values()) < 8:
-                continue
-            kind, seen = entries[0].kind, entries[0].observed_at
-            rank = (kind == "confirmed", seen)
-            if best is None or rank > best[0]:
-                best = (rank, kind, mine)
-        return (best[1], best[2]) if best else None
+    lineups = Lineups(inputs.lineups)
 
     targets = set(inputs.target_rounds)
     round_fixtures: dict[int, list[FixtureRow]] = defaultdict(list)
@@ -696,20 +675,20 @@ def project(inputs: FoldInputs, params: Params | None = None) -> list[Projection
                 if club not in (f.home_club_id, f.away_club_id):
                     continue
                 ps, pb = base_start, base_sub
-                view = lineup_view(f, club)
-                note = None
-                if view and view[0] == "confirmed":
-                    role = view[1].get(pid)
+                side = "home" if club == f.home_club_id else "away"
+                view = lineups.counting(f.id, side, as_of)
+                verdict = view.verdict(pid) if view else None
+                note = LineupNote.of(view.kind, verdict) if view else None
+                if view and view.kind == "confirmed":
+                    # absent and not_starting alike: no start, no sub (owner, 2026-11-19)
                     ps, pb = (
                         (1.0, 0.0)
-                        if role == "starting"
-                        else ((0.0, params.confirmed_bench_sub) if role == "bench" else (0.0, 0.0))
+                        if verdict == STARTING
+                        else ((0.0, params.confirmed_bench_sub) if verdict == BENCH else (0.0, 0.0))
                     )
-                    note = LineupNote.of("confirmed", role or "absent")
                 else:
                     if view:
-                        ps, pb = predicted(ps, pb, view[1].get(pid), params)
-                        note = LineupNote.of("predicted", view[1].get(pid) or "absent")
+                        ps, pb = predicted(ps, pb, verdict, params)
                     avail = _availability(availability.get(pid), f.kickoff_at, as_of, params)
                     ps, pb = ps * avail, pb * avail
                 mult = multipliers(club, f)

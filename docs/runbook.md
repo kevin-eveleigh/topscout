@@ -218,7 +218,8 @@ deadline, until his own match kicks off. As soon as a confirmed lineup of the ca
 match is parsed (sportsgambler's from the box or Scorito's from the agent, whichever
 comes first) and that match hasn't kicked off, each user whose captain plays in it gets
 one message: "✅ Kapitein X staat in de basis", or "⚠️ Kapitein X speelt niet (op de
-bank / niet in de selectie). Wissel je kapitein vóór HH:MM!" with the best one or two of
+bank / niet in de selectie, or niet in de basis when the lineup lists no bench). Wissel je
+kapitein vóór HH:MM!" with the best one or two of
 their XI whose match hasn't started (`notify/captain.py`). The captain checked is the one
 of the user's own lineup: entered in TopScout ("Jouw opstelling", whenever) or synced
 after the deadline, the newer of the two; else TopScout's advised captain. The message
