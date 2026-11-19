@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import html
-import json
 import logging
 import secrets
 from dataclasses import dataclass
@@ -173,11 +172,3 @@ def set_webhook(url: str, client=None) -> dict:
         timeout=15,
     )
     return res.json()
-
-
-def parse_json(text: str) -> dict | None:
-    try:
-        value = json.loads(text)
-    except ValueError:
-        return None
-    return value if isinstance(value, dict) else None

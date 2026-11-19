@@ -463,9 +463,7 @@ def _refresh(now: datetime) -> None:
 def queue_recommendations(session, season_id: int) -> int:
     ids = recommend.teams_to_recommend(session, season_id)
     for team_id in ids:
-        args = {"team_id": team_id}
-        if not jobs.queued(session, "recommend_team", args):
-            jobs.defer(session, "solve", "recommend_team", args, lock=f"team-{team_id}")
+        teams.queue_advice(session, team_id)
     return len(ids)
 
 

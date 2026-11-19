@@ -38,12 +38,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def queue_recommendation(session: Session, team_id: int) -> None:
-    args = {"team_id": team_id}
-    if not jobs.queued(session, "recommend_team", args):
-        jobs.defer(session, "solve", "recommend_team", args, lock=f"team-{team_id}")
-
-
 # --- who you are ---------------------------------------------------------------------------
 
 
@@ -663,9 +657,7 @@ def _apply_sync(user_id: int, payload: dict[str, Any], via: str) -> SyncOut:
     error = None
     with session_scope() as session:
         try:
-            result = sync.apply(session, user_id, payload, via, now)
-            team = session.get(m.Team, session.get(m.TeamSync, result.sync_id).team_id)
-            queue_recommendation(session, team.id)
+            result = sync.apply(session, user_id, payload, via, now)  # queues a re-solve
         except sync.SyncError as exc:  # the upload stays recorded with its error
             error = str(exc)
     if error:
@@ -777,8 +769,7 @@ def set_squad(body: SquadIn, user: Viewer = Depends(current_user)) -> Week:
     now = _now()
     try:
         with session_scope() as session:
-            roster, _ = selection.set_squad(session, user.id, body.player_ids, now)
-            queue_recommendation(session, roster.team_id)
+            selection.set_squad(session, user.id, body.player_ids, now)  # queues a re-solve
             return Week(**week_view(session, user.id, now))
     except sync.SyncError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -867,11 +858,10 @@ def save_screenshots(body: ScreenshotSaveIn, user: Viewer = Depends(current_user
     now = _now()
     try:
         with session_scope() as session:
-            roster = screenshot.save(
+            screenshot.save(  # queues a re-solve
                 session, user.id, body.player_ids, body.round, body.xi, body.bench,
                 body.captain_player_id, now,
             )  # fmt: skip
-            queue_recommendation(session, roster.team_id)
             return Week(**week_view(session, user.id, now))
     except (sync.SyncError, lineup.LineupError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -897,12 +887,10 @@ def set_golden_subs(body: GoldenSubsIn, user: Viewer = Depends(current_user)) ->
         )
         if team is None:
             raise HTTPException(404, "Geen team voor deze speelronde.")
-        count = teams.ruleset_for(session, team.season_id).half_for(rnd.number).golden_subs.count
-        if body.used > count:
-            raise HTTPException(422, f"Je hebt maar {count} gouden wissels per seizoenshelft.")
-        team.golden_subs_used = body.used
-        team.golden_subs_used_round = rnd.number
-        queue_recommendation(session, team.id)
+        try:
+            teams.say_golden_subs_used(session, team, body.used, rnd)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         session.flush()
         return Week(**week_view(session, user.id, now))
 
@@ -1048,10 +1036,9 @@ def golden_sub_done(body: DoneIn, user: Viewer = Depends(current_user)) -> Week:
     now = _now()
     with session_scope() as session:
         try:
-            team = _calc(lambda: calculator.record(session, user.id, now, body.outs, body.ins))
+            _calc(lambda: calculator.record(session, user.id, now, body.outs, body.ins))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        queue_recommendation(session, team.id)
         return Week(**week_view(session, user.id, now))
 
 

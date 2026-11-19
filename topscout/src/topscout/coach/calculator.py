@@ -444,8 +444,7 @@ def record(session: Session, user_id: int, now: datetime, outs: list[int], ins: 
     teams.commit_roster(
         session, ctx.team, final, source="transfer", effective_round=ctx.rnd.number, now=now
     )
-    ctx.team.golden_subs_used = (ctx.used or 0) + len(outs)
-    ctx.team.golden_subs_used_round = ctx.rnd.number
+    teams.say_golden_subs_used(session, ctx.team, (ctx.used or 0) + len(outs), ctx.rnd)
     session.flush()
     return ctx.team
 

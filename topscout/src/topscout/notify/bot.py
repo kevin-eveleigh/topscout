@@ -4,7 +4,6 @@ back in the webhook response (or None).
 - `/start <code>`: link this chat to the user who asked for the code in the web app.
 - `/week` (or `/advies`): this round's advice and whether it's synced.
 - `/stop`: unlink this chat.
-- A pasted sync payload (JSON): for friends who copied it on a phone browser.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from topscout.coach import sync, teams
+from topscout.coach import teams
 from topscout.coach.recommend import latest
 from topscout.core import models as m
 from topscout.notify import telegram
@@ -65,16 +64,6 @@ def handle(session: Session, update: dict[str, Any], now: datetime) -> dict[str,
         return _reply(chat_id, "Ontkoppeld. Je krijgt geen berichten meer.")
     if text.startswith(("/week", "/advies", "/lineup")):
         return _reply(chat_id, *_week(session, user.id, now))
-    if text.startswith("{"):
-        payload = telegram.parse_json(text)
-        if payload is None:
-            return _reply(chat_id, "Dat is geen geldige JSON.")
-        try:
-            result = sync.apply(session, user.id, payload, "telegram", now)
-        except sync.SyncError as exc:
-            return _reply(chat_id, f"Niet gelukt: {telegram.esc(exc)}")
-        state = "voorlopig (voor de deadline)" if result.status == "submitted" else "definitief"
-        return _reply(chat_id, f"Opstelling voor speelronde {result.round} ontvangen: {state}.")
     return _reply(chat_id, HELP)
 
 

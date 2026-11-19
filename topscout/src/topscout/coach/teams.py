@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from engine.pool import Player, Pool
 from engine.ruleset import Ruleset, load_ruleset
+from topscout.core import jobs
 from topscout.core import models as m
 from topscout.projections.backtest import market_at
 from topscout.projections.pool import run_xp
@@ -90,6 +91,26 @@ def roster_players(session: Session, roster_id: int) -> list[int]:
     )
 
 
+def queue_advice(session: Session, team_id: int) -> None:
+    """A fresh recommendation for this team, solved by the worker (`recommend_team`). One
+    waiting job a team is enough: the same run and roster give the same answer."""
+    args = {"team_id": team_id}
+    if not jobs.queued(session, "recommend_team", args):
+        jobs.defer(session, "solve", "recommend_team", args, lock=f"team-{team_id}")
+
+
+def say_golden_subs_used(session: Session, team: m.Team, used: int, rnd: m.Round) -> None:
+    """The golden subs the user says are used in this round's half (the web's count, or
+    "Ik heb dit gedaan"); a sync showing more still wins (`golden_subs_used`). Raises
+    ValueError above the half's allowance."""
+    count = ruleset_for(session, team.season_id).half_for(rnd.number).golden_subs.count
+    if used > count:
+        raise ValueError(f"Je hebt maar {count} gouden wissels per seizoenshelft.")
+    team.golden_subs_used = used
+    team.golden_subs_used_round = rnd.number
+    queue_advice(session, team.id)
+
+
 def commit_roster(
     session: Session,
     team: m.Team,
@@ -102,9 +123,12 @@ def commit_roster(
     golden_subs_used: int | None = None,
 ) -> tuple[m.TeamRoster, bool]:
     """The team's roster holding these players: the current one when it already does,
-    else a new version. Returns (roster, created)."""
+    else a new version. Returns (roster, created). Every way a squad changes (a sync, the
+    picker, a screenshot, "Ik heb dit gedaan", the CLI) comes through here, so this is
+    where a fresh advice is queued."""
     ids = sorted(set(player_ids))
     current = current_roster(session, team.id)
+    queue_advice(session, team.id)
     if current is not None and roster_players(session, current.id) == ids:
         if golden_subs_used is not None and current.golden_subs_used != golden_subs_used:
             current.golden_subs_used = golden_subs_used
