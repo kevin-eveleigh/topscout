@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy import update as sql_update
 
 from topscout import mail
 from topscout.coach import selection
@@ -495,3 +496,25 @@ def test_pausing_a_source_drops_its_statements_without_news(session, monkeypatch
     tasks.tick(t0 + timedelta(hours=1, minutes=1))
     changes = session.scalars(select(m.AvailabilityChange.player_id)).all()
     assert changes == [also]
+
+
+def test_last_seasons_statements_stop_counting_without_news(session):
+    """A season starts clean (owner, 2026-11-19): a player last season's list left out
+    counts as fit, as in the projections, and nobody is told he is fit again."""
+    world = cw.build(session)
+    linked_user(session, world)
+    owned = cw.squad_ids(world)[0]
+    t0 = world.rounds[5].deadline_at - timedelta(days=6)
+    signal(session, world, owned, "out", "blessuresenschorsingen", t0 - timedelta(days=1))
+    tasks.tick(t0)  # the first run only seeds the state
+    last = m.Season(
+        slug="2025-26", name="Eredivisie 2025-26", year_start=2025, provenance="scorito"
+    )
+    session.add(last)
+    session.flush()
+    session.execute(sql_update(m.AvailabilitySignal).values(season_id=last.id))
+    session.commit()
+    tasks.tick(t0 + timedelta(minutes=1))
+    assert [t for t in texts() if "weer fit" in t] == []
+    states = {s.player_id: s.status for s in session.scalars(select(m.AvailabilityState))}
+    assert states[owned] == "available"

@@ -278,15 +278,10 @@ def plan_captain_news(session: Session, now: datetime) -> int:
 # --- availability ------------------------------------------------------------------------
 
 
-def effective_statements(session: Session) -> dict[int, m.AvailabilitySignal]:
-    """Per player, the statement that counts (`core.availability`, the model's rule).
-    A paused source's statements don't count, as in live runs."""
-    S = m.AvailabilitySignal
-    signals = session.scalars(
-        select(S)
-        .where(S.player_id.is_not(None), S.source.not_in(sorted(settings().paused)))
-        .order_by(S.observed_at, S.id)
-    ).all()
+def effective_statements(session: Session, season_id: int) -> dict[int, m.AvailabilitySignal]:
+    """Per player, the statement that counts (`core.availability`, the model's rule, on
+    the model's input: this season's statements, the paused sources left out)."""
+    signals = availability.statements(session, season_id, ignore=settings().paused)
     A, F = m.Appearance, m.Fixture
     last_played = dict(
         session.execute(
@@ -299,10 +294,11 @@ def effective_statements(session: Session) -> dict[int, m.AvailabilitySignal]:
     return availability.effective((_Listed(s) for s in signals), last_played)
 
 
-def _source_of(session: Session, signal_id: int) -> str | None:
-    return session.scalar(
-        select(m.AvailabilitySignal.source).where(m.AvailabilitySignal.id == signal_id)
-    )
+def _stopped_counting(session: Session, signal_id: int, season_id: int) -> bool:
+    """Whether a statement no longer counts though nobody said anything new: its source
+    is paused (2026-11-18: 30 fcupdate-only players), or it is last season's."""
+    row = session.get(m.AvailabilitySignal, signal_id)
+    return row is None or row.source in settings().paused or row.season_id != season_id
 
 
 class _Listed:
@@ -324,22 +320,24 @@ def detect_availability(session: Session, now: datetime) -> int:
     - No statement counts any more (every source stopped listing him, or a match he
       played voided them): he is available.
     - A different status: news."""
+    season = teams.current_season(session, now)
+    if season is None:
+        return 0
     current = {s.player_id: s for s in session.scalars(select(m.AvailabilityState))}
     seeding = not current
-    standing = {pid: x.row for pid, x in effective_statements(session).items()}
+    standing = {pid: x.row for pid, x in effective_statements(session, season.id).items()}
     changes = 0
     for pid in sorted(set(standing) | set(current)):
         row = standing.get(pid)
         status = row.status if row is not None else "available"
         state = current.get(pid)
         previous = state.status if state is not None else None
-        # Pausing the source his state came from changes it without anyone saying
-        # anything new (2026-11-18: 30 fcupdate-only players): no news.
-        paused = (
+        # A statement that stopped counting without anyone saying anything new: no news.
+        quiet = (
             state is not None
             and state.signal_id is not None
             and previous != status
-            and _source_of(session, state.signal_id) in settings().paused
+            and _stopped_counting(session, state.signal_id, season.id)
         )
         changed_at = row.observed_at if row is not None else now
         if state is None:
@@ -353,7 +351,7 @@ def detect_availability(session: Session, now: datetime) -> int:
         state.signal_id = row.id if row is not None else None
         first_seen = previous is None
         news = (previous != status) and not (first_seen and (seeding or status == "available"))
-        if not news or paused:
+        if not news or quiet:
             continue
         session.add(
             m.AvailabilityChange(

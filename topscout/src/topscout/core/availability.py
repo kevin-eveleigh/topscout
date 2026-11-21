@@ -18,9 +18,14 @@ Owner, 2026-09-25, after the first look at the live sources (slice 6):
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import date, datetime
 from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from topscout.core import models as m
 
 SOURCE_PRIORITY = ("blessuresenschorsingen", "fcupdate")
 NO_LONGER_LISTED = "no longer listed"
@@ -72,3 +77,24 @@ def effective[S: Statement](
         if cur is None or _rank(s.source) < _rank(cur.source):
             best[pid] = s
     return best
+
+
+def statements(
+    session: Session,
+    season_id: int,
+    *,
+    until: datetime | None = None,
+    ignore: Collection[str] = (),
+) -> list[m.AvailabilitySignal]:
+    """A season's statements about matched players, in the order they were observed: the
+    one input of `effective` that the projection model and the alerts share. Observed by
+    `until` (None: all); sources in `ignore` left out (the paused ones: a list nobody
+    reads can't take a player off it). Last season's statements don't count: a season
+    starts clean (owner, 2026-11-19)."""
+    S = m.AvailabilitySignal
+    stmt = select(S).where(
+        S.season_id == season_id, S.player_id.is_not(None), S.source.not_in(sorted(ignore))
+    )
+    if until is not None:
+        stmt = stmt.where(S.observed_at <= until)
+    return list(session.scalars(stmt.order_by(S.observed_at, S.id)))

@@ -26,6 +26,7 @@ from datetime import date, datetime
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from topscout.core import availability
 from topscout.core import models as m
 from topscout.core.availability import NO_LONGER_LISTED
 from topscout.core.lineups import Side, load_sides
@@ -272,7 +273,6 @@ def build_inputs(
         for a, season_id, kickoff, xg, xa in rows
     )
 
-    S = m.AvailabilitySignal
     signals = tuple(
         Signal(
             r.player_id,
@@ -283,12 +283,7 @@ def build_inputs(
             r.observed_at,
             r.detail != NO_LONGER_LISTED,
         )
-        for r in session.execute(
-            select(S)
-            .where(S.season_id == season.id, S.player_id.is_not(None), S.observed_at <= as_of)
-            .where(S.source.not_in(sorted(ignore_sources)))
-            .order_by(S.observed_at, S.id)
-        ).scalars()
+        for r in availability.statements(session, season.id, until=as_of, ignore=ignore_sources)
     )
 
     # Only the projected rounds' matches: the model reads no other lineup.
