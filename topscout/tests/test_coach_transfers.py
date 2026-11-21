@@ -22,6 +22,13 @@ def setup(session, squad=None):
     return world, team, run, now
 
 
+def card(session, world, advice, now):
+    """The golden-sub card Deze week shows for the user's team in round 5."""
+    team = session.scalar(select(m.Team).where(m.Team.season_id == world.season.id))
+    roster = teams.current_roster(session, team.id)
+    return golden_sub_card.view(session, team, roster, world.rounds[5], advice, now)
+
+
 def test_a_player_who_left_the_market_is_swapped_out(session, monkeypatch):
     asked = []
     solve = transfers.transfer_options
@@ -91,14 +98,14 @@ def test_an_injured_player_in_a_swap_carries_what_the_model_assumes(session):
     session.flush()
     swap = {"round": 6, "out": injured, "in": other}
     later = {"round": 6, "out": fine, "in": other}
-    shaped = golden_sub_card.shown(session, {
+    shaped = card(session, world, {
         "subs_left": 2, "subs_used_known": True, "bonus": 250, "status": "optimal",
         "gain_points": 40.0, "swaps": [swap],
         "options": [
             {"status": "optimal", "gain_points": 40.0, "swaps": [swap]},
             {"status": "optimal", "gain_points": 12.0, "swaps": [later]},
         ],
-    }, now, world.season.id)  # fmt: skip
+    }, now)  # fmt: skip
     first, second = shaped["options"]
     assert first["swaps"][0]["out"]["availability"] == {
         "status": "out",
@@ -121,10 +128,10 @@ def test_a_recommendation_stored_before_the_options_shows_its_one_plan(session):
         "gain_points": 30.0,
         "swaps": [swap],
     }
-    shaped = golden_sub_card.shown(session, old, now, world.season.id)
+    shaped = card(session, world, old, now)
     assert [o["gain_points"] for o in shaped["options"]] == [30.0]
     keep = {**old, "gain_points": 0.0, "swaps": []}
-    assert golden_sub_card.shown(session, keep, now, world.season.id)["options"] == []
+    assert card(session, world, keep, now)["options"] == []
 
 
 def test_no_subs_left_means_no_advice_to_swap(session):
@@ -133,7 +140,7 @@ def test_no_subs_left_means_no_advice_to_swap(session):
     roster.golden_subs_used = 2
     advice = transfers.advise(session, team, world.rounds[5], run)
     assert advice["status"] == "no_subs_left" and advice["swaps"] == []
-    assert golden_sub_card.shown(session, advice, run.as_of, world.season.id)["options"] == []
+    assert card(session, world, advice, run.as_of)["options"] == []
 
 
 def test_free_rounds_get_no_golden_sub_advice(session):
@@ -171,23 +178,11 @@ def test_one_sub_said_used_leaves_one_and_only_plans_that_fit(session):
         ],
     }
     stored = {"subs_left": 2, "subs_used_known": False, "bonus": 250, **two, "options": [two, one]}
-    shown = golden_sub_card.against_subs_used(
-        session,
-        team,
-        roster,
-        world.rounds[5],
-        golden_sub_card.shown(session, stored, now, world.season.id),
-    )
+    shown = golden_sub_card.view(session, team, roster, world.rounds[5], stored, now)
     assert shown["count"] == 2 and shown["subs_left"] == 1 and shown["subs_used_known"]
     assert shown["recomputing"] and shown["options"] == []
     stored = {**stored, "subs_left": 1, **one, "options": [one]}
-    shown = golden_sub_card.against_subs_used(
-        session,
-        team,
-        roster,
-        world.rounds[5],
-        golden_sub_card.shown(session, stored, now, world.season.id),
-    )
+    shown = golden_sub_card.view(session, team, roster, world.rounds[5], stored, now)
     assert not shown["recomputing"] and [o["gain_points"] for o in shown["options"]] == [20.0]
 
 

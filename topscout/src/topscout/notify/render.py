@@ -156,10 +156,9 @@ def _call(c: lineups.PlayerCall) -> str:
 
 
 def final_call(session, row, rnd, now):
-    """T-30: for each of the user's players in the first match(es), starting / bench / out
-    from the confirmed lineups, next to what the advice had him as; later matches get
-    their predicted role and injuries. TopScout doesn't know the lineup the user fielded
-    (it tracks the squad only), so warnings are about the advice."""
+    """T-30: for each of the user's players in the first match(es), the confirmed lineup's
+    verdict (core.lineups) next to what the advice had him as; later matches get their
+    predicted role and injuries. The ⚠️ marks a player the advice starts who won't."""
     team = _team(session, row.user_id, rnd.season_id)
     roster = teams.current_roster(session, team.id) if team else None
     if roster is None:

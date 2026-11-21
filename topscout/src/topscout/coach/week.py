@@ -90,7 +90,6 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
     sel = round_selection.of(session, team.id, rnd.id) if rnd else None
     rec = latest(session, team.id, rnd.id) if rnd else None
     if rec is not None:
-        transfer = golden_sub_card.shown(session, rec.detail.get("transfer"), now, team.season_id)
         run = session.get(m.ProjectionRun, rec.checked_run_id) if rec.checked_run_id else None
         role = round_selection.advice_roles(rec)
         extra = labels.players(
@@ -128,7 +127,9 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
             or sel.seen_recommendation_id != rec.id,
             "players": sorted(lines, key=_order),
             "prediction": labels.prediction(session, rec.prediction),
-            "transfer": golden_sub_card.against_subs_used(session, team, roster, rnd, transfer),
+            "transfer": golden_sub_card.view(
+                session, team, roster, rnd, rec.detail.get("transfer"), now
+            ),
         }
     if sel is not None and sel.status != "recommended":
         slots = round_selection.roles(session, sel)
@@ -213,9 +214,7 @@ def _availability(session, squad, info, now) -> list[dict]:
             continue
         out.append({
             "player_id": s.player_id, "name": info.get(s.player_id, {}).get("name", "?"),
-            "club": info.get(s.player_id, {}).get("club"),
-            "status": s.status, "reason": s.reason,
-            "expected_return": s.expected_return.isoformat() if s.expected_return else None,
+            "club": info.get(s.player_id, {}).get("club"), **labels.availability(s),
             "changed_at": s.changed_at,
         })  # fmt: skip
     return sorted(out, key=lambda a: ({"out": 0, "doubtful": 1}.get(a["status"], 2), a["name"]))

@@ -69,3 +69,15 @@ def prediction(session: Session, pred: dict | None) -> dict | None:
         "p_exact": pred.get("p_exact"),
         "expected_points": pred.get("expected_points"),
     }
+
+
+def availability(state: m.AvailabilityState | None) -> dict | None:
+    """How a player's availability shows on a card (Deze week, the golden-sub plans):
+    status, reason and expected return. None without a state."""
+    if state is None:
+        return None
+    return {
+        "status": state.status,
+        "reason": state.reason,
+        "expected_return": state.expected_return.isoformat() if state.expected_return else None,
+    }
