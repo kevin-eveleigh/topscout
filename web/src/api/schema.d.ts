@@ -1337,6 +1337,11 @@ export interface components {
         /** Prefs */
         Prefs: {
             /**
+             * Advice Changes
+             * @default true
+             */
+            advice_changes: boolean;
+            /**
              * Availability
              * @default true
              */

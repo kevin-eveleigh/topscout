@@ -18,6 +18,10 @@ deadline.
   Scorito's, whichever comes first) covers the side of a user's captain and his match
   hasn't kicked off: whether he starts, and if not whom to switch to (`notify.captain`).
   Once per user, round and match; a lineup that only shows after kickoff plans nothing.
+- **Advice changed:** before the deadline, when the advice the user last had (the last
+  message that showed it, or the Week page when they looked later) changed materially
+  (`coach.recommend.advice_change`): once per new advice, 20 minutes after it, so a flip
+  settles first. Nothing once the T-30 alert is near: that alert shows the change.
 - **Captain early warning** (slice 7, `notify.news`): after the deadline and before the
   captain's confirmed lineup, a trusted source's report that he is out, on the bench
   or out of the squad: once per user, captain and match, plus at most one correction.
@@ -32,7 +36,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from topscout.coach import teams
+from topscout.coach import recommend, round_selection, teams
 from topscout.core import alerts, availability
 from topscout.core import models as m
 from topscout.core.lineups import load as load_lineups
@@ -46,6 +50,9 @@ FINAL_CALL = timedelta(minutes=30)
 PLAN_AHEAD = timedelta(days=8)
 MOVED_RECENT = timedelta(hours=6)
 CAPTAIN_AHEAD = timedelta(hours=2)  # confirmed lineups come 10-60 minutes before kickoff
+ADVICE_SETTLE = timedelta(minutes=20)  # re-solves follow the 10-minute projection runs
+ADVICE_LAST = FINAL_CALL + timedelta(minutes=15)  # later than this, the T-30 alert tells it
+ADVICE_KINDS = ("nudge", "advice")  # the messages that show the advice
 
 
 def nudge_time(deadline: datetime) -> datetime:
@@ -148,6 +155,77 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
         for user_id, channel in audience(session, rnd.season_id, "deadline_moves"):
             key = channel_key(f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}", channel)
             added += outbox.enqueue(session, key, "moved", user_id, now, now, context, channel)
+    return added
+
+
+# --- the advice changed (2026-11-21) -------------------------------------------------------
+
+
+def told_advice(session: Session, team: m.Team, rnd: m.Round) -> m.Recommendation | None:
+    """The advice the user last had for this round: the one the last message that showed
+    it carried (the Friday message, an advice-changed message, any channel), or the one
+    the Week page showed when that is newer. None when no message showed this round's
+    advice: then there is nothing to say changed."""
+    N, R = m.Notification, m.Recommendation
+    msg = session.scalars(
+        select(N)
+        .where(
+            N.user_id == team.user_id,
+            N.kind.in_(ADVICE_KINDS),
+            N.sent_at.is_not(None),
+            N.context["round_id"].as_integer() == rnd.id,
+        )
+        .order_by(N.sent_at.desc(), N.id.desc())
+        .limit(1)
+    ).first()
+    if msg is None:
+        return None
+    if msg.context.get("advice_id"):
+        told = session.get(R, msg.context["advice_id"])
+    else:  # messages from before 2026-11-21 don't say: the newest advice when it was sent
+        told = session.scalars(
+            select(R)
+            .where(R.team_id == team.id, R.round_id == rnd.id, R.created_at <= msg.sent_at)
+            .order_by(R.created_at.desc(), R.id.desc())
+            .limit(1)
+        ).first()
+    sel = round_selection.of(session, team.id, rnd.id)
+    seen = (
+        session.get(R, sel.seen_recommendation_id) if sel and sel.seen_recommendation_id else None
+    )
+    if seen is not None and (
+        told is None or (seen.created_at, seen.id) > (told.created_at, told.id)
+    ):
+        return seen
+    return told
+
+
+def plan_advice_changes(session: Session, now: datetime) -> int:
+    rnd = teams.next_round(session, now)
+    if rnd is None or now >= rnd.deadline_at - ADVICE_LAST:
+        return 0
+    channels: dict[int, list[str]] = {}
+    for user_id, channel in audience(session, rnd.season_id, "advice_changes"):
+        channels.setdefault(user_id, []).append(channel)
+    added = 0
+    for user_id, reach in channels.items():
+        team = session.scalar(
+            select(m.Team).where(m.Team.user_id == user_id, m.Team.season_id == rnd.season_id)
+        )
+        told = told_advice(session, team, rnd) if team else None
+        current = recommend.latest(session, team.id, rnd.id) if told else None
+        if current is None or current.id == told.id:
+            continue
+        if recommend.advice_change(told, current) is None:
+            continue
+        due = max(current.created_at + ADVICE_SETTLE, now)
+        if due > rnd.deadline_at - ADVICE_LAST:
+            continue  # the T-30 alert shows it
+        context = {"round_id": rnd.id, "round": rnd.number, "deadline": rnd.deadline_at.isoformat(),
+                   "from_id": told.id, "advice_id": current.id}  # fmt: skip
+        for channel in reach:
+            key = channel_key(f"advice:{user_id}:{rnd.id}:{current.id}", channel)
+            added += outbox.enqueue(session, key, "advice", user_id, due, now, context, channel)
     return added
 
 

@@ -1053,6 +1053,8 @@ class Prefs(BaseModel):
     captain: bool = True
     # The captain early warning from trusted news sources (slice 7).
     captain_news: bool = True
+    # The advice you were sent changed before the deadline (2026-11-21).
+    advice_changes: bool = True
     email: bool = False  # the messages above by email too (Telegram: once linked)
 
 
@@ -1082,6 +1084,7 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
         deadline_moves=True,
         captain=True,
         captain_news=True,
+        advice_changes=True,
         email=False,
     )
     return SettingsOut(
@@ -1096,6 +1099,7 @@ def _settings(session: Session, user_id: int) -> SettingsOut:
             deadline_moves=pref.deadline_moves,
             captain=pref.captain,
             captain_news=pref.captain_news,
+            advice_changes=pref.advice_changes,
             email=pref.email,
         ),
         news=newsfeed.visible_to(session, user_id),

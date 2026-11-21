@@ -944,6 +944,8 @@ class NotificationPref(Base):
     captain: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     # The captain early warning from trusted news sources (slice 7), its own switch.
     captain_news: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    # The advice you were sent changed materially before the deadline (2026-11-21).
+    advice_changes: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     # The channels: Telegram once linked, email when switched on here (off by default).
     email: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 

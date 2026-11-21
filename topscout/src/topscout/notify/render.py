@@ -9,15 +9,16 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import teams
-from topscout.coach.recommend import latest
+from topscout.coach import round_selection, teams
+from topscout.coach.recommend import AdviceChange, advice_change, latest
 from topscout.core import models as m
 from topscout.core.lineups import ABSENT, BENCH, NOT_IN_XI, NOT_STARTING
 from topscout.notify import captain as captaincy
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
-from topscout.notify.plan import AMS, FINAL_CALL
+from topscout.notify.plan import AMS, FINAL_CALL, told_advice
 from topscout.notify.telegram import esc
+from topscout.projections.explanation import Explanation
 from topscout.settings import settings
 
 SCORITO_URL = "https://www.scorito.com/"
@@ -42,7 +43,7 @@ def app_url(path: str = "/") -> str:
 
 def render(session: Session, row: m.Notification, now: datetime):
     """(text, buttons) to send, or a reason to cancel."""
-    if row.kind in ("nudge", "final", "moved"):
+    if row.kind in ("nudge", "final", "moved", "advice"):
         rnd = session.get(m.Round, row.context["round_id"])
         if rnd is None or rnd.deadline_at is None:
             return "round_gone"
@@ -52,9 +53,9 @@ def render(session: Session, row: m.Notification, now: datetime):
             return "too_late"
         if row.kind == "nudge" and rnd.deadline_at - now < FINAL_CALL:
             return "too_late"
-        return {"nudge": nudge, "final": final_call, "moved": moved}[row.kind](
-            session, row, rnd, now
-        )
+        return {"nudge": nudge, "final": final_call, "moved": moved, "advice": advice_changed}[
+            row.kind
+        ](session, row, rnd, now)
     if row.kind == "avail":
         return availability(session, row, now)
     if row.kind == "captain":
@@ -127,11 +128,124 @@ def nudge(session, row, rnd, now):
     if team is None:
         return "no_team"
     rec = latest(session, team.id, rnd.id)
+    _showed(row, rec)
     lines = [f"<b>Speelronde {rnd.number}</b>: deadline {when(rnd.deadline_at)}.", ""]
     lines += _advice_lines(session, rec)
     if rec is not None and rec.status == "ok":
         lines += ["", *lineup_lines(session, rec, now)]
     lines += ["", "Zet je opstelling in Scorito."]
+    return "\n".join(lines), lineup_buttons()
+
+
+def _showed(row: m.Notification, rec: m.Recommendation | None) -> None:
+    """Remember which advice a message showed: the next change is measured from it."""
+    if rec is not None:
+        row.context = {**row.context, "advice_id": rec.id}
+
+
+def _points(x: float | None) -> str:
+    return "?" if x is None else f"{x:.1f}".replace(".", ",")
+
+
+def _why_out(entry: dict | None) -> str | None:
+    """Why a player left the XI, from the advice's own explanation: what a lineup said,
+    else his availability."""
+    e = Explanation.of_advice(entry)
+    for note in e.notes:
+        if note.role == "starting":
+            continue
+        if note.kind == "predicted":  # a guess: never "niet in de selectie" (2026-11-19)
+            return "verwachte opstelling: " + ("bank" if note.role == BENCH else "niet in de basis")
+        return {BENCH: "op de bank", ABSENT: "niet in de selectie"}.get(
+            note.role, "niet in de basis"
+        )
+    if e.availability and e.availability != "available":
+        return STATUS.get(e.availability, e.availability)
+    return None
+
+
+def change_lines(
+    session: Session, change: AdviceChange, was: m.Recommendation, now_rec: m.Recommendation,
+    now: datetime,
+) -> list[str]:  # fmt: skip
+    """Erin / Eruit / Kapitein / Wedstrijd van de week, for one material change."""
+    team = session.get(m.Team, now_rec.team_id)
+    ids = [*change.came_in, *change.went_out, *(change.captain or ())]
+    shown = [p for p in ids if p is not None]
+    names = dict(
+        session.execute(select(m.Player.id, m.Player.name).where(m.Player.id.in_(shown))).all()
+    )
+    clubs = {c.id: c.short_name for c in session.scalars(select(m.Club))}
+    listings = teams.listings_for(session, team.season_id, shown, now)
+
+    def who(pid: int | None) -> str:
+        club = clubs.get(listings[pid].club_id, "?") if pid in listings else "?"
+        return f"<b>{esc(names.get(pid, '?'))}</b> ({esc(club)})"
+
+    def xp(rec: m.Recommendation, pid: int) -> float | None:
+        return (rec.detail.get("players", {}).get(str(pid)) or {}).get("xp")
+
+    out = [f"Erin: {who(p)} · {_points(xp(now_rec, p))} verwacht" for p in change.came_in]
+    for p in change.went_out:
+        why = _why_out(now_rec.detail.get("players", {}).get(str(p)))
+        out.append(
+            f"Eruit: {who(p)} · {_points(xp(was, p))} → {_points(xp(now_rec, p))}"
+            + (f", {why}" if why else "")
+        )
+    factor = now_rec.detail.get("captain_factor") or 2
+    if change.captain is not None:
+        old, new = change.captain
+        out.append(f"Kapitein: {who(new)} (×{factor}), was {who(old)}")
+    if change.prediction is not None:
+        old, new = change.prediction
+        if new:
+            home, away = clubs.get(new["home_club_id"], "?"), clubs.get(new["away_club_id"], "?")
+            score = f"{esc(home)}–{esc(away)}"
+            was_score = (
+                f" (was {old['home']}-{old['away']})"
+                if old and old.get("fixture_id") == new.get("fixture_id")
+                else ""
+            )
+            out.append(
+                f"Wedstrijd van de week: {score} <b>{new['home']}-{new['away']}</b>{was_score}"
+            )
+    return out
+
+
+def advice_changed(session, row, rnd, now):
+    """The advice the user last had changed materially (`notify.plan.plan_advice_changes`).
+    Planned 20 minutes after the new advice; by now a newer one, or the Week page, may
+    have said it already."""
+    team = _team(session, row.user_id, rnd.season_id)
+    if team is None:
+        return "no_team"
+    rec = latest(session, team.id, rnd.id)
+    if rec is None or rec.id != row.context["advice_id"]:
+        return "superseded"
+    sel = round_selection.of(session, team.id, rnd.id)
+    if sel is not None and sel.seen_recommendation_id == rec.id:
+        return "seen"
+    was = session.get(m.Recommendation, row.context["from_id"])
+    change = advice_change(was, rec) if was is not None else None
+    if change is None:
+        return "unchanged"
+    captain_kept = []
+    if change.captain is None:
+        captain = session.get(m.Player, rec.captain_player_id)
+        factor = rec.detail.get("captain_factor") or 2
+        captain_kept = [
+            f"Kapitein: ongewijzigd, {esc(captain.name if captain else '?')} (×{factor})"
+        ]
+    lines = [
+        f"🔁 <b>Advies gewijzigd</b> · speelronde {rnd.number} (deadline {when(rnd.deadline_at)})",
+        "",
+        *change_lines(session, change, was, rec, now),
+        *captain_kept,
+        "",
+        *lineup_lines(session, rec, now),
+        "",
+        "Zet je opstelling in Scorito.",
+    ]
     return "\n".join(lines), lineup_buttons()
 
 
@@ -187,6 +301,10 @@ def final_call(session, row, rnd, now):
         lines += ["", "<b>Later dit weekend</b>"]
         for c in later:
             lines.append(f"{esc(c.name)} ({esc(c.club)}): {_call(c)}")
+    told = told_advice(session, team, rnd)
+    change = advice_change(told, rec) if told and rec and told.id != rec.id else None
+    if change is not None:
+        lines += ["", "<b>Advies gewijzigd</b>", *change_lines(session, change, told, rec, now)]
     lines += ["", *_advice_lines(session, rec)]
     return "\n".join(lines), lineup_buttons()
 

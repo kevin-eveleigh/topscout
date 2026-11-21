@@ -2482,6 +2482,11 @@
    },
    "Prefs": {
     "properties": {
+     "advice_changes": {
+      "default": true,
+      "title": "Advice Changes",
+      "type": "boolean"
+     },
      "availability": {
       "default": true,
       "title": "Availability",

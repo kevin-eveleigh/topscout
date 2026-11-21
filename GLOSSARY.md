@@ -30,6 +30,12 @@ _Avoid_: multiplier, mult
 A player's expected points for a match as if no injury source held him back.
 _Avoid_: healthy xp, return override
 
+### Advice
+
+**Advice changed**:
+A material change from the advice a friend last had for a round (the last message that showed it, or the Week page when they looked later): a different set of starters, captain or match-of-the-week score. Bench order alone is not a change.
+_Avoid_: new advice, update, re-solve
+
 ### Lineups
 
 **Covered side**:

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from importlib.metadata import PackageNotFoundError, version
@@ -216,6 +217,40 @@ def recommend(
         session.flush()
     round_selection.advised(session, team, rnd, rec, result["roster_id"], now)
     return rec
+
+
+@dataclass(frozen=True)
+class AdviceChange:
+    """What materially differs between two pieces of advice for one round: who came into
+    and went out of the XI, the captain, the match-of-the-week score. Bench order and the
+    tribune alone are not a change (owner, 2026-11-21)."""
+
+    came_in: tuple[int, ...]
+    went_out: tuple[int, ...]
+    captain: tuple[int | None, int | None] | None  # (was, now) when it changed
+    prediction: tuple[dict | None, dict | None] | None  # (was, now) when the score changed
+
+
+def _score(pred: dict | None) -> tuple | None:
+    return (pred.get("fixture_id"), pred.get("home"), pred.get("away")) if pred else None
+
+
+def advice_change(was: m.Recommendation, now: m.Recommendation) -> AdviceChange | None:
+    """The material change from `was` to `now`, or None. Advice without a lineup is never
+    compared: there is nothing to tell."""
+    if was.status != "ok" or now.status != "ok":
+        return None
+    came_in = tuple(p for p in now.starters if p not in was.starters)
+    went_out = tuple(p for p in was.starters if p not in now.starters)
+    captain = None
+    if was.captain_player_id != now.captain_player_id:
+        captain = (was.captain_player_id, now.captain_player_id)
+    prediction = None
+    if _score(was.prediction) != _score(now.prediction):
+        prediction = (was.prediction, now.prediction)
+    if not (came_in or went_out or captain or prediction):
+        return None
+    return AdviceChange(came_in, went_out, captain, prediction)
 
 
 def teams_to_recommend(session: Session, season_id: int) -> list[int]:

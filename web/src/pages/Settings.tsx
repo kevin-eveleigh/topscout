@@ -9,6 +9,7 @@ import { fragmentBookmarklet, postBookmarklet } from "../bookmarklet";
 
 const PREFS: [keyof SettingsOut["prefs"], string, string][] = [
   ["nudge", "Herinnering op de deadlinedag", "Het advies, 's middags voor een avonddeadline."],
+  ["advice_changes", "Advies gewijzigd", "Als het advies na je herinnering verandert: wie erin en eruit gaat, en waarom."],
   ["final_call", "Laatste oproep, 30 minuten voor de deadline", "Wie van je spelers in de eerste wedstrijd start."],
   ["availability", "Blessures en schorsingen", "Zodra de status van een van je spelers verandert."],
   ["deadline_moves", "Verschoven deadline", "Als een eerste wedstrijd verplaatst wordt."],

@@ -210,7 +210,7 @@ What runs: the web app at `/` (served by the API from the same image), magic-lin
 sign-in, team sync, a recommendation per team after every projection run (`solve`
 worker), round scoring (hourly), and Telegram alerts from the `alerts` worker: the
 nudge on deadline day, the T-30 final call, availability changes of your players,
-deadline moves, the captain alert, and the owner's ops alerts. healthchecks.io stays the
+deadline moves, the captain alert, the advice-changed alert, and the owner's ops alerts. healthchecks.io stays the
 dead-man switch.
 
 **The captain alert** (2026-10-19). Scorito lets a user change the captain after the
@@ -228,6 +228,18 @@ still unsent at kickoff is cancelled `too_late`). Switch: *Speelt je kapitein?* 
 Instellingen (on by default). To see what went out in a round, on the box
 (`ssh topscout`, `cd /srv/topscout`):
 `docker compose -f compose.prod.yaml exec -T db psql -U topscout -c "select key, due_at, sent_at, cancel_reason from notification where kind = 'captain' order by id desc limit 20"`
+
+**The advice-changed alert** (2026-11-21). When the advice a user last had for the next
+round (the last nudge or advice-changed message, or the Week page when they looked
+later) changes materially (XI, captain or match-of-the-week score), one message
+"🔁 Advies gewijzigd" with Erin / Eruit and why, 20 minutes after the new advice
+(`notify.plan.plan_advice_changes`). Cancel reasons: `superseded` (newer advice came;
+it gets its own row), `seen` (the Week page showed it), `unchanged` (it went back).
+Nothing is planned within 45 minutes of the deadline: the T-30 alert then shows the
+change under "Advies gewijzigd". The nudge stores the advice it showed in its context
+(`advice_id`); older nudges are matched by time. Switch: *Advies gewijzigd* in
+Instellingen (on by default). On the box:
+`docker compose -f compose.prod.yaml exec -T db psql -U topscout -c "select key, due_at, sent_at, cancel_reason from notification where kind = 'advice' order by id desc limit 20"`
 
 ### One-time setup (owner): credentials
 
