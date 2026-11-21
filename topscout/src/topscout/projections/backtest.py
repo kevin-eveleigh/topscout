@@ -39,6 +39,7 @@ from engine.scoring import lineup_units
 from topscout.core import models as m
 from topscout.projections import model as v3
 from topscout.projections import runs
+from topscout.projections.pool import market_at
 
 POLICY = "identical-fold-realized-v1"
 D46 = {"min_minutes": 450, "top_n": 100}
@@ -141,23 +142,6 @@ def xp_of(session: Session, projection_run_id: int, round_id: int) -> dict[int, 
             )
         )
     }
-
-
-def market_at(session: Session, season_id: int, at: datetime) -> list[Player]:
-    """The engine's pool as listed at a moment (one listing per player: the latest)."""
-    L = m.MarketListing
-    latest: dict[int, Player] = {}
-    for pid, pos, club, price in session.execute(
-        select(L.player_id, L.position, L.club_id, L.price)
-        .where(
-            L.season_id == season_id,
-            L.valid_from <= at,
-            (L.valid_to.is_(None)) | (L.valid_to > at),
-        )
-        .order_by(L.player_id, L.valid_from, L.id)
-    ):
-        latest[pid] = Player(id=pid, position=pos, club=club, price=price)
-    return [latest[p] for p in sorted(latest)]
 
 
 def score_fold(

@@ -18,8 +18,7 @@ from engine.pool import Player, Pool
 from engine.ruleset import Ruleset, load_ruleset
 from topscout.core import jobs
 from topscout.core import models as m
-from topscout.projections.backtest import market_at
-from topscout.projections.pool import run_xp
+from topscout.projections.pool import market_at, run_xp
 
 
 def next_round(session: Session, now: datetime) -> m.Round | None:

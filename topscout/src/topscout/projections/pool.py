@@ -1,8 +1,8 @@
-"""The hand-off to the engine: a projection run's xp as an engine `Pool`.
-
-The pool is the market listed at a moment (default: the run's cutoff) with the run's xp
-per round; a listed player the run has no row for projects 0. xp is the only number the
-solver reads (no separate captain xp).
+"""The hand-off to the engine: the market listed at a moment, and a projection run's xp
+per round. `coach.teams.squad_pool` puts them together for a squad (adding the squad's
+players who left the market); the backtest builds its folds' pools from `market_at` too.
+A listed player the run has no row for projects 0. xp is the only number the solver reads
+(no separate captain xp).
 """
 
 from __future__ import annotations
@@ -14,23 +14,25 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from engine.pool import Pool
+from engine.pool import Player
 from topscout.core import models as m
-from topscout.projections.backtest import market_at
 
 
-def engine_pool(
-    session: Session,
-    run: m.ProjectionRun,
-    rounds: Iterable[int] | None = None,
-    *,
-    at: datetime | None = None,
-) -> Pool:
-    wanted = sorted(set(rounds or run.params.get("target_rounds") or []))
-    if not wanted:
-        raise ValueError(f"projection run {run.id} names no rounds")
-    players = market_at(session, run.season_id, at or run.as_of)
-    return Pool.build(players, wanted, run_xp(session, run, wanted))
+def market_at(session: Session, season_id: int, at: datetime) -> list[Player]:
+    """The engine's pool as listed at a moment (one listing per player: the latest)."""
+    L = m.MarketListing
+    latest: dict[int, Player] = {}
+    for pid, pos, club, price in session.execute(
+        select(L.player_id, L.position, L.club_id, L.price)
+        .where(
+            L.season_id == season_id,
+            L.valid_from <= at,
+            (L.valid_to.is_(None)) | (L.valid_to > at),
+        )
+        .order_by(L.player_id, L.valid_from, L.id)
+    ):
+        latest[pid] = Player(id=pid, position=pos, club=club, price=price)
+    return [latest[p] for p in sorted(latest)]
 
 
 def run_xp(

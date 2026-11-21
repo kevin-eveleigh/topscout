@@ -11,11 +11,12 @@ from sqlalchemy import func, select
 
 from engine.draft import round_draft
 from engine.lineup import lineup
+from engine.pool import Pool
 from engine.ruleset import load_ruleset
 from engine.validate import validate_lineup
 from topscout.core import models as m
 from topscout.projections import backtest, live
-from topscout.projections.pool import engine_pool
+from topscout.projections.pool import market_at, run_xp
 from topscout.worker import tasks
 
 import projection_world as pw
@@ -165,7 +166,8 @@ def test_a_run_feeds_the_engine(session):
     pw.build(session, played_rounds=4)
     run = live.refresh(session, pw.deadline(5) - timedelta(hours=2))
     rules = load_ruleset("2026-27")
-    pool = engine_pool(session, run, [5, 6, 7])
+    market = market_at(session, run.season_id, run.as_of)
+    pool = Pool.build(market, [5, 6, 7], run_xp(session, run, [5, 6, 7]))
     assert pool.rounds == (5, 6, 7) and len(pool.players) == 72
     squad = round_draft(pool, rules, 5)
     assert squad is not None and squad.info.is_exact and len(squad.squad) == 18

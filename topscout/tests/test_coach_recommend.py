@@ -12,7 +12,6 @@ from engine.ruleset import load_ruleset
 from engine.validate import validate_lineup
 from topscout.coach import recommend, selection, teams
 from topscout.core import models as m
-from topscout.projections.pool import engine_pool
 
 import coach_world as cw
 
@@ -34,7 +33,7 @@ def test_the_recommendation_is_a_legal_optimal_lineup(session):
     rules = load_ruleset("2026-27")
     from engine.solution import RoundLineup
 
-    pool = engine_pool(session, run, [5])
+    pool, _ = teams.squad_pool(session, run, [5], cw.squad_ids(world))  # what the advice solves
     lu = RoundLineup(5, tuple(rec.starters), tuple(rec.bench), tuple(rec.tribune),
                      rec.captain_player_id, 0)  # fmt: skip
     assert validate_lineup(pool, rules, cw.squad_ids(world), lu) == []

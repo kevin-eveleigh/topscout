@@ -23,7 +23,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from engine.lineup import lineup
-from engine.pool import Player, Pool
 from engine.prediction import DIXON_COLES_RHO, pick
 from engine.scoring import best_lineup
 from topscout.coach import round_selection, teams, transfers
@@ -85,7 +84,6 @@ def solve(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) ->
         return None
     squad = teams.roster_players(session, roster.id)
     rules = teams.ruleset_for(session, rnd.season_id)
-    listings = teams.listings_for(session, rnd.season_id, squad, run.as_of)
     P = m.PlayerRoundProjection
     rows = {
         r.player_id: r
@@ -95,14 +93,8 @@ def solve(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) ->
             )
         )
     }
-    missing = [p for p in squad if p not in listings]
-    if missing:
-        raise ValueError(f"team {team.id}: players without any listing {missing}")
-    pool = Pool.build(
-        [Player(p, listings[p].position, listings[p].club_id, listings[p].price) for p in squad],
-        [rnd.number],
-        {(p, rnd.number): rows[p].xp for p in squad if p in rows},
-    )
+    xp = {(p, rnd.number): rows[p].xp for p in rows}
+    pool, gone = teams.squad_pool(session, run, [rnd.number], squad, xp)
     picked, info = lineup(pool, rules, squad, rnd.number)
     base = {
         "roster_id": roster.id,
@@ -110,7 +102,7 @@ def solve(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) ->
         "ruleset_version": rules.version,
         "ruleset_hash": rules.content_hash,
         "prediction": prediction_for(session, rnd, run),
-        "players": {str(p): _explain(rows.get(p), listings[p], run.as_of) for p in squad},
+        "players": {str(p): _explain(rows.get(p), p not in gone) for p in squad},
     }
     if picked is None:
         return {**base, "status": "no_lineup", "solver": info.status}
@@ -129,10 +121,7 @@ def solve(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) ->
     }
 
 
-def _explain(row: m.PlayerRoundProjection | None, listing: m.MarketListing, as_of: datetime):
-    on_market = listing.valid_from <= as_of and (
-        listing.valid_to is None or listing.valid_to > as_of
-    )
+def _explain(row: m.PlayerRoundProjection | None, on_market: bool):
     if row is None:
         return {"xp": 0.0, "on_market": on_market}
     return {
