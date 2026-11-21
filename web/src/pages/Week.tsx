@@ -402,9 +402,12 @@ function Calculation({ b, p }: { b: NonNullable<PlayerLine["breakdown"]>; p: Pla
       <PointsTable title="Punten per invalbeurt" total={b.pts_sub} block={b.per_sub} k={b.rate_k} kind="invalbeurten" short />
 
       <h4>Samen: {num(p.xp)} verwacht</h4>
+      {/* The model's own total, not recomputed here from the rounded numbers above (they
+          printed a different last digit for about one player in six). One match a round:
+          Scorito has no double rounds (owner, 2026-11-21). */}
       <p className="formula num">
         <Percent v={b.start_chance} /> × {num(b.pts_start)} + <Percent v={b.sub_chance} /> × {num(b.pts_sub)} ={" "}
-        <b>{num(b.start_chance * b.pts_start + b.sub_chance * b.pts_sub)}</b>
+        <b>{num(p.xp)}</b>
       </p>
     </div>
   );

@@ -93,7 +93,11 @@ owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
 
 ## Co-coach web
 
-Nothing open.
+- **If a double round ever appears** (parked, owner 2026-11-21: Scorito shouldn't have
+  them). "Hoe is dit berekend?" rebuilds a player's first match only
+  (`Explanation.calculation`) and prints the model's xp as its total, so in a round where
+  his club plays twice the formula above that total would show one match of two. Then:
+  one formula line per match, the factors of each, and "Samen" as their sum.
 
 ## Ingest
 

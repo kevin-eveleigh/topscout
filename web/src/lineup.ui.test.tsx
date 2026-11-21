@@ -207,6 +207,9 @@ describe("what the lineups said about a player", () => {
     expect(line.textContent).toBe("Uit tegen AJA−24% t.o.v. normaal");
     expect(line.querySelector("b")!.className).toBe("down");
     expect(el.querySelector(".formula")!.textContent).toContain("→ 30% (twijfelachtig, voorspeld: bank)");
+    // The total is the model's xp, as under "Samen", not 30% × 30 + 40% × 8 = 12,2.
+    const total = [...el.querySelectorAll(".formula")].at(-1)!;
+    expect(total.querySelector("b")!.textContent).toBe("12,3");
   });
 
   it("counts the captain at the round's factor", () => {
