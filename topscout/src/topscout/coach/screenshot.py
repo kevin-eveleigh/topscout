@@ -1,8 +1,9 @@
 """Your team from screenshots of the Scorito app (owner, 2026-11-02: proposal C of the
 "Selectie kiezen" canvas, squad and lineup). Friends who only use the app send the pitch
 and the bench/stand; Haiku reads each player's tile, and the tiles are matched to the
-market by surname, position and club. Nothing is stored here: the user checks the
-result and saves it through `save`, and the images are never kept.
+market by surname, position and club. Nothing is stored here, the images least of all:
+the user checks the result and the web app saves the squad (`/team/squad`), or fills a
+round's lineup editor with it, where the page decides the round (owner, 2026-11-23).
 
 Spike, 2026-11-02, on the owner's two screenshots: 18 of 18 read and matched in 3 of 3
 runs, with sections and captain, in 8-10 s for about $0.002. Three of the 18 surnames
@@ -23,7 +24,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from topscout.coach import lineup, round_selection, selection, teams
+from topscout.coach import teams
 from topscout.core import models as m
 from topscout.ingest.news_llm import price
 
@@ -201,10 +202,8 @@ def match_one(players: list[Candidate], tile: dict[str, Any]) -> Match:
 
 @dataclass
 class Result:
-    round: int | None
+    round: int | None  # as read; the lineup editor mentions a round other than its own
     matches: list[Match]
-    lineup_round: int | None  # the round the lineup can be saved for, else None
-    lineup_note: str | None  # why there is no lineup to save
 
 
 def match(session: Session, got: Read, now: datetime) -> Result:
@@ -221,45 +220,6 @@ def match(session: Session, got: Read, now: datetime) -> Result:
                 continue  # the same player on two screenshots
             seen.add(one.player.player_id)
         matches.append(one)
-    rules = teams.ruleset_for(session, season.id)
-    counts = {s: sum(1 for x in matches if x.section == s) for s in SECTIONS}
-    captains = [x for x in matches if x.captain and x.section == "basis"]
-    shape = (counts["basis"], counts["bank"], counts["tribune"])
-    note = None
-    if got.round is None:
-        note = "Op de screenshots staat geen ronde."
-    elif not _enterable(session, season.id, got.round, now):
-        note = f"Ronde {got.round} kun je (nog) niet invullen."
-    elif shape != (rules.starters, rules.bench, rules.tribune):
-        note = "Niet iedereen in basis, bank en tribune is te lezen."
-    elif len(captains) != 1:
-        note = "De kapitein is niet te lezen."
-    return Result(got.round, matches, None if note else got.round, note)
-
-
-def _enterable(session: Session, season_id: int, number: int, now: datetime) -> bool:
-    """`lineup.round_of` without the team, which a new friend only gets on saving."""
-    rnd = session.scalar(
-        select(m.Round).where(m.Round.season_id == season_id, m.Round.number == number)
-    )
-    upcoming = teams.next_round(session, now)
-    late = upcoming is not None and upcoming.season_id == season_id and number > upcoming.number
-    return rnd is not None and rnd.deadline_at is not None and not late
-
-
-def save(
-    session: Session, user_id: int, player_ids: list[int], round_no: int | None,
-    xi: list[int], bench: list[int], captain: int | None, now: datetime,
-) -> m.TeamRoster:  # fmt: skip
-    """The squad, and the round's lineup when there is one, in one go: the lineup is
-    checked against these 18, not against the advice (which still has the old squad)."""
-    roster, _ = selection.set_squad(session, user_id, player_ids, now)
-    if round_no is not None:
-        found = lineup.round_of(session, user_id, round_no, now)
-        if found is None:
-            raise lineup.LineupError(f"Ronde {round_no} kun je (nog) niet invullen.")
-        team, rnd = found
-        sel = round_selection.of(session, team.id, rnd.id)
-        pred = sel.prediction if sel is not None else None  # not on the screenshots: keep it
-        lineup.save(session, team, rnd, xi, bench, captain, pred, now, players=set(player_ids))
-    return roster
+    # The squad only (owner, 2026-11-23): the advice is solved for it, and you set the
+    # lineup after seeing that advice, so the sections and captain read are just shown.
+    return Result(got.round, matches)

@@ -8,7 +8,7 @@ import { api, unwrap } from "../api/client";
 import { useMe, useRuleset, useWeek } from "../api/hooks";
 import { EmptyShirt, Shirt } from "../components/Shirt";
 import { POSITION_LABEL, price, stamp } from "../format";
-import { surname } from "../lineup";
+import { fold, surname } from "../lineup";
 
 /** Picks not saved yet, kept in this browser so they survive leaving the page (to look
  * up the squad in the Scorito app, say, while the phone drops the tab) for a week. */
@@ -39,10 +39,8 @@ const ORDER = ["GK", "DEF", "MID", "FWD"];
 const PLURAL: Record<string, string> = { GK: "Keepers", DEF: "Verdedigers", MID: "Middenvelders", FWD: "Aanvallers" };
 const ONE: Record<string, string> = { GK: "Keeper", DEF: "Verdediger", MID: "Middenvelder", FWD: "Aanvaller" };
 
-/** "Šutalo" is found with "sutalo". */
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /** "FC Utrecht" -> "Utrecht", so the tiles stay short. */
-const clubLabel = (p: MarketPlayer) => (p.club_name || p.club).replace(/^(FC|SC|sc)\s+/, "");
+export const clubLabel = (p: MarketPlayer) => (p.club_name || p.club).replace(/^(FC|SC|sc)\s+/, "");
 
 type Sheet = { club: string } | { position: string } | null;
 
@@ -313,7 +311,7 @@ function PositionSheet({ position, market, mine, need, row, onClose }: {
 
 /** A sheet from the bottom over the picker: Escape or the backdrop closes it, and the
  * focus goes back to the club or shirt that opened it. */
-function PickSheet({ title, sub, filter, onClose, children }: {
+export function PickSheet({ title, sub, filter, onClose, children }: {
   title: string; sub: string; filter?: ReactNode; onClose: () => void; children: ReactNode;
 }) {
   const close = useRef<HTMLButtonElement>(null);

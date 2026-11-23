@@ -401,54 +401,27 @@ def test_screenshots_read_off_without_a_key(client, world, monkeypatch):
     assert client.post("/api/team/screenshot", json=IMAGE).status_code == 503
 
 
-def test_screenshots_give_the_squad_and_the_lineup(client, world, reads):
+def test_screenshots_give_the_squad_not_the_lineup(client, world, reads):
+    """The squad is saved for the advice; the lineup is yours to set after seeing it
+    (owner, 2026-11-23), so reading and saving enter nothing for the round."""
     from topscout.coach import screenshot
 
     sign_in(client)
     assert client.get("/api/me").json()["reads_screenshots"]
     read = tiles(world)
-    reads.next = screenshot.Read(5, [*read, read[0]])  # the keeper on both screenshots
+    reads.next = screenshot.Read(None, [*read, read[0]])  # the keeper on both; no round on them
     out = client.post("/api/team/screenshot", json=IMAGE).json()
-    assert out["lineup_round"] == 5 and out["lineup_note"] is None
+    assert out["round"] is None and "lineup_round" not in out
     assert len(out["players"]) == 18 and all(p["status"] == "ok" for p in out["players"])
+    assert sum(p["captain"] for p in out["players"]) == 1  # shown, not saved
     ids = [p["player"]["player_id"] for p in out["players"]]
     assert sorted(ids) == sorted(cw.squad_ids(world))
-    xi = [p["player"]["player_id"] for p in out["players"] if p["section"] == "basis"]
-    bench = [p["player"]["player_id"] for p in out["players"] if p["section"] == "bank"]
-    captain = next(p["player"]["player_id"] for p in out["players"] if p["captain"])
+    assert not client.get("/api/me").json()["has_team"]  # reading saves nothing
 
-    # A captain outside the XI: nothing is saved, not even the squad.
-    bad = {"player_ids": ids, "round": 5, "xi": xi, "bench": bench, "captain_player_id": bench[0]}
-    assert client.post("/api/team/screenshot/save", json=bad).status_code == 422
-    assert not client.get("/api/me").json()["has_team"]
-
-    body = {**bad, "captain_player_id": captain}
-    res = client.post("/api/team/screenshot/save", json=body)
+    res = client.post("/api/team/squad", json={"player_ids": ids})
     assert res.status_code == 200, res.text
     assert res.json()["has_team"]
-    entered = client.get("/api/rounds/5/lineup").json()
-    assert entered["entered"] and entered["source"] == "manual"
-    roles = {p["player_id"]: p["role"] for p in entered["players"]}
-    assert {p for p, r in roles.items() if r == "xi"} == set(xi)
-    assert next(p["player_id"] for p in entered["players"] if p["captain"]) == captain
-
-
-def test_screenshots_without_a_readable_lineup_give_the_squad_only(client, world, reads):
-    from topscout.coach import screenshot
-
-    sign_in(client)
-    read = tiles(world)
-    for t in read:
-        t["captain"] = False
-    reads.next = screenshot.Read(5, read)
-    out = client.post("/api/team/screenshot", json=IMAGE).json()
-    assert out["lineup_round"] is None and out["lineup_note"] == "De kapitein is niet te lezen."
-    reads.next = screenshot.Read(9, tiles(world))
-    out = client.post("/api/team/screenshot", json=IMAGE).json()
-    assert out["lineup_note"] == "Ronde 9 kun je (nog) niet invullen."
-    ids = [p["player"]["player_id"] for p in out["players"]]
-    res = client.post("/api/team/screenshot/save", json={"player_ids": ids})
-    assert res.status_code == 200 and res.json()["has_team"]
+    assert not client.get("/api/rounds/5/lineup").json()["entered"]
 
 
 def test_screenshot_reads_are_rationed(client, world, reads):

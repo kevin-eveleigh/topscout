@@ -8,6 +8,7 @@ import { api, unwrap } from "../api/client";
 import { useAdviceUsed, useEmailReminders, useLineup, useLinkTelegram, useMe, useWeek } from "../api/hooks";
 import { Delta, DiffTable } from "../components/Compare";
 import { Shirt } from "../components/Shirt";
+import { useElapsed, WaitBar } from "../components/WaitBar";
 import { matchBand, ShirtLegend, ShirtRows, signedPct } from "../components/ShirtRows";
 import { assumption, countdown, num, POSITION_LABEL, stamp, when } from "../format";
 import { planLink } from "../goldenSubs";
@@ -67,9 +68,7 @@ export function WeekPage() {
               </p>
             )
           ) : (
-            <p className="notice" style={{ background: "var(--card)" }} aria-busy="true">
-              Advies wordt berekend…
-            </p>
+            <Computing />
           )}
           {rec?.status === "ok" && <CaptainAndPrediction week={data} selected={selected} onPick={pick} />}
           {data.news && <Opstellingsnieuws news={data.news} />}
@@ -79,6 +78,24 @@ export function WeekPage() {
         </>
       )}
     </>
+  );
+}
+
+/** A team, no advice yet: the solver runs on the server (a job), so leaving is fine and
+ * the page polls every 5 s. A bar that keeps moving, so it doesn't look stuck (owner,
+ * 2026-11-23). */
+function Computing() {
+  const elapsed = useElapsed();
+  return (
+    <div className="notice computing" style={{ background: "var(--card)" }}>
+      <b>Advies wordt berekend…</b>
+      <WaitBar elapsed={elapsed} expected={20} label="Advies wordt berekend" />
+      <p className="faint" style={{ margin: 0 }} aria-live="polite">
+        {elapsed < 60
+          ? "Je mag deze pagina sluiten: het advies staat klaar als je terugkomt."
+          : "Het duurt langer dan normaal. Het advies verschijnt hier vanzelf."}
+      </p>
+    </div>
   );
 }
 

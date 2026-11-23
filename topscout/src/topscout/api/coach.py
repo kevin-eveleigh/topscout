@@ -799,9 +799,7 @@ class ReadPlayer(BaseModel):
 
 
 class ScreenshotOut(BaseModel):
-    round: int | None
-    lineup_round: int | None  # the round the lineup can be saved for
-    lineup_note: str | None  # why it can't
+    round: int | None  # as read; often not on them
     players: list[ReadPlayer]
 
 
@@ -812,7 +810,8 @@ def _market_player(c: screenshot.Candidate) -> MarketPlayer:
 
 @router.post("/team/screenshot", response_model=ScreenshotOut)
 def read_screenshots(body: ScreenshotIn, user: Viewer = Depends(current_user)) -> ScreenshotOut:
-    """Reads the team; saves nothing. The images are not kept."""
+    """Reads the team; saves nothing (the squad is saved with /team/squad, a round's lineup
+    by its editor). The images are not kept."""
     key = settings().anthropic_api_key
     if not key:
         raise HTTPException(503, "Screenshots lezen staat uit.")
@@ -831,7 +830,7 @@ def read_screenshots(body: ScreenshotIn, user: Viewer = Depends(current_user)) -
     except screenshot.ReadError as exc:
         raise HTTPException(422, str(exc)) from None
     return ScreenshotOut(
-        round=result.round, lineup_round=result.lineup_round, lineup_note=result.lineup_note,
+        round=result.round,
         players=[
             ReadPlayer(
                 name=x.name, position=x.position, club=x.club, section=x.section,
@@ -842,29 +841,6 @@ def read_screenshots(body: ScreenshotIn, user: Viewer = Depends(current_user)) -
             for x in result.matches
         ],
     )  # fmt: skip
-
-
-class ScreenshotSaveIn(BaseModel):
-    player_ids: list[int] = Field(max_length=30)
-    round: int | None = None  # with the lineup below, else the squad only
-    xi: list[int] = Field(default_factory=list, max_length=30)
-    bench: list[int] = Field(default_factory=list, max_length=30)
-    captain_player_id: int | None = None
-
-
-@router.post("/team/screenshot/save", response_model=Week)
-def save_screenshots(body: ScreenshotSaveIn, user: Viewer = Depends(current_user)) -> Week:
-    """The squad and the round's lineup together; either error saves neither."""
-    now = _now()
-    try:
-        with session_scope() as session:
-            screenshot.save(  # queues a re-solve
-                session, user.id, body.player_ids, body.round, body.xi, body.bench,
-                body.captain_player_id, now,
-            )  # fmt: skip
-            return Week(**week_view(session, user.id, now))
-    except (sync.SyncError, lineup.LineupError) as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
 class GoldenSubsIn(BaseModel):

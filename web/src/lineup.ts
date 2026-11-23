@@ -19,6 +19,9 @@ export function surname(name: string): string {
   return parts.length > 1 ? parts.slice(1).join(" ") : name;
 }
 
+/** "Šutalo" is found with "sutalo". */
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 function counts(players: { player_id: number; position: string }[], roles: Roles): Record<string, number> {
   const out: Record<string, number> = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
   for (const p of players) if (roles[p.player_id] === "xi") out[p.position] = (out[p.position] ?? 0) + 1;
@@ -98,4 +101,72 @@ export function describe(cmp: Comparison): { label: string; mine: string; advice
     out.push({ label: "Voorspelling", mine: score(cmp.prediction.mine), advice: score(cmp.prediction.advice) });
   }
   return out;
+}
+
+type ReadTile = Schemas["ReadPlayer"];
+const SECTION_ROLE: Record<string, Role> = { basis: "xi", bank: "bench", tribune: "tribune" };
+const names = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(", ")} en nog ${xs.length - 3}` : xs.join(", "));
+
+/** A round's lineup from Scorito screenshots (owner, 2026-11-23): every tile matched to
+ * one of this round's 18, which also settles namesakes and most names the market match
+ * missed. All or nothing: the roles must cover the 18 with the round's 11 / 4 / 3 and a
+ * legal formation, else why not. The captain is null when it wasn't readable. */
+export function fromRead(
+  players: LineupPlayer[], read: ReadTile[], bounds: Bounds,
+): { roles: Roles; captain: number | null } | { why: string } {
+  // A tile on two screenshots counts once: the server merges only the sure matches.
+  const twice = new Set<string>();
+  const tiles = read.filter((t) => {
+    if (t.player) return true;
+    const key = `${fold(t.name.trim())}|${t.position}|${t.section}`;
+    return !twice.has(key) && !!twice.add(key);
+  });
+  const free = new Map(players.map((p) => [p.player_id, p]));
+  const at = new Map<ReadTile, number>();
+  const take = (t: ReadTile, id: number) => { at.set(t, id); free.delete(id); };
+  // The matches read for sure first, so a namesake can't take one of them; then the only
+  // namesake in this squad.
+  for (const t of tiles) if (t.player && free.has(t.player.player_id)) take(t, t.player.player_id);
+  for (const t of tiles.filter((x) => !at.has(x))) {
+    const ids = t.candidates.flatMap((c) => (free.has(c.player_id) ? [c.player_id] : []));
+    if (new Set(ids).size === 1) take(t, ids[0]);
+  }
+  // Else, for a name the market didn't place (a player it did place outside these 18
+  // means the squad here is out of date), the surname at that position.
+  for (const t of tiles.filter((x) => !at.has(x) && !x.player)) {
+    const name = fold(t.name.trim());
+    if (name.length < 3) continue;
+    const hits = [...free.values()].filter((p) => {
+      const own = fold(surname(p.name));
+      return p.position === t.position && own.length >= 3 && (own.includes(name) || name.includes(own));
+    });
+    if (hits.length === 1) take(t, hits[0].player_id);
+  }
+  // Else the one left: one tile and one player at that position, likewise unplaced.
+  const open = tiles.filter((x) => !at.has(x));
+  if (open.length === 1 && !open[0].player && free.size === 1 && [...free.values()][0].position === open[0].position) {
+    take(open[0], [...free.keys()][0]);
+  }
+
+  const strangers = tiles.filter((x) => !at.has(x)).map((t) => `‘${t.name}’`);
+  if (strangers.length) {
+    return { why: `${names(strangers)} ${strangers.length === 1 ? "zit" : "zitten"} niet in je selectie van deze ronde.` };
+  }
+  if (free.size) {
+    const missing = [...free.values()].map((p) => surname(p.name));
+    return { why: `Niet iedereen staat op de screenshots: ${names(missing)} ${missing.length === 1 ? "ontbreekt" : "ontbreken"}.` };
+  }
+  const roles: Roles = {};
+  for (const [t, id] of at) roles[id] = SECTION_ROLE[t.section] ?? "tribune";
+  const want = (r: Role) => players.filter((p) => p.role === r).length;
+  const got = (r: Role) => Object.values(roles).filter((x) => x === r).length;
+  if (got("xi") !== want("xi") || got("bench") !== want("bench")) {
+    return { why: `Op de screenshots staan ${got("xi")} in de basis en ${got("bench")} op de bank, niet ${want("xi")} en ${want("bench")}.` };
+  }
+  const c = counts(players, roles);
+  if (!["GK", "DEF", "MID", "FWD"].every((pos) => c[pos] >= (bounds[pos]?.[0] ?? 0) && c[pos] <= (bounds[pos]?.[1] ?? 11))) {
+    return { why: "Deze opstelling past niet in een toegestane formatie." };
+  }
+  const capTile = tiles.find((t) => t.captain && roles[at.get(t)!] === "xi");
+  return { roles, captain: capTile ? at.get(capTile)! : null };
 }

@@ -514,7 +514,7 @@ button.gs-cmp { cursor: pointer; }
 label.btn { margin-bottom: 0; }
 .ask { margin: 12px 0 0; border: 0; }
 .ask legend { float: left; width: 100%; font-weight: 650; margin-bottom: 4px; }
-.ask .choice { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; font-weight: 500; color: var(--fg); }
+.ask .choice { clear: both; display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; font-weight: 500; color: var(--fg); }
 .ask .choice input { width: 20px; height: 20px; accent-color: var(--accent); }
 .ask .choice small { display: block; color: var(--muted); }
 .read-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -528,3 +528,31 @@ label.btn { margin-bottom: 0; }
   background: var(--fg); color: var(--bg); font-size: 11px;
 }
 label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.read-chip { font: inherit; font-size: 14px; color: var(--fg); cursor: pointer; }
+button.read-chip.open { color: var(--amber); }
+.read-chip .edit { color: var(--muted); font-size: 12px; }
+.read-chip.open .edit { color: inherit; }
+
+/* A wait we can't measure (the screenshot read, the first advice): a bar that eases toward
+   the end and a sheen that keeps moving, so it never looks stuck (owner, 2026-11-23). */
+.reading > div { width: 100%; max-width: 22rem; }
+.reading .wait-bar { margin: 18px 0 14px; }
+.computing .wait-bar { margin: 10px 0 8px; }
+.from-shots { display: grid; gap: 8px; margin: 8px 0 4px; }
+.from-shots .notice { margin: 0; }
+.from-shots label.btn { justify-self: start; width: auto; min-height: 40px; line-height: 40px; padding: 0 16px; font-size: 15px; }
+.wait-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.wait-bar i {
+  position: relative; display: block; height: 100%; border-radius: inherit;
+  background: var(--accent); transition: width .3s linear; overflow: hidden;
+}
+.wait-bar i::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+  transform: translateX(-100%); animation: wait-sheen 1.4s ease-in-out infinite;
+}
+@keyframes wait-sheen { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .wait-bar i { transition: none; }
+  .wait-bar i::after { animation: none; }
+}

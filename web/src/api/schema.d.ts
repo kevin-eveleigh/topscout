@@ -417,29 +417,10 @@ export interface paths {
         put?: never;
         /**
          * Read Screenshots
-         * @description Reads the team; saves nothing. The images are not kept.
+         * @description Reads the team; saves nothing (the squad is saved with /team/squad, a round's lineup
+         *     by its editor). The images are not kept.
          */
         post: operations["read_screenshots_api_team_screenshot_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/team/screenshot/save": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save Screenshots
-         * @description The squad and the round's lineup together; either error saves neither.
-         */
-        post: operations["save_screenshots_api_team_screenshot_save_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1524,27 +1505,10 @@ export interface components {
         };
         /** ScreenshotOut */
         ScreenshotOut: {
-            /** Lineup Note */
-            lineup_note: string | null;
-            /** Lineup Round */
-            lineup_round: number | null;
             /** Players */
             players: components["schemas"]["ReadPlayer"][];
             /** Round */
             round: number | null;
-        };
-        /** ScreenshotSaveIn */
-        ScreenshotSaveIn: {
-            /** Bench */
-            bench?: number[];
-            /** Captain Player Id */
-            captain_player_id?: number | null;
-            /** Player Ids */
-            player_ids: number[];
-            /** Round */
-            round?: number | null;
-            /** Xi */
-            xi?: number[];
         };
         /** SearchIn */
         SearchIn: {
@@ -2508,39 +2472,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScreenshotOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    save_screenshots_api_team_screenshot_save_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScreenshotSaveIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Week"];
                 };
             };
             /** @description Validation Error */

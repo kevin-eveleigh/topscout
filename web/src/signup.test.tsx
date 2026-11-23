@@ -2,7 +2,7 @@
 // squad picker: per club, per position from the pitch, by name, and its picks kept when the
 // page is left before saving.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,7 @@ vi.mock("./api/client", async (actual) => ({
 
 import { Picker, readDraft } from "./pages/Picker";
 import { Verify } from "./pages/Verify";
+import { WeekPage } from "./pages/Week";
 
 const ok = (data: unknown) => ({ data, response: new Response(null, { status: 200 }) });
 const refused = (status: number, detail: unknown) =>
@@ -127,5 +128,31 @@ describe("the squad picker", () => {
     localStorage.setItem("ts.picker.7", JSON.stringify({ at, players: PLAYERS }));
     expect(readDraft(7)).toBeNull();
     expect(readDraft(7, new Date(at).getTime() + 86_400_000)?.players).toHaveLength(PLAYERS.length);
+  });
+});
+
+describe("the first advice", () => {
+  it("shows a bar that keeps moving while it is calculated", async () => {
+    vi.useFakeTimers();
+    try {
+      const week = {
+        has_team: true, recommendation: null, round: null, deadline_at: null, deadline_moved_from: null,
+        availability: [], captain_factor: null, last_round: null, last_synced_at: null, news: null,
+        selection: null, squad_updated_at: null,
+      };
+      GET.mockResolvedValue(ok(week));
+      wrap(<WeekPage />, "/", week);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      const bar = screen.getByRole("progressbar", { name: "Advies wordt berekend" }).firstElementChild as HTMLElement;
+      const early = parseFloat(bar.style.width);
+      expect(screen.getByText(/Je mag deze pagina sluiten/)).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+      expect(parseFloat(bar.style.width)).toBeGreaterThan(early);
+      expect(parseFloat(bar.style.width)).toBeLessThan(100);
+      await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
+      expect(screen.getByText(/duurt langer dan normaal/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

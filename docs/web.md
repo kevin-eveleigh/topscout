@@ -158,7 +158,10 @@ States:
 - **No team**: "Welke 18 spelers heb je?", with a primary action "Kies je 18 spelers"
   (the picker) and a secondary action "Op de laptop: sync vanaf Scorito".
 - **Advice being calculated** (a team, no recommendation yet): the lineup area shows
-  "Advies wordt berekend…" and refetches every 5 s for a minute.
+  "Advies wordt berekend…" with the same moving bar as the screenshot read (owner,
+  2026-11-23) and "Je mag deze pagina sluiten: het advies staat klaar als je terugkomt"
+  (the solve is a server job), "duurt langer dan normaal" after a minute, and refetches
+  every 5 s.
 - **No legal lineup**: "Geen geldige opstelling mogelijk" and which positions fall short.
 - **Between seasons / no round**: "Geen speelronde gepland."
 - **Offline or error**: the last good data stays, with a small "niet bijgewerkt" line.
@@ -169,6 +172,20 @@ States:
   with the editor of "Jouw opstelling" ("Wat je in Scorito had staan. Begint bij het
   advies." / "Ingevuld <when> · Wissen"). Saved after the deadline, the round is scored at
   once. A round without an advice (before you had a team) can't be entered.
+- **From screenshots** (owner, 2026-11-23), in the editor wherever it opens (here and
+  "Anders…"/"Wijzigen" on Deze week), where the server reads screenshots: "Uit
+  Scorito-screenshots" reads them like the squad import (the same moving bar), then
+  matches every tile to the round's 18 (`fromRead` in `lineup.ts`: the read match, else
+  the one namesake in this squad, else the surname at that position, else the one left
+  when the market found no one; a player the market did place outside these 18 is never
+  matched by surname). The round is the one you are editing, whatever is on the
+  screenshots (owner, 2026-11-23); another number read on them turns the notice amber
+  ("Er stond ronde 9 op: klopt dat?"). All or nothing: a player
+  not in this round's squad (a golden sub not entered yet), someone missing, the wrong
+  11 / 4 / 3 or an illegal formation leave the editor as it was, with the reason. A good
+  read only fills the editor ("Overgenomen uit je screenshots… Controleer het en tik
+  Opslaan"; gone again at "terug naar het advies"); the captain is left open when
+  unreadable and the prediction is never on them. Opslaan waits while they are read.
 - **`/rondes`, "Alle rondes"** (D1), outside the tabs: a summary ("Seizoen 2026-27 · 5 van 9
   rondes ingevuld · 2× het advies gebruikt", the gap in large type, "jij 2.534 · advies
   2.527", counted only over finished rounds you entered: like for like), then a table
@@ -238,7 +255,8 @@ klaar · Opnieuw beginnen"; saving clears them.
 
 ## Screenshots from Scorito (`/selectie/screenshot`)
 
-Owner, 2026-11-02 (proposal C, "squad and lineup"): for friends who only use the app.
+Owner, 2026-11-02 (proposal C; "squad and lineup" until 2026-11-23, now the squad only):
+for friends who only use the app.
 The steps (open your team, screenshot the pitch, scroll and screenshot bench and stand),
 then "Kies screenshots" (one to three). The browser scales them to a 1568 px JPEG and
 posts them to `/api/team/screenshot`, which reads every tile with Haiku
@@ -248,14 +266,23 @@ club and position. Nothing is stored, the images least of all. Six reads per use
 one per ten minutes; off (503, and the entry points hidden via `/api/me`
 `reads_screenshots`) without an API key.
 
+While it reads (owner, 2026-11-23: people may leave or refresh): a bar that eases toward
+the end without ever reaching it, a sheen that keeps moving (off under reduced motion), a
+step line, "Laat deze pagina open", a "duurt wat langer" line after 20 s, and the browser
+asks before leaving.
+
 The check: "17 van 18 herkend", a question per namesake ("We lazen ‘Schouten’. Welke
 bedoel je?"), the ones not found, and basis, bank and tribune as chips with the captain.
-With a full squad and a readable lineup for a round that can be entered, "Selectie en
-opstelling opslaan" saves both in one transaction (`/api/team/screenshot/save`; the
-lineup is checked against these 18, the prediction you had stays, a failing lineup saves
-neither, and "Alleen de selectie opslaan" is the way out). Otherwise the line under the
-title says why there is no lineup, and an unfinished squad goes to the picker as its
-draft ("Verder in de keuzelijst (16 van 18)"). Entry points: the first button on Deze
+Every chip can be tapped (owner, 2026-11-23): a sheet "Wie is ‘Goes’?" with the
+namesakes and the read club's players at that position first, and a search over the
+market; a player already on another chip can't be picked twice; a player not found is
+filled in the same way instead of in the picker.
+A full squad: "Selectie opslaan" saves the squad only (`/api/team/squad`), and the advice
+is solved for it. The lineup on the screenshots is not saved (owner, 2026-11-23: you set
+the round's lineup after seeing the advice, on Deze week, where the editor can read
+screenshots too). An unfinished squad goes to the picker as its draft ("Verder in de
+keuzelijst (16 van 18)"); a complete one can go there too ("pas je selectie aan in de
+keuzelijst"). Entry points: the first button on Deze
 week without a team, and "Sneller: screenshots uit de Scorito-app" in an empty picker.
 
 Spike, 2026-11-02, on the owner's two screenshots: 18 of 18 read and matched in 3 of 3

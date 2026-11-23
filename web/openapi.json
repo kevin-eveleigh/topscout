@@ -2981,28 +2981,6 @@
    },
    "ScreenshotOut": {
     "properties": {
-     "lineup_note": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Lineup Note"
-     },
-     "lineup_round": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Lineup Round"
-     },
      "players": {
       "items": {
        "$ref": "#/components/schemas/ReadPlayer"
@@ -3024,66 +3002,9 @@
     },
     "required": [
      "round",
-     "lineup_round",
-     "lineup_note",
      "players"
     ],
     "title": "ScreenshotOut",
-    "type": "object"
-   },
-   "ScreenshotSaveIn": {
-    "properties": {
-     "bench": {
-      "items": {
-       "type": "integer"
-      },
-      "maxItems": 30,
-      "title": "Bench",
-      "type": "array"
-     },
-     "captain_player_id": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Captain Player Id"
-     },
-     "player_ids": {
-      "items": {
-       "type": "integer"
-      },
-      "maxItems": 30,
-      "title": "Player Ids",
-      "type": "array"
-     },
-     "round": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Round"
-     },
-     "xi": {
-      "items": {
-       "type": "integer"
-      },
-      "maxItems": 30,
-      "title": "Xi",
-      "type": "array"
-     }
-    },
-    "required": [
-     "player_ids"
-    ],
-    "title": "ScreenshotSaveIn",
     "type": "object"
    },
    "SearchIn": {
@@ -4703,7 +4624,7 @@
   },
   "/api/team/screenshot": {
    "post": {
-    "description": "Reads the team; saves nothing. The images are not kept.",
+    "description": "Reads the team; saves nothing (the squad is saved with /team/squad, a round's lineup\nby its editor). The images are not kept.",
     "operationId": "read_screenshots_api_team_screenshot_post",
     "requestBody": {
      "content": {
@@ -4738,48 +4659,6 @@
      }
     },
     "summary": "Read Screenshots",
-    "tags": [
-     "coach"
-    ]
-   }
-  },
-  "/api/team/screenshot/save": {
-   "post": {
-    "description": "The squad and the round's lineup together; either error saves neither.",
-    "operationId": "save_screenshots_api_team_screenshot_save_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/ScreenshotSaveIn"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Week"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Save Screenshots",
     "tags": [
      "coach"
     ]

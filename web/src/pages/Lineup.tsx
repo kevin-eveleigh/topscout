@@ -1,13 +1,16 @@
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import type { Schemas } from "../api/client";
-import { useClearLineup, useLineup, useRuleset, useSaveLineup } from "../api/hooks";
+import { useClearLineup, useLineup, useMe, useRuleset, useSaveLineup } from "../api/hooks";
 import { Shirt } from "../components/Shirt";
 import { ShirtLegend, ShirtRows } from "../components/ShirtRows";
+import { useElapsed, WaitBar } from "../components/WaitBar";
 import { stamp } from "../format";
 import type { Bounds, LineupPlayer, Role, Roles, Score } from "../lineup";
-import { compare, describe, formation, surname, swap } from "../lineup";
+import { compare, describe, formation, fromRead, surname, swap } from "../lineup";
+import { readScreenshots } from "./ScreenshotImport";
 
 type Lineup = Schemas["Lineup"];
 
@@ -78,6 +81,9 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
     () => data.prediction ?? data.advice_prediction ?? (data.match ? { home: 1, away: 1 } : null),
   );
   const [selected, setSelected] = useState<number | null>(null);
+  const [filled, setFilled] = useState(false); // roles taken from screenshots, not saved yet
+  const [captainRead, setCaptainRead] = useState(true); // the screenshots showed a captain
+  const [reading, setReading] = useState(false); // screenshots being read: hold the editor
 
   if (players.some((p) => p.role === null)) {
     return <p className="notice warn">Voor deze ronde is er geen advies om van uit te gaan.</p>;
@@ -99,6 +105,7 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
   }
 
   const tap = (id: number) => {
+    if (reading) return;
     if (selected === null || selected === id || roles[selected] === roles[id]) {
       setSelected(selected === id ? null : id);
       return;
@@ -115,6 +122,14 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
     setCaptain(players.find((p) => p.advice_captain)?.player_id ?? null);
     setPrediction(data.advice_prediction ?? prediction);
     setSelected(null);
+    setFilled(false);
+  };
+  const fill = (r: { roles: Roles; captain: number | null }) => {
+    setRoles(r.roles);
+    setCaptain(r.captain);
+    setCaptainRead(r.captain !== null);
+    setSelected(null);
+    setFilled(true);
   };
   const cmp = compare(players, roles, captain, prediction, data.advice_prediction ?? null, !!data.match);
   const changes = describe(cmp).length;
@@ -138,6 +153,11 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
 
   return (
     <section>
+      {rules.data && (
+        <FromScreenshots round={data.round} players={players} bounds={bounds}
+                         filled={filled} hasMatch={!!data.match} captainRead={captainRead}
+                         onFill={fill} onReading={setReading} />
+      )}
       <p className="lu-status" role="status">
         {chosen ? (
           <><b>{surname(chosen.name)}</b> wisselen: tik een speler {WHERE[roles[chosen.player_id]]}.</>
@@ -201,19 +221,87 @@ export function LineupEditor({ data, onDone, onCancel, inTabs = false }: {
             {data.has_advice && !cmp.same && (
               <>
                 {" · "}
-                <button className="linklike" onClick={toAdvice}>terug naar het advies</button>
+                <button className="linklike" disabled={reading} onClick={toAdvice}>terug naar het advies</button>
               </>
             )}
           </span>
         )}
         <div className="btn-row">
-          <button className="btn" disabled={captain === null || save.isPending} onClick={submit}>
+          <button className="btn" disabled={captain === null || save.isPending || reading} onClick={submit}>
             {save.isPending ? "Opslaan…" : "Opslaan"}
           </button>
           {onCancel && <button className="btn secondary" onClick={onCancel}>Annuleer</button>}
         </div>
       </div>
     </section>
+  );
+}
+
+/** The round's lineup from Scorito screenshots (owner, 2026-11-23): read like the squad
+ * import, matched to this round's 18 (`fromRead`), and put in the editor, not saved: you
+ * check it on the pitch and tap Opslaan. Only where the server reads screenshots. */
+function FromScreenshots({ round, players, bounds, filled, hasMatch, captainRead, onFill, onReading }: {
+  round: number; players: LineupPlayer[]; bounds: Bounds; filled: boolean; hasMatch: boolean;
+  captainRead: boolean; onFill: (r: { roles: Roles; captain: number | null }) => void;
+  onReading: (busy: boolean) => void;
+}) {
+  const reads = !!useMe().data?.reads_screenshots;
+  const [why, setWhy] = useState<string | null>(null);
+  const [shown, setShown] = useState<number | null>(null); // another round on the screenshots
+  const reading = useMutation({
+    mutationFn: readScreenshots,
+    onMutate: () => onReading(true),
+    onSettled: () => onReading(false),
+    // The round is the one you are editing (owner, 2026-11-23: the number often isn't on
+    // the screenshots); another number read on them is only mentioned.
+    onSuccess: (read) => {
+      const r = fromRead(players, read.players, bounds);
+      if ("why" in r) return setWhy(r.why);
+      setShown(read.round !== null && read.round !== round ? read.round : null);
+      onFill(r);
+    },
+  });
+  if (!reads) return null;
+  if (reading.isPending) return <ReadingInline />;
+  const problem = why ?? reading.error?.message;
+  return (
+    <div className="from-shots">
+      {filled && !problem ? (
+        <p className={`notice ${shown === null ? "ok" : "warn"}`} role="status">
+          Overgenomen uit je screenshots als ronde {round}{captainRead ? "" : "; de kapitein was niet te lezen"}.
+          {shown !== null && ` Er stond ronde ${shown} op: klopt dat?`}
+          {hasMatch && " De voorspelling staat er niet op: controleer die onderaan."} Controleer het en tik Opslaan.
+        </p>
+      ) : (
+        <p className="faint" style={{ margin: 0 }}>
+          Sneller: maak in de Scorito-app screenshots van ronde {round}: het veld, en de bank en tribune.
+        </p>
+      )}
+      <label className="btn secondary">
+        {filled ? "Andere screenshots" : "Uit Scorito-screenshots"}
+        <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only"
+               onChange={(e) => {
+                 const files = [...(e.target.files ?? [])];
+                 e.target.value = "";
+                 setWhy(null);
+                 if (files.length) reading.mutate(files);
+               }} />
+      </label>
+      {problem && <p className="notice error" role="alert">{problem} Je opstelling is niet veranderd.</p>}
+    </div>
+  );
+}
+
+function ReadingInline() {
+  const elapsed = useElapsed();
+  return (
+    <div className="from-shots notice computing" style={{ background: "var(--card)" }}>
+      <b>Je screenshots lezen…</b>
+      <WaitBar elapsed={elapsed} expected={10} label="Je screenshots lezen" />
+      <p className="faint" style={{ margin: 0 }} aria-live="polite">
+        {elapsed < 20 ? "Dit duurt zo'n 10 seconden." : "Het duurt wat langer dan normaal. Nog even…"}
+      </p>
+    </div>
   );
 }
 
