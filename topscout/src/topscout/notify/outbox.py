@@ -7,6 +7,9 @@ only once, rendered and sent when due on the `alerts` queue (D6).
   alert per change" holds under retries and restarts.
 - A reminder whose deadline moved is cancelled, never sent: the sender re-checks the
   round's deadline against the one in the row's context.
+- What holds for every row of a kind (`notify.kinds`) is checked here before rendering:
+  a row unsent too long is cancelled `stale`, and one whose user has since switched its
+  kind off is cancelled `switched_off`.
 - Text is rendered at send time, so the T-30 alert reads the freshest lineups.
 """
 
@@ -22,11 +25,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
+from topscout.notify.kinds import KINDS, switched_on
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
-# Unsent after this long, a message is stale: an availability alert a day late helps nobody.
-STALE = {"avail": timedelta(hours=12), "moved": timedelta(hours=12), "ops": timedelta(days=2)}
 
 
 def enqueue(
@@ -76,6 +78,20 @@ def pending(session: Session, now: datetime, limit: int = 50) -> list[m.Notifica
     )
 
 
+def _void(session: Session, row: m.Notification, now: datetime) -> str | None:
+    """Why this row's kind says not to send it any more, if it does."""
+    kind = KINDS.get(row.kind)
+    if kind is None:
+        return None  # the renderer cancels an unknown kind
+    if kind.stale and now - row.due_at > kind.stale:
+        return "stale"
+    if row.user_id is not None and not switched_on(
+        session.get(m.NotificationPref, row.user_id), row.kind
+    ):
+        return "switched_off"
+    return None
+
+
 # A renderer returns the text and optional buttons, or a reason to cancel.
 Rendered = tuple[str, list | None] | str
 Sender = Callable[[m.Notification, str, list | None], str | None]
@@ -91,9 +107,9 @@ def send_due(
     (or "cancel:<reason>" when retrying is pointless)."""
     counts = {"sent": 0, "cancelled": 0, "failed": 0}
     for row in pending(session, now):
-        stale = STALE.get(row.kind)
-        if stale and now - row.due_at > stale:
-            cancel(session, row, "stale", now)
+        reason = _void(session, row, now)
+        if reason is not None:
+            cancel(session, row, reason, now)
             counts["cancelled"] += 1
             continue
         try:

@@ -16,6 +16,7 @@ from topscout.core.lineups import ABSENT, BENCH, NOT_IN_XI, NOT_STARTING
 from topscout.notify import captain as captaincy
 from topscout.notify import lineups
 from topscout.notify import news as newsfeed
+from topscout.notify.kinds import KINDS
 from topscout.notify.plan import AMS, FINAL_CALL, told_advice
 from topscout.notify.telegram import esc
 from topscout.projections.explanation import Explanation
@@ -43,30 +44,21 @@ def app_url(path: str = "/") -> str:
 
 def render(session: Session, row: m.Notification, now: datetime):
     """(text, buttons) to send, or a reason to cancel."""
-    if row.kind in ("nudge", "final", "moved", "advice"):
-        rnd = session.get(m.Round, row.context["round_id"])
-        if rnd is None or rnd.deadline_at is None:
-            return "round_gone"
-        if rnd.deadline_at.isoformat() != row.context["deadline"]:
-            return "deadline_moved"
-        if now >= rnd.deadline_at:
-            return "too_late"
-        if row.kind == "nudge" and rnd.deadline_at - now < FINAL_CALL:
-            return "too_late"
-        return {"nudge": nudge, "final": final_call, "moved": moved, "advice": advice_changed}[
-            row.kind
-        ](session, row, rnd, now)
-    if row.kind == "avail":
-        return availability(session, row, now)
-    if row.kind == "captain":
-        return captain(session, row, now)
-    if row.kind == "captain_news":
-        return captain_news(session, row, now)
-    if row.kind == "captain_news_fix":
-        return captain_news_fix(session, row, now)
-    if row.kind == "ops":
-        return ops(session, row)
-    return "unknown_kind"
+    kind = KINDS.get(row.kind)
+    if kind is None:
+        return "unknown_kind"
+    if not kind.deadline:
+        return RENDERERS[row.kind](session, row, now)
+    rnd = session.get(m.Round, row.context["round_id"])
+    if rnd is None or rnd.deadline_at is None:
+        return "round_gone"
+    if rnd.deadline_at.isoformat() != row.context["deadline"]:
+        return "deadline_moved"
+    if now >= rnd.deadline_at:
+        return "too_late"
+    if row.kind == "nudge" and rnd.deadline_at - now < FINAL_CALL:
+        return "too_late"
+    return RENDERERS[row.kind](session, row, rnd, now)
 
 
 def _team(session: Session, user_id: int, season_id: int) -> m.Team | None:
@@ -481,7 +473,7 @@ def availability(session, row, now):
     return text, [[("Bekijk je advies", app_url("/"))]]
 
 
-def ops(session, row):
+def ops(session, row, now):
     alert = session.get(m.OpsAlert, row.context["alert_id"])
     # Only a resolved alert is dropped: `info` notices are acknowledged as soon as the
     # healthchecks forwarder has seen them, which may be before this send.
@@ -489,3 +481,18 @@ def ops(session, row):
         return "resolved"
     icon = {"critical": "🚨", "warning": "⚠️", "info": "\u2139\ufe0f"}.get(alert.severity, "")
     return f"{icon} <b>{esc(alert.kind)}</b>: {esc(alert.summary)}", None
+
+
+# Each kind's text (`notify.kinds` lists the kinds). A deadline kind's renderer also gets
+# its round, checked above to be still open under the same deadline.
+RENDERERS = {
+    "nudge": nudge,
+    "advice": advice_changed,
+    "final": final_call,
+    "moved": moved,
+    "avail": availability,
+    "captain": captain,
+    "captain_news": captain_news,
+    "captain_news_fix": captain_news_fix,
+    "ops": ops,
+}

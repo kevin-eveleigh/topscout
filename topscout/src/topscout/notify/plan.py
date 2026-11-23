@@ -43,6 +43,7 @@ from topscout.core.lineups import load as load_lineups
 from topscout.ingest.parsers.lineups import is_placeholder
 from topscout.notify import captain, lineups, outbox
 from topscout.notify import news as newsfeed
+from topscout.notify.kinds import KINDS
 from topscout.settings import settings
 
 AMS = ZoneInfo("Europe/Amsterdam")
@@ -68,12 +69,14 @@ def _key_time(at: datetime) -> str:
     return at.astimezone(AMS).isoformat(timespec="minutes")
 
 
-def audience(session: Session, season_id: int, pref: str) -> list[tuple[int, str]]:
-    """(user, channel) for users with a roster this season who want this kind of message,
+def audience(session: Session, season_id: int, kind: str) -> list[tuple[int, str]]:
+    """(user, channel) for users with a roster this season who want this kind of message
+    (its switch in `notify.kinds`; the sender checks it again at send time),
     once per channel that reaches them: Telegram when linked (and not blocked), email
     when switched on. Only reachable users get a row: a message planned for someone who
     links Telegram later is planned then, not cancelled now and lost to its key."""
     P, T = m.NotificationPref, m.TelegramLink
+    switch = getattr(P, KINDS[kind].switch)
     rows = session.execute(
         select(m.Team.user_id, T.chat_id.is_not(None) & T.blocked_at.is_(None), P.email)
         .join(m.AppUser, m.AppUser.id == m.Team.user_id)
@@ -83,7 +86,7 @@ def audience(session: Session, season_id: int, pref: str) -> list[tuple[int, str
             m.Team.season_id == season_id,
             m.AppUser.disabled_at.is_(None),
             select(m.TeamRoster.id).where(m.TeamRoster.team_id == m.Team.id).exists(),
-            (getattr(P, pref).is_(None)) | (getattr(P, pref).is_(True)),
+            switch.is_(None) | switch.is_(True),
         )
         .order_by(m.Team.user_id)
     ).all()
@@ -118,11 +121,7 @@ def plan_reminders(session: Session, now: datetime) -> int:
             if row.context.get("deadline") != deadline.isoformat():
                 outbox.cancel(session, row, "deadline_moved", now)
         context = {"round_id": rnd.id, "round": rnd.number, "deadline": deadline.isoformat()}
-        plans = [
-            ("nudge", "nudge", nudge_time(deadline)),
-            ("final", "final_call", deadline - FINAL_CALL),
-        ]
-        for kind, pref, due in plans:
+        for kind, due in (("nudge", nudge_time(deadline)), ("final", deadline - FINAL_CALL)):
             # Planned late (a deploy, a moved deadline): a nudge still makes sense until
             # the final call; a final call only while its moment hasn't passed by much.
             late_limit = (
@@ -130,7 +129,7 @@ def plan_reminders(session: Session, now: datetime) -> int:
             )
             if due < now - timedelta(hours=1) or now > late_limit:
                 continue
-            for user_id, channel in audience(session, rnd.season_id, pref):
+            for user_id, channel in audience(session, rnd.season_id, kind):
                 key = channel_key(f"{kind}:{user_id}:{rnd.id}:{_key_time(deadline)}", channel)
                 added += outbox.enqueue(
                     session, key, kind, user_id, max(due, now), now, context, channel
@@ -152,7 +151,7 @@ def plan_deadline_moves(session: Session, now: datetime) -> int:
             continue  # superseded by a later move, or already past
         context = {"round_id": rnd.id, "round": rnd.number, "deadline": rnd.deadline_at.isoformat(),
                    "previous": change.previous_at.isoformat()}  # fmt: skip
-        for user_id, channel in audience(session, rnd.season_id, "deadline_moves"):
+        for user_id, channel in audience(session, rnd.season_id, "moved"):
             key = channel_key(f"moved:{user_id}:{rnd.id}:{_key_time(rnd.deadline_at)}", channel)
             added += outbox.enqueue(session, key, "moved", user_id, now, now, context, channel)
     return added
@@ -205,7 +204,7 @@ def plan_advice_changes(session: Session, now: datetime) -> int:
     if rnd is None or now >= rnd.deadline_at - ADVICE_LAST:
         return 0
     channels: dict[int, list[str]] = {}
-    for user_id, channel in audience(session, rnd.season_id, "advice_changes"):
+    for user_id, channel in audience(session, rnd.season_id, "advice"):
         channels.setdefault(user_id, []).append(channel)
     added = 0
     for user_id, reach in channels.items():
@@ -456,7 +455,7 @@ def fan_out_availability(session: Session, now: datetime) -> int:
     season = teams.current_season(session, now)
     added = 0
     owners = _owners(session, season.id) if season else {}
-    wanting = audience(session, season.id, "availability") if season else []
+    wanting = audience(session, season.id, "avail") if season else []
     for change in pending:
         holders = owners.get(change.player_id, set())
         for user_id, channel in wanting:

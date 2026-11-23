@@ -148,6 +148,36 @@ def test_unlinked_users_get_nothing_and_opted_out_users_get_no_nudge(session):
     assert [k.split(":")[0] for k, _, _ in rows()] == ["final"]
 
 
+def test_a_switch_turned_off_after_planning_stops_the_message(session):
+    """Reminders are planned days ahead: the sender checks the switch again, and turning
+    it back on before the message is due loses nothing."""
+    world = cw.build(session)
+    user = linked_user(session, world)
+    deadline = world.rounds[5].deadline_at
+    tasks.tick(deadline - timedelta(days=3))
+    assert sorted(k.split(":")[0] for k, _, _ in rows()) == ["final", "nudge"]
+    with session_scope() as s:
+        pref = s.get(m.NotificationPref, user.id)
+        pref.nudge = pref.final_call = False
+    with session_scope() as s:
+        s.get(m.NotificationPref, user.id).final_call = True  # changed their mind
+    for before in (timedelta(hours=6), timedelta(minutes=30)):
+        tasks.tick(deadline - before)
+    assert not any("Speelronde 5" in t for t in texts())
+    assert [t for t in texts() if "Nog 30 minuten" in t]
+    assert [reason for _, _, reason in rows("nudge")] == ["switched_off"]
+
+
+def test_every_kind_has_a_text_and_a_switch_users_can_reach():
+    from topscout.api.coach import Prefs
+    from topscout.notify import kinds, render
+
+    assert set(render.RENDERERS) == set(kinds.KINDS)
+    switches = {k.switch for k in kinds.KINDS.values()} - {None}
+    assert switches <= set(Prefs.model_fields)
+    assert switches <= set(m.NotificationPref.__table__.c.keys())
+
+
 # --- T-30 content --------------------------------------------------------------------------------
 
 

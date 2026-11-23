@@ -1077,31 +1077,14 @@ def get_settings(user: Viewer = Depends(current_user)) -> SettingsOut:
 
 def _settings(session: Session, user_id: int) -> SettingsOut:
     link = session.get(m.TelegramLink, user_id)
-    pref = session.get(m.NotificationPref, user_id) or m.NotificationPref(
-        nudge=True,
-        final_call=True,
-        availability=True,
-        deadline_moves=True,
-        captain=True,
-        captain_news=True,
-        advice_changes=True,
-        email=False,
-    )
+    pref = session.get(m.NotificationPref, user_id)
     return SettingsOut(
         telegram_linked=bool(link and link.chat_id and not link.blocked_at),
         telegram_username=link.username if link else None,
         telegram_bot=settings().telegram_bot_username or None,
         has_import_token=auth.has_import_token(session, session.get(m.AppUser, user_id)),
-        prefs=Prefs(
-            nudge=pref.nudge,
-            final_call=pref.final_call,
-            availability=pref.availability,
-            deadline_moves=pref.deadline_moves,
-            captain=pref.captain,
-            captain_news=pref.captain_news,
-            advice_changes=pref.advice_changes,
-            email=pref.email,
-        ),
+        # No row yet: every switch at its default (the row is made on the first change).
+        prefs=Prefs.model_validate(pref, from_attributes=True) if pref else Prefs(),
         news=newsfeed.visible_to(session, user_id),
     )
 

@@ -313,8 +313,11 @@ drag the *TopScout sync* bookmarklet to the bookmarks bar.
   scorito.com), and links Telegram. `docs/how-to-start.md` is their page.
 - **What went out:** the `notification` table holds every message with its key, due
   time, sent or cancelled time and the reason (`deadline_moved`, `too_late`, `stale`,
-  `blocked`, `resolved`). A moved deadline shows as a cancelled `final:` row and a new
-  one under the new deadline.
+  `switched_off`, `blocked`, `resolved`). A moved deadline shows as a cancelled `final:`
+  row and a new one under the new deadline. `switched_off`: the user turned that alert
+  off in Instellingen after it was planned (reminders are planned up to 8 days ahead).
+  Each kind's switch and how long it stays worth sending are in `notify/kinds.py`; a
+  new kind starts there.
 - **Recommendations** are rebuilt after every projection run and hourly as a safety net
   (`recommend_all`); in the last two hours before a deadline a parsed lineup refreshes
   the projections at once.
