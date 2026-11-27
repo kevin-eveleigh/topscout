@@ -69,18 +69,45 @@ describe("Opstellingsnieuws", () => {
     expect(within(section).getAllByRole("list")[0].children).toHaveLength(1);
     expect(section.textContent).toContain("Nog niet meegerekend in je advies en kansen.");
     expect(section.textContent).toContain("zo 25 okt vs PSV 14:30");
-    expect(section.textContent).toContain("1908.nl: verwacht op de bank · 3 u");
+    expect(screen.getByText("1908.nl · 3 u")).toBeTruthy();
     expect(section.textContent).toContain("Bronnen zijn het oneens");
   });
 
-  it('labels only untrusted sources "gerucht", and explains it on tap', () => {
-    render(<Opstellingsnieuws news={feed()} now={NOW} />);
-    const tags = screen.getAllByRole("button", { name: "gerucht" });
-    expect(tags).toHaveLength(1); // FR12 is trusted: no badge
-    expect(tags[0].getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(tags[0]);
-    expect(tags[0].getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(/Deze bron moet zich nog bewijzen/)).toBeTruthy();
+  it("leads each report with its result as a coloured pill", () => {
+    const news = feed();
+    news.groups[0].blocks[0].claims = [
+      claim(),
+      claim({ id: 2, value: "start" }),
+      claim({ id: 3, kind: "availability", value: "out", reason: "injury" }),
+      claim({ id: 4, kind: "availability", value: "doubtful", reason: "rotation" }),
+      claim({ id: 5, kind: "availability", value: "available" }),
+      claim({ id: 6, value: "not_in_squad" }),
+    ];
+    render(<Opstellingsnieuws news={news} now={NOW} />);
+    const pills = [...document.querySelectorAll(".claim-line .pill")];
+    expect(pills.map((p) => [p.textContent, p.classList[1]])).toEqual([
+      ["Bank", "amber"],
+      ["Basis", "green"],
+      ["Valt af (blessure)", "red"],
+      ["Twijfel (rotatie)", "amber"],
+      ["Fit", "green"],
+      ["Niet in selectie", "red"],
+    ]);
+  });
+
+  it('says "gerucht" once for the section and marks only trusted sources', () => {
+    const { rerender } = render(<Opstellingsnieuws news={feed()} now={NOW} />);
+    expect(screen.queryByRole("button", { name: "gerucht" })).toBeNull();
+    expect(screen.getByText(/Bronnen zonder ‘betrouwbaar’ zijn nog geruchten/)).toBeTruthy();
+    expect(screen.getAllByText("betrouwbaar", { selector: ".trusted" })).toHaveLength(1); // FR12
+    const none = feed();
+    none.groups[0].blocks[0].claims = [claim()];
+    rerender(<Opstellingsnieuws news={none} now={NOW} />);
+    expect(screen.getByText(/Alle bronnen zijn nog geruchten/)).toBeTruthy();
+    const all = feed();
+    all.groups[0].blocks[0].claims = [claim({ trusted: true })];
+    rerender(<Opstellingsnieuws news={all} now={NOW} />);
+    expect(screen.queryByText(/geruchten/)).toBeNull();
   });
 
   it("opens the full quote and the article link on tap", () => {
@@ -111,7 +138,9 @@ describe("Opstellingsnieuws", () => {
     ];
     render(<Opstellingsnieuws news={news} now={NOW} />);
     expect(screen.getByText("Bevestigd: bank", { exact: false })).toBeTruthy();
-    expect(document.querySelector("s")?.textContent).toBe("1908.nl: verwacht op de bank · ingetrokken 11:20");
+    const withdrawn = document.querySelector(".claim-line.withdrawn")!;
+    expect(withdrawn.querySelector(".pill")?.className).toBe("pill gone");
+    expect(withdrawn.querySelector("s")?.textContent).toBe("1908.nl · ingetrokken 11:20");
     expect(screen.getByRole("img", { name: "klopte" }).textContent).toBe("✓");
     expect(screen.getByRole("img", { name: "klopte niet" }).textContent).toBe("✗");
   });
@@ -121,7 +150,7 @@ describe("Opstellingsnieuws", () => {
     expect(screen.getByText("Geen opstellingsnieuws over je spelers · bronnen bekeken om 14:05")).toBeTruthy();
     rerender(<Opstellingsnieuws news={feed({ stale: true, checked_at: "2026-10-21T12:05:00Z" })} now={NOW} />);
     expect(screen.getByText("Niet alle bronnen bijgewerkt sinds wo 14:05")).toBeTruthy();
-    expect(screen.getByText(/verwacht op de bank/)).toBeTruthy(); // the reports stay
+    expect(screen.getByText("1908.nl · 3 u")).toBeTruthy(); // the reports stay
   });
 });
 

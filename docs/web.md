@@ -112,14 +112,17 @@ Top to bottom (owner's order):
      "Speelronde N+1". A block leaves at its match's kickoff.
    - **Blocks**, one per player and match, newest report first, in the page's `.news`
      rows: name, club label, the match ("zo 25 okt vs PSV 14:30", "bij" for away). Under
-     it one line per source and kind, role before availability: "1908.nl: verwacht op de
-     bank · 3 u". A source that hasn't earned trust carries **gerucht**, a neutral outline
-     (`.tag.rumour`, never a status colour) that explains itself on tap; a trusted one has
-     no badge. The quote sits under its line, clamped to two lines; a tap opens it and
+     it one line per source and kind, role before availability, led by the result as a
+     pill: green "Basis" / "Fit", amber "Bank" / "Twijfel", red "Valt af" / "Niet in
+     selectie" (a reason in brackets), then "1908.nl · 3 u". **Gerucht** is said once,
+     under the section's note ("Alle bronnen zijn nog geruchten…", or "Bronnen zonder
+     ‘betrouwbaar’…" once one is trusted), and a trusted source's line says
+     **betrouwbaar** (owner, 2026-11-27: while no source had earned trust, DR10's badge on
+     every line said nothing). The quote sits under its line, clamped to two lines; a tap opens it and
      "Lees het artikel". "Bronnen zijn het oneens" when two sources disagree on the same
      kind, or one has him out of the squad and another in it (fit again next to "op de
      bank" is no clash). "Eerder (n)" lists the claims a source replaced. A claim the
-     outlet took back stays, struck through, "ingetrokken za 11:20", for the rest of the
+     outlet took back stays, its pill an outline struck through, "ingetrokken za 11:20", for the rest of the
      round.
    - **Confirmed lineup**: once in, the block's first line says "Bevestigd: bank" (basis,
      niet in de selectie, or "niet in de basis" when the lineup lists no bench), and each

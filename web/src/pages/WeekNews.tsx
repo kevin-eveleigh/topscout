@@ -33,6 +33,23 @@ export function says(value: string, reason?: string | null): string {
   }
 }
 
+/** The result pill that leads a report: its label and colour (green plays, amber maybe or
+ * on the bench, red doesn't play). */
+const PILL: Record<string, [string, "green" | "amber" | "red"]> = {
+  start: ["Basis", "green"],
+  bench: ["Bank", "amber"],
+  not_in_squad: ["Niet in selectie", "red"],
+  out: ["Valt af", "red"],
+  doubtful: ["Twijfel", "amber"],
+  available: ["Fit", "green"],
+};
+
+function pill(value: string, reason?: string | null): [string, string] {
+  const [label, tone] = PILL[value] ?? [value, "gone"];
+  const why = (value === "out" || value === "doubtful") && reason && REASON[reason];
+  return [why ? `${label} (${why})` : label, tone];
+}
+
 const CONFIRMED: Record<string, string> = {
   starting: "basis",
   bench: "bank",
@@ -69,12 +86,24 @@ export function reportsLabel(n: number): string {
   return n === 1 ? "1 bericht" : `${n} berichten`;
 }
 
+/** "gerucht" once for the section (owner, 2026-11-27, replacing DR10's badge per line):
+ * while no source has earned trust every line would carry it, so only trust is marked. */
+function rumourNote(news: Feed): string | null {
+  const claims = news.groups.flatMap((g) => g.blocks.flatMap((b) => b.claims));
+  const untrusted = claims.filter((c) => !c.trusted).length;
+  if (!untrusted) return null;
+  const who = untrusted === claims.length ? "Alle bronnen zijn" : "Bronnen zonder ‘betrouwbaar’ zijn";
+  return `${who} nog geruchten: TopScout houdt bij hoe vaak ze gelijk krijgen.`;
+}
+
 export function Opstellingsnieuws({ news, now = Date.now() }: { news: Feed; now?: number }) {
   const checked = news.checked_at;
+  const rumours = rumourNote(news);
   return (
     <section aria-labelledby="opstellingsnieuws">
       <h3 id="opstellingsnieuws" className="section-title">Opstellingsnieuws</h3>
       <p className="faint news-note">Berichten uit de media. Nog niet meegerekend in je advies en kansen.</p>
+      {rumours && <p className="faint news-note">{rumours}</p>}
       {news.stale && (
         <p className="faint news-note">
           {checked ? `Niet alle bronnen bijgewerkt sinds ${at(checked, new Date(now))}` : "Niet alle bronnen bijgewerkt"}
@@ -124,25 +153,21 @@ function NewsBlock({ b, now }: { b: Block; now: number }) {
 
 function ClaimLine({ c, now }: { c: Claim; now: number }) {
   const [quote, setQuote] = useState(false);
-  const [why, setWhy] = useState(false);
-  const text = `${c.source}: ${says(c.value, c.reason)}`;
+  const [label, tone] = pill(c.value, c.reason);
+  const withdrawn = Boolean(c.withdrawn_at);
   return (
     <div className="claim">
-      <div className="claim-line">
+      <div className={`claim-line${withdrawn ? " withdrawn" : ""}`}>
+        <span className={`pill ${withdrawn ? "gone" : tone}`}>{label}</span>
         {c.withdrawn_at ? (
-          <s>{text} · ingetrokken {at(c.withdrawn_at, new Date(now))}</s>
+          <s className="claim-src">{c.source} · ingetrokken {at(c.withdrawn_at, new Date(now))}</s>
         ) : (
-          <span>{text} · {age(c.at, now)}</span>
+          <span className="claim-src">{c.source} · {age(c.at, now)}</span>
         )}
         {c.mark === "right" && <span className="mark" role="img" aria-label="klopte">✓</span>}
         {c.mark === "wrong" && <span className="mark" role="img" aria-label="klopte niet">✗</span>}
-        {!c.trusted && (
-          <button type="button" className="tag rumour" aria-expanded={why} onClick={() => setWhy(!why)}>
-            gerucht
-          </button>
-        )}
+        {c.trusted && <span className="trusted">betrouwbaar</span>}
       </div>
-      {why && <p className="faint news-why">Deze bron moet zich nog bewijzen; TopScout houdt bij hoe vaak hij gelijk heeft.</p>}
       <button type="button" className={`quote${quote ? " open" : ""}`} aria-expanded={quote} onClick={() => setQuote(!quote)}>
         “{c.quote}”
       </button>
