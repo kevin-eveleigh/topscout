@@ -41,13 +41,37 @@ healthy() {
 }
 
 # A pre-deploy dump: the provider's nightly snapshot can't undo one bad migration without
-# rolling back the whole box. Kept 14 days.
+# rolling back the whole box. The newest $keep are kept (with this one): "14 days" let 25
+# dumps of ~1.3 GB fill the 38 GB disk on 2026-11-27, and Postgres stopped with it. A
+# deploy that would leave less than $min_free_gb GB free stops before dumping: a failed
+# deploy is better than a full disk.
+keep="${TOPSCOUT_KEEP_DUMPS:-3}"
+min_free_gb="${TOPSCOUT_MIN_FREE_GB:-5}"
 if [ -n "$("${compose[@]}" ps -q db 2>/dev/null)" ]; then
   mkdir -p backups
+  shopt -s nullglob
+  dumps=(backups/pre-deploy-*.dump)  # the name starts with its UTC time: sorted oldest first
+  shopt -u nullglob
+  expect=0
+  [ "${#dumps[@]}" -eq 0 ] || expect="$(stat -c %s "${dumps[-1]}")"
+  for old in "${dumps[@]:0:$(( ${#dumps[@]} >= keep ? ${#dumps[@]} - keep + 1 : 0 ))}"; do
+    rm -f -- "$old" && echo "removed old dump: $old"
+  done
+  # The new dump is about as big as the last one, plus room for the database to grow.
+  free=$(df --output=avail -B1 backups | tail -n 1)
+  need=$(( expect + expect / 5 + min_free_gb * 1024 * 1024 * 1024 ))
+  if [ "$free" -lt "$need" ]; then
+    echo "not deploying: $((free / 1024 / 1024)) MB free, a dump needs about" \
+      "$((expect / 1024 / 1024)) MB and $min_free_gb GB must stay free (see docs/runbook.md)" >&2
+    exit 1
+  fi
   dump="backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-${tag:0:7}.dump"
-  "${compose[@]}" exec -T db pg_dump -U topscout -Fc topscout > "$dump"
-  echo "pre-deploy dump: $dump ($(du -h "$dump" | cut -f1))"
-  find backups -name 'pre-deploy-*.dump' -mtime +14 -delete
+  if ! "${compose[@]}" exec -T db pg_dump -U topscout -Fc topscout > "$dump"; then
+    rm -f -- "$dump"
+    echo "not deploying: the pre-deploy dump failed" >&2
+    exit 1
+  fi
+  echo "pre-deploy dump: $dump ($(du -h "$dump" | cut -f1)); $(df -h --output=avail backups | tail -n 1 | tr -d ' ') free"
 fi
 
 echo "deploying $tag (previous: ${previous:-none})"

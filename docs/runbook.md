@@ -116,7 +116,7 @@ SELECT procrastinate_finish_job_v1(<id>, 'failed', false);
 ## Backups
 
 - **Nightly: the VPS provider's backup of the whole box** (owner's choice, 2026-09-23). Postgres recovers from such a snapshot the way it recovers from a power cut.
-- **Before every deploy**, `deploy.sh` dumps the database to `backups/pre-deploy-<time>-<sha>.dump` and keeps them 14 days. Restoring one undoes a bad migration without rolling back the whole box:
+- **Before every deploy**, `deploy.sh` dumps the database to `backups/pre-deploy-<time>-<sha>.dump` and keeps the newest three (`TOPSCOUT_KEEP_DUMPS`), removing older ones before it dumps. It refuses to deploy when the dump (about the size of the last one, plus a fifth) would leave less than 5 GB free (`TOPSCOUT_MIN_FREE_GB`), and when the dump itself fails. Until 2026-11-27 it kept them 14 days: 25 dumps of ~1.3 GB filled the 38 GB disk, Postgres could no longer write, the workers stalled and `/healthz` answered 503 for about three hours. If a deploy stops on space, look at `df -h /` and `backups/` (the manual `topscout-*.dump` files are never removed by the deploy). Restoring one undoes a bad migration without rolling back the whole box:
 
   ```
   docker compose -f compose.prod.yaml stop api worker-alerts worker-solve worker-default worker-news
