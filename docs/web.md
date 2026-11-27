@@ -114,11 +114,10 @@ Top to bottom (owner's order):
      rows: name, club label, the match ("zo 25 okt vs PSV 14:30", "bij" for away). Under
      it one line per source and kind, role before availability, led by the result as a
      pill: green "Basis" / "Fit", amber "Bank" / "Twijfel", red "Valt af" / "Niet in
-     selectie" (a reason in brackets), then "1908.nl · 3 u". **Gerucht** is said once,
-     under the section's note ("Alle bronnen zijn nog geruchten…", or "Bronnen zonder
-     ‘betrouwbaar’…" once one is trusted), and a trusted source's line says
-     **betrouwbaar** (owner, 2026-11-27: while no source had earned trust, DR10's badge on
-     every line said nothing). The quote sits under its line, clamped to two lines; a tap opens it and
+     selectie" (a reason in brackets), then "1908.nl · 3 u". A trusted source's line says
+     **betrouwbaar**; the others carry no label (owner, 2026-11-27: DR10's "gerucht" on
+     every line said nothing while no source had earned trust, and the section keeps only
+     its heading and one line). The quote sits under its line, clamped to two lines; a tap opens it and
      "Lees het artikel". "Bronnen zijn het oneens" when two sources disagree on the same
      kind, or one has him out of the squad and another in it (fit again next to "op de
      bank" is no clash). "Eerder (n)" lists the claims a source replaced. A claim the
@@ -129,9 +128,9 @@ Top to bottom (owner's order):
      claim gets ✓ or ✗ (aria-labels "klopte", "klopte niet"), by the rule the leaderboard
      scores with. A claim the lineup can't settle gets no mark.
    - **Empty**: "Geen opstellingsnieuws over je spelers · bronnen bekeken om 14:05" (the
-     oldest last successful check among the sources). **Behind**: "Niet alle bronnen
-     bijgewerkt sinds do 14:05" when a source hasn't been checked for 6 hours or
-     extraction is blocked; the reports stay.
+     oldest last successful check among the sources). A source that lags (not checked
+     for 6 hours, or extraction blocked) is no longer said on the week page (owner,
+     2026-11-27); the admin's news strip shows it. The feed's `stale` flag stays in the API.
    - The player detail under the pitch gets "2 berichten in Opstellingsnieuws ↓" when he
      has reports.
    **Gouden wissels** (locked stretch only): the golden subs left and up to three plans,

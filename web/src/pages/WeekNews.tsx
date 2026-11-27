@@ -5,7 +5,7 @@ import { when } from "../format";
 
 /** Opstellingsnieuws (docs/web.md, design DR1-DR13): what the media report about your
  * players, per player and match, grouped by round. Reports never change the advice or
- * the chances (DR8); a source that hasn't earned trust carries "gerucht" (DR10). */
+ * the chances (DR8); only a trusted source's line carries a label, "betrouwbaar". */
 
 type Feed = NonNullable<Week["news"]>;
 type Block = Feed["groups"][number]["blocks"][number];
@@ -86,29 +86,14 @@ export function reportsLabel(n: number): string {
   return n === 1 ? "1 bericht" : `${n} berichten`;
 }
 
-/** "gerucht" once for the section (owner, 2026-11-27, replacing DR10's badge per line):
- * while no source has earned trust every line would carry it, so only trust is marked. */
-function rumourNote(news: Feed): string | null {
-  const claims = news.groups.flatMap((g) => g.blocks.flatMap((b) => b.claims));
-  const untrusted = claims.filter((c) => !c.trusted).length;
-  if (!untrusted) return null;
-  const who = untrusted === claims.length ? "Alle bronnen zijn" : "Bronnen zonder ‘betrouwbaar’ zijn";
-  return `${who} nog geruchten: TopScout houdt bij hoe vaak ze gelijk krijgen.`;
-}
-
+/** One line under the heading (owner, 2026-11-27): a trusted source's line says
+ * "betrouwbaar", the rest needs no label, and a lagging source shows on the admin page. */
 export function Opstellingsnieuws({ news, now = Date.now() }: { news: Feed; now?: number }) {
   const checked = news.checked_at;
-  const rumours = rumourNote(news);
   return (
     <section aria-labelledby="opstellingsnieuws">
       <h3 id="opstellingsnieuws" className="section-title">Opstellingsnieuws</h3>
       <p className="faint news-note">Berichten uit de media. Nog niet meegerekend in je advies en kansen.</p>
-      {rumours && <p className="faint news-note">{rumours}</p>}
-      {news.stale && (
-        <p className="faint news-note">
-          {checked ? `Niet alle bronnen bijgewerkt sinds ${at(checked, new Date(now))}` : "Niet alle bronnen bijgewerkt"}
-        </p>
-      )}
       {news.groups.length === 0 ? (
         <p className="faint">
           Geen opstellingsnieuws over je spelers{checked && !news.stale ? ` · bronnen bekeken om ${at(checked, new Date(now))}` : ""}

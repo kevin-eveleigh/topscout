@@ -267,4 +267,12 @@ describe("golden subs being re-solved", () => {
     expect(screen.getByText("Advies wordt herberekend voor je 2 wissels…")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "Advies wordt herberekend" })).toBeTruthy();
   });
+
+  it("puts the advice in bold when keeping beats every swap", () => {
+    const w = week(null);
+    const transfer = { bonus: 250, count: 0, exact: true, options: [], recomputing: false, subs_left: 2, subs_used_known: true };
+    wrap(<GoldenSubs week={{ ...w, recommendation: { ...w.recommendation!, transfer } } as Week} />);
+    expect(screen.getByText("Houden").tagName).toBe("B");
+    expect(screen.getByText(/geen wissel levert meer op dan de bonus van 250 punten/)).toBeTruthy();
+  });
 });

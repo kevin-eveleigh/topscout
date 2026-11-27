@@ -95,19 +95,13 @@ describe("Opstellingsnieuws", () => {
     ]);
   });
 
-  it('says "gerucht" once for the section and marks only trusted sources', () => {
-    const { rerender } = render(<Opstellingsnieuws news={feed()} now={NOW} />);
-    expect(screen.queryByRole("button", { name: "gerucht" })).toBeNull();
-    expect(screen.getByText(/Bronnen zonder ‘betrouwbaar’ zijn nog geruchten/)).toBeTruthy();
+  it("marks only trusted sources, with one line under the heading", () => {
+    render(<Opstellingsnieuws news={feed({ stale: true })} now={NOW} />);
+    expect(screen.queryByText(/gerucht/)).toBeNull();
     expect(screen.getAllByText("betrouwbaar", { selector: ".trusted" })).toHaveLength(1); // FR12
-    const none = feed();
-    none.groups[0].blocks[0].claims = [claim()];
-    rerender(<Opstellingsnieuws news={none} now={NOW} />);
-    expect(screen.getByText(/Alle bronnen zijn nog geruchten/)).toBeTruthy();
-    const all = feed();
-    all.groups[0].blocks[0].claims = [claim({ trusted: true })];
-    rerender(<Opstellingsnieuws news={all} now={NOW} />);
-    expect(screen.queryByText(/geruchten/)).toBeNull();
+    expect([...document.querySelectorAll(".news-note")].map((p) => p.textContent)).toEqual([
+      "Berichten uit de media. Nog niet meegerekend in je advies en kansen.",
+    ]);
   });
 
   it("opens the full quote and the article link on tap", () => {
@@ -145,12 +139,9 @@ describe("Opstellingsnieuws", () => {
     expect(screen.getByRole("img", { name: "klopte niet" }).textContent).toBe("✗");
   });
 
-  it("says when the sources were checked when there is nothing, and when they lag", () => {
-    const { rerender } = render(<Opstellingsnieuws news={feed({ groups: [], counts: {} })} now={NOW} />);
+  it("says when the sources were checked when there is nothing", () => {
+    render(<Opstellingsnieuws news={feed({ groups: [], counts: {} })} now={NOW} />);
     expect(screen.getByText("Geen opstellingsnieuws over je spelers · bronnen bekeken om 14:05")).toBeTruthy();
-    rerender(<Opstellingsnieuws news={feed({ stale: true, checked_at: "2026-10-21T12:05:00Z" })} now={NOW} />);
-    expect(screen.getByText("Niet alle bronnen bijgewerkt sinds wo 14:05")).toBeTruthy();
-    expect(screen.getByText("1908.nl · 3 u")).toBeTruthy(); // the reports stay
   });
 });
 

@@ -777,8 +777,9 @@ export function GoldenSubs({ week }: { week: Week }) {
         ) : t.recomputing ? (
           <Recomputing what={t.subs_left === 1 ? "je laatste wissel" : `je ${t.subs_left} wissels`} />
         ) : t.options.length === 0 ? (
-          <span className="muted">
-            Houden: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.
+          <span>
+            <b>Houden</b>
+            <span className="muted">: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.</span>
           </span>
         ) : (
           <>
