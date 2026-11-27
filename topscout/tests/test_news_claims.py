@@ -459,6 +459,39 @@ def test_an_edit_that_removes_the_quote_withdraws_the_claim(session, world):
     assert (c.status, c.withdrawn_at) == ("withdrawn", later)
 
 
+def reread_edited(session, art, claims_found):
+    """A copy-edit elsewhere in the article, read again: the re-read returns `claims_found`."""
+    later = WED + timedelta(hours=6)
+    edited = BODY.replace("wil geen risico nemen", "neemt geen enkel risico")
+    raw = nw.store_version(session, art, nw.page(edited), later)
+    v = news.version_of(session, art, raw)
+    return news_claims.apply(
+        session, v, None, {"claims": claims_found}, later + timedelta(minutes=5)
+    )
+
+
+def test_a_reread_that_misses_a_quote_still_in_the_article_keeps_the_claim(session, world):
+    """The outlet still says it, so it is not withdrawn (owner, 2026-11-27: a second LLM
+    read that skips a sentence is not the outlet taking it back)."""
+    art, _ = read(session, world, [proposal("Steijn", "Hij begint vermoedelijk op de bank")])
+    counts = reread_edited(session, art, [])
+    (c,) = claims(session)
+    assert counts["withdrawn"] == 0
+    assert (c.status, c.withdrawn_at, c.first_seen_at) == ("active", None, WED)
+
+
+def test_a_reread_quoting_the_same_statement_differently_adds_no_second_claim(session, world):
+    art, _ = read(session, world, [proposal("Steijn", "Hij begint vermoedelijk op de bank")])
+    counts = reread_edited(session, art, [proposal("Steijn", "begint vermoedelijk op de bank")])
+    (c,) = claims(session)
+    assert (counts["new"], counts["kept"], counts["withdrawn"]) == (0, 1, 0)
+    assert (c.status, c.quote, c.first_seen_at) == (
+        "active",
+        "Hij begint vermoedelijk op de bank",
+        WED,
+    )
+
+
 def test_an_update_keeps_the_earlier_claims_times_and_dates_the_new_one(session, world):
     art, _ = read(session, world, [proposal("Steijn", "Hij begint vermoedelijk op de bank")])
     later = WED + timedelta(hours=6)

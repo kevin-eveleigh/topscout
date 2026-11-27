@@ -20,8 +20,9 @@ claim's time, is stored but held: not shown, not scored.
 Per source, player, fixture and kind (availability or role, R11) a later different value
 supersedes the earlier one; the same value again is a run. A claim is a copy only with
 evidence (R10): its article credits or links the earlier source, or its quote is at least
-80% similar to the earlier quote. A claim that a later version (or re-extraction) of its
-article no longer yields is withdrawn (R12).
+80% similar to the earlier quote. A claim whose quote a later version of its article no
+longer contains is withdrawn (R12); while the quote is still there, a re-extraction that
+misses it or quotes it differently changes nothing (owner, 2026-11-27).
 """
 
 from __future__ import annotations
@@ -475,6 +476,10 @@ def apply(
             continue
         produced.add(key)
         existing = session.scalar(select(m.NewsClaim).where(m.NewsClaim.claim_key == key))
+        if existing is None:
+            existing = _same_statement(session, v, verdict)
+            if existing is not None:
+                produced.add(existing.claim_key)
         if existing is not None:
             counts["kept"] += 1
             continue
@@ -519,9 +524,33 @@ def apply(
         )
     ).all()
     for claim in gone:
-        still_there = norm_text(claim.quote) in v.normal
-        claim.status = "withdrawn"
-        claim.withdrawn_at = now if still_there else v.first_seen
+        # Only the outlet takes a statement back: while its quote is still in the text, a
+        # re-read that missed it changes nothing (owner, 2026-11-27).
+        if norm_text(claim.quote) in v.normal:
+            counts["kept:quote_still_there"] += 1
+            continue
+        claim.status, claim.withdrawn_at = "withdrawn", v.first_seen
         counts["withdrawn"] += 1
     session.flush()
     return counts
+
+
+def _same_statement(session: Session, v: Version, a: Accepted) -> m.NewsClaim | None:
+    """This article's standing claim saying the same thing (player, match, kind, value)
+    in a quote the version still contains: a re-read that quotes it differently is not
+    a new report, so the earlier claim keeps its times."""
+    for claim in session.scalars(
+        select(m.NewsClaim)
+        .where(
+            m.NewsClaim.article_id == v.article.id,
+            m.NewsClaim.player_id == a.player_id,
+            m.NewsClaim.fixture_id == a.fixture_id,
+            m.NewsClaim.kind == a.kind,
+            m.NewsClaim.value == a.value,
+            m.NewsClaim.status.in_(("active", "held")),
+        )
+        .order_by(m.NewsClaim.id)
+    ):
+        if norm_text(claim.quote) in v.normal:
+            return claim
+    return None

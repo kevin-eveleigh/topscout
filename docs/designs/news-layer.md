@@ -1056,7 +1056,7 @@ Leave the row open; nothing else changes. ✅ Keeps the review moving. ✅ Nothi
 State: approved
 Actual answer: A) Apply this change (recommended), D14, 2026-10-20
 Accepted scope: each claim references the raw payload version whose text contains its quote (not the article's latest payload); a claim missing from a later version (an edit, or re-extraction no longer finding it) is marked `withdrawn`: kept in history and scored as of its time, removed from the feed's current claims; a withdrawn claim that triggered a captain warning sends one correction; tests for an edit removing a quoted statement and for the correction.
-History: none
+History: 2026-11-27, owner: only the outlet withdraws. A claim whose quote the later version still contains stays as it was, even when the re-extraction no longer yields it (claim #2074: VoetbalPrimeur still said Brandt wasn't ready, but the second Haiku read skipped the sentence and the feed showed it "ingetrokken"). A re-extraction that quotes the same statement (player, match, kind, value) differently adds no second claim; the earlier one keeps its times. A withdrawal is dated by the version that dropped the quote.
 
 ### R13: Past-match reports and forward claims (outside voice #6)
 Finding: O6, High, confidence 8/10, docs/designs/news-layer.md ("Fixture rule" floor), Codex
