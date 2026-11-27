@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { PlayerLine, Schemas, Week } from "./api/client";
 import { LineupEditor } from "./pages/Lineup";
-import { LastRound, YourLineup } from "./pages/Week";
+import { GoldenSubs, LastRound, YourLineup } from "./pages/Week";
 
 afterEach(cleanup);
 
@@ -256,5 +256,15 @@ describe("Vorige ronde (B2)", () => {
     wrap(<LastRound week={last({ entered: true, points_actual: 506, prediction_points: 0,
                                  differences: { same: true, players: [], prediction: null } })} />);
     expect(screen.getByText(/je gebruikte het advies/)).toBeTruthy();
+  });
+});
+
+describe("golden subs being re-solved", () => {
+  it("shows the moving bar while the advice is recomputed for another count of subs", () => {
+    const w = week(null);
+    const transfer = { bonus: 10, count: 0, exact: true, options: [], recomputing: true, subs_left: 2, subs_used_known: true };
+    wrap(<GoldenSubs week={{ ...w, recommendation: { ...w.recommendation!, transfer } } as Week} />);
+    expect(screen.getByText("Advies wordt herberekend voor je 2 wissels…")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Advies wordt herberekend" })).toBeTruthy();
   });
 });

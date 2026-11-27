@@ -23,7 +23,8 @@ export function WeekPage() {
   const [computing, setComputing] = useState(false);
   const week = useWeek(computing);
   const data = week.data;
-  const waiting = !!data?.has_team && !data.recommendation;
+  // No advice yet, or the golden subs being re-solved: check every 5 s, not every minute.
+  const waiting = !!data?.has_team && (!data.recommendation || !!data.recommendation.transfer?.recomputing);
   useEffect(() => setComputing(waiting), [waiting]);
   const rec = data?.recommendation;
   // The player open on the pitch: tapped there, or the captain's name below it.
@@ -95,6 +96,23 @@ function Computing() {
           ? "Je mag deze pagina sluiten: het advies staat klaar als je terugkomt."
           : "Het duurt langer dan normaal. Het advies verschijnt hier vanzelf."}
       </p>
+    </div>
+  );
+}
+
+/** The golden subs re-solved for another count of subs used (a server job, like the first
+ * advice): the same moving bar (owner, 2026-11-27). */
+function Recomputing({ what }: { what: string }) {
+  const elapsed = useElapsed();
+  return (
+    <div className="computing">
+      <span className="muted">Advies wordt herberekend voor {what}…</span>
+      <WaitBar elapsed={elapsed} expected={20} label="Advies wordt herberekend" />
+      {elapsed >= 60 && (
+        <p className="faint" style={{ margin: 0 }} aria-live="polite">
+          Het duurt langer dan normaal. Het advies verschijnt hier vanzelf.
+        </p>
+      )}
     </div>
   );
 }
@@ -747,7 +765,7 @@ function SubsUsed({ t }: { t: Transfer }) {
   );
 }
 
-function GoldenSubs({ week }: { week: Week }) {
+export function GoldenSubs({ week }: { week: Week }) {
   const t = week.recommendation!.transfer!;
   const notes = notesOnce(t.options);
   return (
@@ -757,9 +775,7 @@ function GoldenSubs({ week }: { week: Week }) {
         {t.subs_left === 0 ? (
           <span className="muted">Je hebt geen gouden wissels meer deze seizoenshelft.</span>
         ) : t.recomputing ? (
-          <span className="muted" aria-busy="true">
-            Advies wordt herberekend voor {t.subs_left === 1 ? "je laatste wissel" : `je ${t.subs_left} wissels`}…
-          </span>
+          <Recomputing what={t.subs_left === 1 ? "je laatste wissel" : `je ${t.subs_left} wissels`} />
         ) : t.options.length === 0 ? (
           <span className="muted">
             Houden: geen wissel levert meer op dan de bonus van {t.bonus} punten per ongebruikte wissel.

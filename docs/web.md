@@ -161,7 +161,8 @@ States:
   "Advies wordt berekend…" with the same moving bar as the screenshot read (owner,
   2026-11-23) and "Je mag deze pagina sluiten: het advies staat klaar als je terugkomt"
   (the solve is a server job), "duurt langer dan normaal" after a minute, and refetches
-  every 5 s.
+  every 5 s. The same while the golden subs are re-solved for another count of subs used
+  ("Advies wordt herberekend voor je 2 wissels…", owner, 2026-11-27).
 - **No legal lineup**: "Geen geldige opstelling mogelijk" and which positions fall short.
 - **Between seasons / no round**: "Geen speelronde gepland."
 - **Offline or error**: the last good data stays, with a small "niet bijgewerkt" line.
