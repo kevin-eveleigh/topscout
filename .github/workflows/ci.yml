@@ -110,7 +110,10 @@ jobs:
           fi
           install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
           printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+          # Keepalives: the pre-deploy dump runs ~17 silent minutes, and on 2026-12-09 the
+          # idle connection was reset mid-deploy.
           ssh_opts="-i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes"
+          ssh_opts="$ssh_opts -o ServerAliveInterval=30 -o ServerAliveCountMax=10"
           remote="$USER@$HOST"
           scp $ssh_opts compose.prod.yaml Caddyfile "$remote:/srv/topscout/"
           scp $ssh_opts deploy/*.sh "$remote:/srv/topscout/deploy/"
