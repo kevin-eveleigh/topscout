@@ -40,6 +40,30 @@ def test_blessures_page_reads_as_structured_entries():
     assert {e.club_code for e in entries} >= {"AJA", "PSV", "FEY", "AZ"}  # "AZA" mapped
 
 
+def test_the_redesigned_blessures_page_reads_the_same():
+    """The site's redesign of 2026-12-09: no "Status" label and no club code on the cards;
+    the club is the heading of the card's section. The same 88 players as the day before."""
+    entries = Blessures().parse(body("blessures_1209"), {})
+    assert len(entries) == 88
+    assert all(e.club_code for e in entries)  # every heading maps to a club
+    by = {e.name: e for e in entries}
+    barany = by["Donát Bárány"]
+    assert (barany.club_code, barany.status, barany.play_probability, barany.reason) == (
+        "ADO", "out", Decimal("0.000"), "other",  # no injury word in "gebroken arm"
+    )  # fmt: skip
+    assert (barany.detail, barany.expected_return.isoformat()) == ("gebroken arm", "2027-01-10")
+    assert (by["Daley Blind"].status, by["Daley Blind"].play_probability) == (
+        "doubtful", Decimal("0.500"),
+    )  # fmt: skip
+    assert (by["Dani de Wit"].status, by["Dani de Wit"].reason) == ("available", "suspension")
+    assert by["Tobias Storm"].club_code == "NEC"  # "N.E.C. Nijmegen"
+    assert by["Luka Reischl"].expected_return is None  # "Onbekend"
+    # A link with a dot ("/jeremiah-st.-juste-1319") was skipped until version 6.
+    assert (by["Jeremiah St. Juste"].club_code, by["Jeremiah St. Juste"].source_key) == (
+        "FEY", "1319",
+    )  # fmt: skip
+
+
 def test_fcupdate_page_reads_its_json_ld_list():
     entries = FcUpdate().parse(body("fcupdate"), {})
     assert len(entries) == 81

@@ -30,7 +30,7 @@ from topscout.ingest import resolve
 from topscout.ingest.parsers.base import Context, ParseError, Parser, Report, season_for
 from topscout.ingest.parsers.scorito_game import _content
 from topscout.ingest.resolve import Players, normalize
-from topscout.ingest.sources import scorito, web
+from topscout.ingest.sources import fingerprint, scorito, web
 from topscout.ingest.sources.base import canonical, sha256
 
 log = logging.getLogger(__name__)
@@ -317,32 +317,46 @@ class Blessures(WebAvailability):
     "ROTATIESPELER" failed the whole page (Bárány, 2026-10-16). An empty pill with the
     Twijfelgeval icon is doubtful without a percentage; any other card we can't read is
     skipped with a warning. Version 5: names spelled without their letters, cut after
-    three words, or one letter off in the player's own club match (`match_name`)."""
+    three words, or one letter off in the player's own club match (`match_name`). Version
+    6: the site's redesign of 2026-12-09 (no "Status" label, no club code on the card: the
+    club is the heading of the card's section, the reason a line of its own, the return
+    "10/01/27" or "Onbekend"); the old layout still reads, for replays; a player whose
+    link has a dot ("/jeremiah-st.-juste-1319") is no longer skipped."""
 
     adapter = web.BLESSURES
-    version = 5
+    version = 6
     source = provenance = "blessuresenschorsingen"
-    # Their club codes, where they differ from Scorito's.
+    # Their club codes, where they differ from Scorito's (the layout until 2026-12-09).
     CLUB_ALIASES: ClassVar[dict[str, str]] = {"AZA": "AZ"}
+    DATE = re.compile(r"\d{2}/\d{2}/\d{2}")
 
     def entries(self, body: bytes) -> list[Entry]:
         soup = BeautifulSoup(body, "html.parser")
         out = []
-        for a in soup.find_all("a", href=re.compile(r"^/[a-z0-9-]+-\d+$")):
-            if a.find("strong") is None:
-                continue
-            texts = [re.sub(r"\s+", " ", t).strip() for t in a.stripped_strings]
-            if "Status" not in texts:
-                continue
+        for a in fingerprint.blessures_cards(soup):
+            texts = fingerprint.card_texts(a)
             name = a.find("strong").get_text(strip=True)
-            code = next((t.split("·")[0].strip() for t in texts if "·" in t), None)
-            pill = a.find("span", class_=re.compile(r"\brounded-full\b"))
+            if "Status" in texts:  # the layout until 2026-12-09
+                code = next((t.split("·")[0].strip() for t in texts if "·" in t), None)
+                code = self.CLUB_ALIASES.get(code, code) if code else None
+                pill = a.find("span", class_=re.compile(r"\brounded-full\b"))
+                ret = next(
+                    (texts[i + 1] for i, t in enumerate(texts) if t.startswith("Verw. terugkeer")),
+                    "",
+                )
+                detail = next(
+                    (t.removeprefix("- ").strip() for t in texts if t.startswith("- ")), ""
+                )
+            else:  # the redesign: cards grouped under their club's heading
+                section = a.find_parent("section")
+                heading = section.find("h2") if section else None
+                club = heading.get_text(" ", strip=True) if heading else ""
+                code = resolve.BLESSURES.get(normalize(club), club) or None
+                pill = a.find("span", style=fingerprint.STATUS_PILL)
+                ret = next((t for t in texts if self.DATE.fullmatch(t)), "")
+                reason_line = a.find("p")
+                detail = reason_line.get_text(" ", strip=True) if reason_line else ""
             status_text = (pill.get_text(strip=True) if pill else "").upper()
-            ret = next(
-                (texts[i + 1] for i, t in enumerate(texts) if t.startswith("Verw. terugkeer")),
-                "",
-            )
-            detail = next((t.removeprefix("- ").strip() for t in texts if t.startswith("- ")), "")
             icons = {img.get("alt") for img in a.find_all("img")}
             prob: Decimal | None
             if status_text == "OUT":
@@ -360,7 +374,7 @@ class Blessures(WebAvailability):
             out.append(
                 Entry(
                     name=name,
-                    club_code=self.CLUB_ALIASES.get(code, code) if code else None,
+                    club_code=code,
                     status=status,
                     reason=reason,
                     play_probability=None if prob is None else prob.quantize(Decimal("0.001")),

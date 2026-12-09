@@ -63,6 +63,15 @@ FCUPDATE = {
     "psv": "PSV", "sparta-rotterdam": "SPA", "telstar": "TEL", "twente": "TWE",
     "fc-utrecht": "UTR", "volendam": "VOL", "willem-ii": "WIL",
 }  # fmt: skip
+# blessuresenschorsingen.nl's club headings (since its redesign of 2026-12-09), normalized;
+# a heading not listed is resolved as a club name.
+BLESSURES = {
+    "ado den haag": "ADO", "ajax": "AJA", "az": "AZ", "excelsior": "EXC",
+    "fc groningen": "GRO", "fc twente": "TWE", "fc utrecht": "UTR", "feyenoord": "FEY",
+    "fortuna sittard": "FOR", "go ahead eagles": "GAE", "n e c nijmegen": "NEC",
+    "pec zwolle": "PEC", "psv": "PSV", "sc cambuur": "CAM", "sc heerenveen": "HEE",
+    "sparta rotterdam": "SPA", "telstar": "TEL", "willem ii": "WIL",
+}  # fmt: skip
 NAMES = {"sportsgambler": SPORTSGAMBLER, "odds": ODDS}
 LISTS = {
     "sportsgambler": set(SPORTSGAMBLER.values()),

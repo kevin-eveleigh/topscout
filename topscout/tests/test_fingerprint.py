@@ -45,6 +45,29 @@ def test_a_page_without_cards_is_hashed_whole_so_every_one_is_kept():
         assert fetched(body).content_hash == hashlib.sha256(body).hexdigest()
 
 
+NEW_CARD = (
+    '<section><h2>Ajax</h2><a href="/steven-berghuis-1"><img alt="Blessure"/>'
+    "<strong>Steven Berghuis</strong>"
+    '<span style="--status-color: #F44336;">{pill}</span><p>niet fit</p>'
+    "<span>Terugkeer</span><span>al</span><strong>{days} dagen</strong></a></section>"
+)
+
+
+def test_the_redesigned_cards_are_fingerprinted_too():
+    """The redesign of 2026-12-09 dropped the "Status" label: every load was kept whole."""
+
+    def new(pill="OUT", days=5, popular="Luciano Valente"):
+        return (
+            f'<html><body><a href="/x-9"><strong>{popular}</strong></a>'
+            f"{NEW_CARD.format(pill=pill, days=days)}</body></html>"
+        ).encode()
+
+    base = fetched(new()).content_hash
+    assert base != hashlib.sha256(new()).hexdigest()  # the cards, not the whole page
+    assert fetched(new(popular="Ricardo Pepi", days=6)).content_hash == base
+    assert fetched(new(pill="50%")).content_hash != base
+
+
 def test_only_the_noisy_sources_are_fingerprinted():
     # Slice 7 added news articles, on purpose (R4).
     assert set(FINGERPRINTS) == {web.BLESSURES, news.ARTICLE}

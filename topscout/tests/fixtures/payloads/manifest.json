@@ -156,6 +156,14 @@
   "content_type": "text/html",
   "legacy_payload_id": 2728
  },
+ "blessures_1209": {
+  "adapter": "blessuresenschorsingen",
+  "endpoint": "https://www.blessuresenschorsingen.nl",
+  "params": {},
+  "fetched_at": "2026-12-09T11:07:01+00:00",
+  "content_type": "text/html",
+  "raw_payload_id": 47024
+ },
  "odds_events": {
   "adapter": "odds.events",
   "endpoint": "https://api.the-odds-api.com/v4/sports/soccer_netherlands_eredivisie/events?dateFormat=iso",
