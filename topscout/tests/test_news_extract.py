@@ -377,10 +377,52 @@ def test_reextract_only_touches_articles_read_by_another_prompt_or_model(session
     assert b.extractor_version == news.extractor_version()
 
 
+# --- retention of the stored pages (2026-12-09) ------------------------------------------------
+
+
+def test_old_pages_lose_their_body_and_keep_what_they_gave(session, world):
+    passing_eval(session)
+    steijn = world.player("Sem Steijn").id
+    old = fetched_article(session, world, "old")
+    kept = fetched_article(session, world, "golden", body=BODY + " g")
+    news.extract_pending(
+        session, WED, api=FakeAPI(response([BENCH]), response([BENCH])), sleep=no_sleep
+    )
+    golden(label(session, kept, [{"player_id": steijn, "value": "bench"}]))
+    unread = fetched_article(session, world, "unread", body=BODY + " u")  # never read
+    later = WED + timedelta(days=31)
+    recent = fetched_article(session, world, "recent", body=BODY + " r", at=later)
+    claims = session.scalar(select(func.count()).select_from(m.NewsClaim))
+    raw = session.get(m.RawPayload, old.raw_payload_id)
+    page = raw.body
+
+    assert news.prune_pages(session, later, limit=10)[0] == 1
+    session.refresh(raw)
+    assert raw.body == b"" and raw.pruned_at == later and raw.content_hash
+    for art in (kept, unread, recent):  # the golden set, an unread page, a recent one
+        assert session.get(m.RawPayload, art.raw_payload_id).pruned_at is None
+    assert old.status == "extracted"
+    assert session.scalar(select(func.count()).select_from(m.NewsClaim)) == claims
+    assert news.prune_pages(session, later)[0] == 0  # nothing left to do
+
+    # Nothing reads an empty page: a reparse skips it, re-extraction leaves its claims.
+    assert service.parse(session, raw.id) is None and raw.parse_error is None
+    report = service.reparse(session, "news.article")
+    assert report["failed"] == 0 and report["payloads"] == 3
+    old.extractor_version = kept.extractor_version = "news-v0/claude-haiku-5-5"
+    assert news.reextract_candidates(session) == [kept]
+
+    # The same page fetched again brings its body back.
+    nw.store_version(session, old, page, later + timedelta(hours=1))
+    session.refresh(raw)
+    assert raw.body == page and raw.pruned_at is None
+
+
 def test_news_tasks_run_on_the_news_queue():
     assert "news" in worker_app.QUEUES
     for name in ("news_tick", "news_test_discovery", "news_resume"):
         assert worker_app.app.tasks[name].queue == "news"
+    assert worker_app.app.tasks["prune_news_pages"].queue == "default"
 
 
 def _walk(schema):

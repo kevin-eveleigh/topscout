@@ -282,6 +282,7 @@ class Validator:
                 m.RawPayload.source == self.v.raw.source,
                 m.RawPayload.endpoint == self.v.raw.endpoint,
                 m.RawPayload.fetched_at < self.v.first_seen,
+                m.RawPayload.pruned_at.is_(None),
             )
             .order_by(m.RawPayload.fetched_at)
         ).all()

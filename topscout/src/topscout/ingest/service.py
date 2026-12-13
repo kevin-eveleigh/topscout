@@ -86,6 +86,8 @@ def store(session: Session, fetched: Fetched, fetched_by: str) -> Stored:
         )
     )
     raw.last_seen_at = max(seen, fetched.fetched_at)
+    if raw.pruned_at is not None:  # the same page again: we have its body back
+        raw.body, raw.pruned_at = fetched.body, None
     return Stored(raw.id, created=False, needs_parse=bool(flipped_back) or raw.parsed_at is None)
 
 
@@ -113,6 +115,8 @@ def parse(
     raw = session.get(RawPayload, raw_payload_id)
     if raw is None:
         raise LookupError(f"raw payload {raw_payload_id} not found")
+    if raw.pruned_at is not None:  # its body is gone; what it gave is kept
+        return None
     parser = PARSERS.get(raw.source)
     at = _now()
     if parser is None:
@@ -186,11 +190,14 @@ def mark_projection_runs_stale(
 def reparse(session: Session, source: str, since: datetime | None = None) -> dict[str, Any]:
     """Replay every stored payload of `source` seen since `since`, oldest first, through
     the current parsers, in one transaction. Follow-ups are off: the replay itself
-    brings every dependency in order."""
+    brings every dependency in order. A pruned payload (an old news page) has no body
+    to replay and is skipped; what it gave stays."""
     keys = adapters_for(source)
     for key in keys:
         PARSERS[key].reset(session, since)
-    stmt = select(RawPayload.id, SEEN).where(RawPayload.source.in_(keys))
+    stmt = select(RawPayload.id, SEEN).where(
+        RawPayload.source.in_(keys), RawPayload.pruned_at.is_(None)
+    )
     if since is not None:
         stmt = stmt.where(since <= SEEN)
     rows = session.execute(stmt.order_by(SEEN, RawPayload.id)).all()

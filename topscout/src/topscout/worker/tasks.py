@@ -572,6 +572,20 @@ def prune_projections(timestamp: int) -> None:
         log.info("pruned %d superseded projection run(s)", deleted)
 
 
+@periodic("10 5 * * *", queue="default", name="prune_news_pages")
+def prune_news_pages(timestamp: int) -> None:
+    """Retention for the stored news pages (`news.prune_pages`), in small transactions."""
+    pages = held = 0
+    while True:
+        with session_scope() as session:
+            n, size = news.prune_pages(session, datetime.now(UTC))
+        pages, held = pages + n, held + size
+        if n < 200:
+            break
+    if pages:
+        log.info("pruned %d news page(s), %d MB", pages, held // 1_000_000)
+
+
 @periodic("25 * * * *", queue="default", name="score_rounds")
 def score_rounds(timestamp: int) -> None:
     """Each user's recent rounds against the official points, and what was recommended."""

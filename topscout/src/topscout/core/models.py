@@ -148,6 +148,9 @@ class RawPayload(Base):
     # The same content fetched again only moves this: it is what "data as of" means.
     last_seen_at: Mapped[datetime | None]
     parser_version: Mapped[str | None] = mapped_column(String(32))
+    # News pages only (2026-12-09): when retention emptied `body` (`news.prune_pages`). The
+    # row, its hashes and what was parsed from it stay; a pruned payload is never parsed.
+    pruned_at: Mapped[datetime | None]
     __table_args__ = (
         UniqueConstraint("source", "endpoint", "params_hash", "content_hash"),
         Index("ix_raw_payload_source_fetched_at", "source", "fetched_at"),

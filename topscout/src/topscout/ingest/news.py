@@ -23,7 +23,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from topscout.core import alerts
@@ -664,13 +664,57 @@ def extract_pending(
     return counts
 
 
+# --- retention of the stored pages (2026-12-09) ------------------------------------------------
+
+# News pages are stored whole (400-800 kB each, a few kB of it the article), about 300 MB
+# a week: 80% of the database's growth. After this many days unseen a page's body is
+# emptied; the row, its hashes, the article and its claims stay (owner, 2026-12-09).
+KEEP_PAGES_DAYS = 30
+# An article still to be read keeps its page, whatever its age.
+UNREAD = ("pending", "fetched", *WAITING)
+
+
+def prune_pages(
+    session: Session, now: datetime, *, keep_days: int = KEEP_PAGES_DAYS, limit: int = 200
+) -> tuple[int, int]:
+    """Empty the bodies of up to `limit` news listing and article pages not seen for
+    `keep_days`, except the golden set's articles (the eval reads them) and the current
+    page of an article not read yet. Returns (pages pruned, bytes they held as stored)."""
+    golden = [a["content_hash"] for a in labels()[0]["articles"]]
+    unread = select(m.NewsArticle.raw_payload_id).where(
+        m.NewsArticle.status.in_(UNREAD), m.NewsArticle.raw_payload_id.is_not(None)
+    )
+    R = m.RawPayload
+    rows = session.execute(
+        select(R.id, func.pg_column_size(R.body))
+        .where(
+            R.source.in_((fetch.LISTING, fetch.ARTICLE)),
+            R.pruned_at.is_(None),
+            func.coalesce(R.last_seen_at, R.fetched_at) < now - timedelta(days=keep_days),
+            R.content_hash.not_in(golden),
+            R.id.not_in(unread),
+        )
+        .order_by(R.id)
+        .limit(limit)
+    ).all()
+    if rows:
+        session.execute(
+            update(R).where(R.id.in_([r[0] for r in rows])).values(body=b"", pruned_at=now)
+        )
+    return len(rows), sum(r[1] or 0 for r in rows)
+
+
 # --- the golden-set eval (R7, R17, R26) and re-extraction (R2) -----------------------------------
 
 
 def _version_for_hash(session: Session, content_hash: str):
     raw = session.scalar(
         select(m.RawPayload)
-        .where(m.RawPayload.source == fetch.ARTICLE, m.RawPayload.content_hash == content_hash)
+        .where(
+            m.RawPayload.source == fetch.ARTICLE,
+            m.RawPayload.content_hash == content_hash,
+            m.RawPayload.pruned_at.is_(None),
+        )
         .order_by(m.RawPayload.fetched_at)
         .limit(1)
     )
@@ -802,12 +846,15 @@ OUTPUT_ESTIMATE = 1_500
 
 def reextract_candidates(session: Session, model: str | None = None) -> list[m.NewsArticle]:
     """Read articles whose claims came from another prompt version or model (R2):
-    re-extraction is never needed for the current one."""
+    re-extraction is never needed for the current one. An article whose page was pruned
+    keeps the claims it has."""
     current = extractor_version(model)
     return list(
         session.scalars(
             select(m.NewsArticle)
+            .join(m.RawPayload, m.RawPayload.id == m.NewsArticle.raw_payload_id)
             .where(
+                m.RawPayload.pruned_at.is_(None),
                 m.NewsArticle.status.in_(("extracted", "irrelevant", "extract_failed")),
                 m.NewsArticle.raw_payload_id.is_not(None),
                 m.NewsArticle.extractor_version.is_distinct_from(current),
