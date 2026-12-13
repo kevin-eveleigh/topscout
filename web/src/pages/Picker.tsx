@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { MarketPlayer } from "../api/client";
 import { api, unwrap } from "../api/client";
@@ -54,6 +54,9 @@ export function Picker() {
   const userId = me?.user_id;
   const reads = !!me?.reads_screenshots;
   const navigate = useNavigate();
+  // From "aanpassen" on the weekly rebuild: these 18 become the base it counts from (R3).
+  const [params] = useSearchParams();
+  const asBase = params.get("herbouw") === "1";
   const qc = useQueryClient();
   const [chosen, setChosen] = useState<Map<number, MarketPlayer>>(new Map());
   const [seeded, setSeeded] = useState(false);
@@ -105,7 +108,7 @@ export function Picker() {
 
   const save = useMutation({
     mutationFn: async () =>
-      unwrap(await api.POST("/api/team/squad", { body: { player_ids: [...chosen.keys()] } })),
+      unwrap(await api.POST("/api/team/squad", { body: { player_ids: [...chosen.keys()], rebuild_base: asBase } })),
     onSuccess: (week) => {
       if (userId !== undefined) writeDraft(userId, null);
       qc.setQueryData(["week"], week);
@@ -141,8 +144,11 @@ export function Picker() {
       <p><Link to="/">‹ Terug</Link></p>
       <h1>Jouw selectie</h1>
       <p className="muted">Kies de {size} spelers die je in Scorito hebt: tik een club en vink ze aan.</p>
+      {asBase && (
+        <p className="faint">Met deze {size} vergelijkt TopScout de vrije wissels van deze ronde.</p>
+      )}
       {reads && !restored && chosen.size === 0 && (
-        <Link className="btn secondary" to="/selectie/screenshot" style={{ marginTop: 10 }}>
+        <Link className="btn secondary" to={asBase ? "/selectie/screenshot?herbouw=1" : "/selectie/screenshot"} style={{ marginTop: 10 }}>
           Sneller: screenshots uit de Scorito-app
         </Link>
       )}

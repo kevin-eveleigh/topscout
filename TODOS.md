@@ -90,6 +90,14 @@ owner's (`TOPSCOUT_NEWS_FEED=owner`) until it opens to friends.
   points of the phase-mode draft; ship only when both are at least as good as v = 0. The
   data is in place: FotMob's per-match xG from 2024-25 on (`fixture_xg`,
   `appearance_xg`), and the blend is `model.Params.attack_xg_weight`.
+- **A design review for phase mode** (owner, 2026-12-09). The weekly draft (round mode,
+  rounds 18–22) is designed in `docs/designs/weekly-draft.md`; the locked squad for
+  rounds 23–34 was left out on purpose. Run a short `/plan-design-review` on it once round
+  mode is built, before the lock (about 12–13 February). Open there: the horizon of
+  about 12 rounds, rotation pairs, a captain per round, whether alternatives come back
+  (W10 left them out of round mode), and the Draft tab itself: since 2026-12-11 the
+  weekly rebuild lives on Deze week and Draft is for multi-round decisions only (W14), so
+  phase mode is where the Draft tab first appears.
 
 ## Co-coach web
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { MarketPlayer, Schemas } from "../api/client";
 import { api, unwrap } from "../api/client";
@@ -56,6 +56,9 @@ export async function readScreenshots(files: File[]): Promise<Read> {
  * (docs/web.md). The lineup is set later, after the advice (owner, 2026-11-23). */
 export function ScreenshotImport() {
   const navigate = useNavigate();
+  // From "aanpassen" on the weekly rebuild: these 18 become the base it counts from (R3).
+  const [params] = useSearchParams();
+  const asBase = params.get("herbouw") === "1";
   const qc = useQueryClient();
   const userId = useMe().data?.user_id;
   const rules = useRuleset();
@@ -95,7 +98,7 @@ export function ScreenshotImport() {
   // round's lineup after seeing that advice. The sections and captain are just shown.
   const save = useMutation({
     mutationFn: async () =>
-      unwrap(await api.POST("/api/team/squad", { body: { player_ids: unique.map((p) => p.player_id) } })),
+      unwrap(await api.POST("/api/team/squad", { body: { player_ids: unique.map((p) => p.player_id), rebuild_base: asBase } })),
     onSuccess: (week) => {
       if (userId !== undefined) writeDraft(userId, null);
       qc.setQueryData(["week"], week);
@@ -106,7 +109,7 @@ export function ScreenshotImport() {
 
   const toPicker = () => {
     if (userId !== undefined) writeDraft(userId, unique);
-    navigate("/selectie");
+    navigate(asBase ? "/selectie?herbouw=1" : "/selectie");
   };
 
   if (reading.isPending) return <Reading />;

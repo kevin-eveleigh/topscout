@@ -15,6 +15,7 @@ import { planLink } from "../goldenSubs";
 import { describe, surname } from "../lineup";
 import { LineupEditor } from "./Lineup";
 import { Opstellingsnieuws, reportsLabel } from "./WeekNews";
+import { WeekRebuild } from "./WeekRebuild";
 
 /** "Deze week" (docs/web.md): deadline, news about your players, the lineup advice,
  * captain and match of the week, Opstellingsnieuws (while the news layer is open to
@@ -54,7 +55,16 @@ export function WeekPage() {
       {week.isError && <p className="faint">Niet bijgewerkt: je ziet de laatst geladen gegevens.</p>}
       <Deadline week={data} />
       <RemindersPrompt />
-      {!data.has_team ? (
+      {data.rebuild ? (
+        // A free round (slice 8, W14): the best 18 to rebuild to, not today's advice; no
+        // "Nieuws over je spelers" (the reasons sit on the changes).
+        <>
+          <WeekRebuild week={data} />
+          {data.news && <Opstellingsnieuws news={data.news} />}
+          <LastRound week={data} />
+          <Footer week={data} />
+        </>
+      ) : !data.has_team ? (
         <NoTeam />
       ) : (
         <>

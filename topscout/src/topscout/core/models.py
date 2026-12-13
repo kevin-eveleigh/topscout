@@ -754,6 +754,12 @@ class Team(Base):
     # in: it counts for that half only (each half has its own subs).
     golden_subs_used: Mapped[int | None] = mapped_column(SmallInteger)
     golden_subs_used_round: Mapped[int | None] = mapped_column(SmallInteger)
+    # The weekly rebuild's Altijd / Nooit kiezen (slice 8, W17): player id -> {"c": "lock" |
+    # "block", "round": set in, "for": the player a hand pick replaced}. They carry over to
+    # the next round until removed; `coach/rebuild.py` owns them.
+    rebuild_choices: Mapped[dict[str, Any]] = mapped_column(
+        default=dict, server_default=text("'{}'::jsonb")
+    )
     __table_args__ = (UniqueConstraint("user_id", "season_id"),)
 
 
@@ -907,6 +913,37 @@ class RoundSelection(Base):
         CheckConstraint(_in("status", SELECTION_STATUSES), name="status"),
         UniqueConstraint("team_id", "round_id"),
     )
+
+
+class RoundRebuild(Base):
+    """The weekly rebuild of one free round for one team (slice 8, round mode,
+    docs/designs/weekly-draft.md). `coach/rebuild.py` owns it.
+
+    - `revision` goes up on every write; a write that saw an older one is refused (R11).
+    - `base_roster_id`: the 18 the changes count from when "aanpassen" corrected it (R3);
+      otherwise the roster newest at the previous round's deadline.
+    - `draft`: the last good best 18, shown "niet bijgewerkt" when a solve fails (R4).
+    - `adopted`: the 18 "Alles overnemen" made the squad, with its time (W6, W9).
+    - `ticks`: the changes done in Scorito, [{"out": id | None, "in": id}] (W5, R9);
+      `steps`: the ticks after them: "lineup", "captain", "prediction".
+    - `notes`: one-off lines (a carried choice that dropped off, W17)."""
+
+    __tablename__ = "round_rebuild"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id", ondelete="CASCADE"))
+    round_id: Mapped[int] = mapped_column(ForeignKey("round.id", ondelete="CASCADE"))
+    revision: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    base_roster_id: Mapped[int | None] = mapped_column(
+        ForeignKey("team_roster.id", ondelete="SET NULL")
+    )
+    draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    adopted: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    ticks: Mapped[list[Any]] = mapped_column(default=list, server_default=text("'[]'::jsonb"))
+    steps: Mapped[list[Any]] = mapped_column(default=list, server_default=text("'[]'::jsonb"))
+    notes: Mapped[list[Any]] = mapped_column(default=list, server_default=text("'[]'::jsonb"))
+    lineup_cleared_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime]
+    __table_args__ = (UniqueConstraint("team_id", "round_id"),)
 
 
 class RoundSelectionSlot(Base):

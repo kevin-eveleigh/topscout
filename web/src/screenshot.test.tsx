@@ -74,7 +74,7 @@ describe("screenshots from Scorito", () => {
     fireEvent.click(screen.getByRole("button", { name: "Selectie opslaan" }));
     expect(await screen.findByText("page /")).toBeTruthy();
     expect(POST.mock.calls[1][0]).toBe("/api/team/squad");
-    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 3, 2] });
+    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 3, 2], rebuild_base: false });
   });
 
   it("asks which namesake, and hands an unfinished squad to the picker", async () => {
@@ -113,7 +113,7 @@ describe("screenshots from Scorito", () => {
     expect(screen.queryByText(/Niet gevonden/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Selectie opslaan" }));
     expect(await screen.findByText("page /")).toBeTruthy();
-    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 3, 2] });
+    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 3, 2], rebuild_base: false });
   });
 
   it("swaps a wrong match in place", async () => {
@@ -129,7 +129,7 @@ describe("screenshots from Scorito", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Lewis Schouten kiezen" }));
     fireEvent.click(screen.getByRole("button", { name: "Selectie opslaan" }));
     expect(await screen.findByText("page /")).toBeTruthy();
-    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 2, 3] });
+    expect(POST.mock.calls[1][1].body).toEqual({ player_ids: [1, 2, 3], rebuild_base: false });
   });
 
   it("won't put a player in twice", async () => {

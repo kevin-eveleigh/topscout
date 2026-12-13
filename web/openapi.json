@@ -1,6 +1,28 @@
 {
  "components": {
   "schemas": {
+   "AdoptIn": {
+    "properties": {
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "squad": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 18,
+      "title": "Squad",
+      "type": "array"
+     }
+    },
+    "required": [
+     "revision",
+     "squad"
+    ],
+    "title": "AdoptIn",
+    "type": "object"
+   },
    "AvailabilityOut": {
     "properties": {
      "changed_at": {
@@ -699,6 +721,34 @@
      "position"
     ],
     "title": "CandidatesIn",
+    "type": "object"
+   },
+   "ChoiceIn": {
+    "properties": {
+     "choice": {
+      "enum": [
+       "lock",
+       "free",
+       "block"
+      ],
+      "title": "Choice",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player_id",
+     "choice",
+     "revision"
+    ],
+    "title": "ChoiceIn",
     "type": "object"
    },
    "Comparison": {
@@ -2194,6 +2244,29 @@
     "title": "PastAdvicePlayer",
     "type": "object"
    },
+   "PickIn": {
+    "properties": {
+     "pick": {
+      "title": "Pick",
+      "type": "integer"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "tapped": {
+      "title": "Tapped",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tapped",
+     "pick",
+     "revision"
+    ],
+    "title": "PickIn",
+    "type": "object"
+   },
    "PlanIn": {
     "properties": {
      "ins": {
@@ -2591,6 +2664,995 @@
      "candidates"
     ],
     "title": "ReadPlayer",
+    "type": "object"
+   },
+   "Rebuild": {
+    "properties": {
+     "adopted": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildAdopted"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "banner": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildBanner"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "base": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildBase"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "broken": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RebuildBroken"
+      },
+      "title": "Broken",
+      "type": "array"
+     },
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "changes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RebuildChange"
+      },
+      "title": "Changes",
+      "type": "array"
+     },
+     "checklist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildChecklist"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "choices": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RebuildChoice"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "deadline_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadline At"
+     },
+     "last_free_round": {
+      "title": "Last Free Round",
+      "type": "integer"
+     },
+     "lineup_cleared": {
+      "default": false,
+      "title": "Lineup Cleared",
+      "type": "boolean"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "players": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RebuildShirt"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "provisional": {
+      "title": "Provisional",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "stale": {
+      "default": false,
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildSummary"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "round",
+     "last_free_round",
+     "deadline_at",
+     "state",
+     "provisional",
+     "budget",
+     "revision"
+    ],
+    "title": "Rebuild",
+    "type": "object"
+   },
+   "RebuildAdopted": {
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "squad": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Squad",
+      "type": "array"
+     }
+    },
+    "required": [
+     "at",
+     "squad"
+    ],
+    "title": "RebuildAdopted",
+    "type": "object"
+   },
+   "RebuildAvailability": {
+    "properties": {
+     "expected_return": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Return"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "reason",
+     "expected_return"
+    ],
+    "title": "RebuildAvailability",
+    "type": "object"
+   },
+   "RebuildBanner": {
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/RebuildChange"
+      },
+      "title": "Changes",
+      "type": "array"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "integer"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "squad": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Squad",
+      "type": "array"
+     }
+    },
+    "required": [
+     "at",
+     "reason",
+     "changes",
+     "gain",
+     "squad"
+    ],
+    "title": "RebuildBanner",
+    "type": "object"
+   },
+   "RebuildBase": {
+    "properties": {
+     "corrected": {
+      "title": "Corrected",
+      "type": "boolean"
+     },
+     "known": {
+      "title": "Known",
+      "type": "boolean"
+     },
+     "risen": {
+      "items": {
+       "$ref": "#/components/schemas/RebuildRisen"
+      },
+      "title": "Risen",
+      "type": "array"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     }
+    },
+    "required": [
+     "round",
+     "known",
+     "corrected",
+     "risen"
+    ],
+    "title": "RebuildBase",
+    "type": "object"
+   },
+   "RebuildBroken": {
+    "properties": {
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "message",
+     "players"
+    ],
+    "title": "RebuildBroken",
+    "type": "object"
+   },
+   "RebuildCandidate": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "points"
+    ],
+    "title": "RebuildCandidate",
+    "type": "object"
+   },
+   "RebuildChange": {
+    "properties": {
+     "dropped": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "in": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "net": {
+      "title": "Net",
+      "type": "integer"
+     },
+     "out": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "$ref": "#/components/schemas/RebuildReason"
+     }
+    },
+    "required": [
+     "out",
+     "in",
+     "net",
+     "reason"
+    ],
+    "title": "RebuildChange",
+    "type": "object"
+   },
+   "RebuildChecklist": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "extra": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "title": "Extra",
+      "type": "object"
+     },
+     "money_start": {
+      "title": "Money Start",
+      "type": "integer"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/RebuildStep"
+      },
+      "title": "Steps",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "money_start",
+     "steps",
+     "done",
+     "total",
+     "extra"
+    ],
+    "title": "RebuildChecklist",
+    "type": "object"
+   },
+   "RebuildChoice": {
+    "properties": {
+     "choice": {
+      "title": "Choice",
+      "type": "string"
+     },
+     "hand_pick_for": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hand Pick For"
+     },
+     "player": {
+      "$ref": "#/components/schemas/RebuildPlayer"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     }
+    },
+    "required": [
+     "player",
+     "choice",
+     "round"
+    ],
+    "title": "RebuildChoice",
+    "type": "object"
+   },
+   "RebuildCost": {
+    "properties": {
+     "exclude": {
+      "$ref": "#/components/schemas/RebuildCostSide"
+     },
+     "in_free": {
+      "title": "In Free",
+      "type": "boolean"
+     },
+     "include": {
+      "$ref": "#/components/schemas/RebuildCostSide"
+     },
+     "player": {
+      "title": "Player",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player",
+     "in_free",
+     "include",
+     "exclude"
+    ],
+    "title": "RebuildCost",
+    "type": "object"
+   },
+   "RebuildCostSide": {
+    "properties": {
+     "points": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "swap": {
+      "items": {
+       "$ref": "#/components/schemas/RebuildSwapPlayer"
+      },
+      "title": "Swap",
+      "type": "array"
+     }
+    },
+    "required": [
+     "status",
+     "points",
+     "swap"
+    ],
+    "title": "RebuildCostSide",
+    "type": "object"
+   },
+   "RebuildPlayer": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position"
+    ],
+    "title": "RebuildPlayer",
+    "type": "object"
+   },
+   "RebuildReason": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text"
+     }
+    },
+    "required": [
+     "kind",
+     "text"
+    ],
+    "title": "RebuildReason",
+    "type": "object"
+   },
+   "RebuildRisen": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "new_price": {
+      "title": "New Price",
+      "type": "integer"
+     },
+     "old_price": {
+      "title": "Old Price",
+      "type": "integer"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "old_price",
+     "new_price"
+    ],
+    "title": "RebuildRisen",
+    "type": "object"
+   },
+   "RebuildShirt": {
+    "properties": {
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildAvailability"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "captain": {
+      "title": "Captain",
+      "type": "boolean"
+     },
+     "choice": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choice"
+     },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "departed": {
+      "default": false,
+      "title": "Departed",
+      "type": "boolean"
+     },
+     "fixtures": {
+      "items": {
+       "$ref": "#/components/schemas/FixtureLine"
+      },
+      "title": "Fixtures",
+      "type": "array"
+     },
+     "in_base": {
+      "title": "In Base",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "p_start": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P Start"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "title": "Price",
+      "type": "integer"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     },
+     "vs_normal": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vs Normal"
+     },
+     "xp": {
+      "title": "Xp",
+      "type": "number"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "role",
+     "captain",
+     "xp",
+     "price",
+     "in_base"
+    ],
+    "title": "RebuildShirt",
+    "type": "object"
+   },
+   "RebuildStep": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
+     "fits_now": {
+      "title": "Fits Now",
+      "type": "boolean"
+     },
+     "in": {
+      "$ref": "#/components/schemas/RebuildPlayer"
+     },
+     "money_after": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Money After"
+     },
+     "net": {
+      "title": "Net",
+      "type": "integer"
+     },
+     "out": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RebuildReason"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "out",
+     "in",
+     "net",
+     "done",
+     "money_after",
+     "fits_now"
+    ],
+    "title": "RebuildStep",
+    "type": "object"
+   },
+   "RebuildSummary": {
+    "properties": {
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "changes": {
+      "title": "Changes",
+      "type": "integer"
+     },
+     "cost": {
+      "title": "Cost",
+      "type": "integer"
+     },
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "gain": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain"
+     }
+    },
+    "required": [
+     "changes",
+     "gain",
+     "expected",
+     "cost",
+     "budget"
+    ],
+    "title": "RebuildSummary",
+    "type": "object"
+   },
+   "RebuildSwapPlayer": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "coming": {
+      "title": "Coming",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "coming"
+    ],
+    "title": "RebuildSwapPlayer",
     "type": "object"
    },
    "RecommendationOut": {
@@ -3262,12 +4324,45 @@
       "maxItems": 30,
       "title": "Player Ids",
       "type": "array"
+     },
+     "rebuild_base": {
+      "default": false,
+      "title": "Rebuild Base",
+      "type": "boolean"
      }
     },
     "required": [
      "player_ids"
     ],
     "title": "SquadIn",
+    "type": "object"
+   },
+   "StepIn": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
+     "name": {
+      "enum": [
+       "lineup",
+       "captain",
+       "prediction"
+      ],
+      "title": "Name",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "done",
+     "revision"
+    ],
+    "title": "StepIn",
     "type": "object"
    },
    "Swap": {
@@ -3455,6 +4550,41 @@
      "expires_at"
     ],
     "title": "TelegramLinkOut",
+    "type": "object"
+   },
+   "TickIn": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     },
+     "in": {
+      "title": "In",
+      "type": "integer"
+     },
+     "out": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "out",
+     "in",
+     "done",
+     "revision"
+    ],
+    "title": "TickIn",
     "type": "object"
    },
    "TransferOption": {
@@ -3657,6 +4787,16 @@
       "anyOf": [
        {
         "$ref": "#/components/schemas/NewsFeed"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rebuild": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rebuild"
        },
        {
         "type": "null"
@@ -4010,6 +5150,326 @@
      }
     },
     "summary": "Players",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild": {
+   "get": {
+    "operationId": "get_rebuild_api_rebuild_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rebuild"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Rebuild",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/adopt": {
+   "post": {
+    "description": "\"Alles overnemen\" / \"Gebruiken\" (W6, W9): the shown 18 becomes your squad.",
+    "operationId": "rebuild_adopt_api_rebuild_adopt_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdoptIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Week"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Adopt",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/candidates": {
+   "get": {
+    "description": "\"Zelf een ander kiezen\": five replacements with their exact cost (R5, R8).",
+    "operationId": "rebuild_candidates_api_rebuild_candidates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "player",
+      "required": true,
+      "schema": {
+       "title": "Player",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RebuildCandidate"
+         },
+         "title": "Response Rebuild Candidates Api Rebuild Candidates Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Candidates",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/choice": {
+   "post": {
+    "description": "Altijd kiezen \u00b7 Vrij \u00b7 Nooit kiezen (W7, W18).",
+    "operationId": "rebuild_choice_api_rebuild_choice_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChoiceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rebuild"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Choice",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/cost": {
+   "get": {
+    "description": "What Altijd and Nooit kiezen cost for this player, on tap (R8).",
+    "operationId": "rebuild_cost_api_rebuild_cost_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "player",
+      "required": true,
+      "schema": {
+       "title": "Player",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RebuildCost"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Cost",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/pick": {
+   "post": {
+    "description": "\"Zelf een ander kiezen\": the pick in, the tapped player out (W20, R5).",
+    "operationId": "rebuild_pick_api_rebuild_pick_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PickIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rebuild"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Pick",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/step": {
+   "post": {
+    "operationId": "rebuild_step_api_rebuild_step_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StepIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rebuild"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Step",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/tick": {
+   "post": {
+    "description": "A change done in Scorito (W5, R9).",
+    "operationId": "rebuild_tick_api_rebuild_tick_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TickIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rebuild"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Tick",
     "tags": [
      "coach"
     ]

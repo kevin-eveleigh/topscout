@@ -563,3 +563,110 @@ button.read-chip.open { color: var(--amber); }
   .wait-bar i { transition: none; }
   .wait-bar i::after { animation: none; }
 }
+
+/* The weekly rebuild in a free round (slice 8, docs/designs/weekly-draft.md W14-W21):
+   the summary, badges on the pitch, the player panel's choice, Jouw keuzes, the changes
+   with their reasons, the split button, and "Per wissel". */
+.ico { display: inline-block; vertical-align: -2px; }
+.rb-summary { display: flex; gap: 14px; margin: 12px 0 4px; }
+.rb-summary div { flex: 1; }
+.rb-summary b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.rb-summary span { font-size: 12px; color: var(--muted); }
+.token .rb-new {
+  position: absolute; right: -10px; top: -4px; background: #ffd34d; color: #1b1f1a;
+  font: 750 9px/1.5 -apple-system, sans-serif; border-radius: 6px; padding: 0 4px;
+}
+.token .rb-lockb {
+  position: absolute; right: -6px; bottom: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; color: var(--accent); display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.rb-dim { opacity: .45; }
+.rb-panel .detail-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.rb-x { border: 0; background: none; font-size: 24px; line-height: 1; width: 44px; height: 44px; margin: -10px -10px 0 0; color: var(--muted); cursor: pointer; }
+.rb-seg { display: flex; gap: 6px; margin-top: 10px; }
+.rb-seg button {
+  flex: 1; min-height: 44px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.rb-seg button .ico { margin-right: 4px; }
+.rb-seg button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.rb-cost { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.rb-cost b { color: var(--fg); }
+.rb-link { color: var(--accent); font-size: 14px; }
+button.rb-link { min-height: 0; }
+.rb-news { margin: 6px 0 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.rb-news.out { color: var(--red); } .rb-news.doubtful { color: var(--amber); }
+.rb-hand { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
+.rb-hand ul, .rb-results { list-style: none; margin: 6px 0 0; padding: 0; }
+.rb-hand li button, .rb-results li button {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 0; min-height: 44px; font-size: 14px; cursor: pointer;
+}
+.rb-hand .num { font-weight: 650; color: var(--muted); } .rb-hand .num.neg { color: var(--red); }
+.rb-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.rb-pill { display: inline-flex; align-items: center; font-size: 13px; font-weight: 650; border-radius: 999px; padding: 0; border: 0; }
+button.rb-pill, .rb-pill-name, .rb-pill-x { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; min-height: 36px; }
+button.rb-pill { padding: 0 12px; }
+.rb-pill-name { padding: 0 4px 0 12px; }
+.rb-pill-x { padding: 0 12px 0 6px; font-size: 16px; }
+.rb-pill.lock { background: var(--accent-soft); color: var(--accent); }
+.rb-pill.block { background: var(--red-soft); color: var(--red); }
+span.rb-pill:not(:has(button)) { padding: 1px 8px; font-size: 12px; }
+.rb-from { font-weight: 500; opacity: .75; }
+.rb-search input {
+  display: block; width: 100%; margin-top: 10px; min-height: 44px; padding: 0 12px; font: inherit;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg);
+}
+.rb-note { font-size: 12px; margin: 6px 0 0; }
+.rb-sec-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 24px 0 4px; }
+.rb-chg { list-style: none; margin: 6px 0 0; padding: 0; }
+.rb-chg li {
+  display: grid; grid-template-columns: 1fr 18px 1fr; align-items: center; gap: 0 6px;
+  padding: 4px 0 8px; border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.rb-chg .rb-out, .rb-chg .rb-in { background: none; border: 0; text-align: left; padding: 4px 0; min-height: 44px; cursor: pointer; }
+.rb-chg .rb-out { color: var(--muted); }
+.rb-chg .rb-out s { text-decoration-color: var(--red); }
+.rb-chg small { display: block; color: var(--faint); font-size: 12px; }
+.rb-arrow { color: var(--faint); text-align: center; }
+.rb-why { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.rb-banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 12px 0 0; }
+.rb-banner.info { background: var(--accent-soft); }
+.rb-banner.ok { background: var(--accent-soft); color: var(--accent); font-size: 13px; padding: 7px 12px; }
+.rb-banner.amber { background: var(--amber-soft); color: var(--amber); }
+.rb-banner.red { background: var(--red-soft); color: var(--red); }
+.rb-banner-actions { display: flex; gap: 16px; margin-top: 6px; }
+.rb-banner-actions .linklike { min-height: 36px; }
+.rb-mini { margin: 6px 0 0; padding-left: 18px; }
+.rb-empty { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 16px; }
+.rb-empty b { font-size: 18px; display: block; margin-bottom: 6px; }
+.rb-bar {
+  position: sticky; bottom: calc(48px + env(safe-area-inset-bottom)); z-index: 5; margin: 20px -16px 0;
+  background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px 12px;
+}
+.rb-bar-line { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.rb-bar-line b { color: var(--fg); }
+.rb-split { display: flex; border-radius: 10px; overflow: hidden; min-height: 48px; }
+.rb-main { flex: 1; background: var(--accent); color: var(--accent-fg); font-weight: 650; border: 0; font-size: 15px; cursor: pointer; }
+.rb-main:disabled { opacity: .7; cursor: default; }
+.rb-side {
+  flex: none; display: flex; align-items: center; background: #17632f; color: #fff; font-weight: 600;
+  border-left: 1px solid rgba(255, 255, 255, .35); font-size: 14px; padding: 0 14px; text-decoration: none;
+}
+.rb-progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 2px; }
+.rb-progress i { display: block; height: 100%; background: var(--accent); }
+.rb-check { list-style: none; margin: 6px 0 0; padding: 0; }
+.rb-check li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.rb-check li.amber .rb-txt small { color: var(--amber); }
+.rb-box {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: var(--card);
+  color: var(--faint); font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.rb-check li.done .rb-box { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.rb-check li.done .rb-txt, .rb-check li.done .rb-txt b { color: var(--faint); }
+.rb-txt { flex: 1; }
+.rb-txt small { display: block; color: var(--faint); font-size: 12px; }
+.rb-money { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rb-panel { scroll-margin-top: 12px; }
+.rb-bar.no-tabs { bottom: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }

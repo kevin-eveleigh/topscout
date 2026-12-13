@@ -126,6 +126,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rebuild */
+        get: operations["get_rebuild_api_rebuild_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Adopt
+         * @description "Alles overnemen" / "Gebruiken" (W6, W9): the shown 18 becomes your squad.
+         */
+        post: operations["rebuild_adopt_api_rebuild_adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rebuild Candidates
+         * @description "Zelf een ander kiezen": five replacements with their exact cost (R5, R8).
+         */
+        get: operations["rebuild_candidates_api_rebuild_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Choice
+         * @description Altijd kiezen · Vrij · Nooit kiezen (W7, W18).
+         */
+        post: operations["rebuild_choice_api_rebuild_choice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rebuild Cost
+         * @description What Altijd and Nooit kiezen cost for this player, on tap (R8).
+         */
+        get: operations["rebuild_cost_api_rebuild_cost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Pick
+         * @description "Zelf een ander kiezen": the pick in, the tapped player out (W20, R5).
+         */
+        post: operations["rebuild_pick_api_rebuild_pick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild Step */
+        post: operations["rebuild_step_api_rebuild_step_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rebuild/tick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Tick
+         * @description A change done in Scorito (W5, R9).
+         */
+        post: operations["rebuild_tick_api_rebuild_tick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rounds": {
         parameters: {
             query?: never;
@@ -550,6 +704,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdoptIn */
+        AdoptIn: {
+            /** Revision */
+            revision: number;
+            /** Squad */
+            squad: number[];
+        };
         /** AvailabilityOut */
         AvailabilityOut: {
             /**
@@ -794,6 +955,18 @@ export interface components {
             returns?: {
                 [key: string]: number | null;
             };
+        };
+        /** ChoiceIn */
+        ChoiceIn: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "lock" | "free" | "block";
+            /** Player Id */
+            player_id: number;
+            /** Revision */
+            revision: number;
         };
         /** Comparison */
         Comparison: {
@@ -1240,6 +1413,15 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** PickIn */
+        PickIn: {
+            /** Pick */
+            pick: number;
+            /** Revision */
+            revision: number;
+            /** Tapped */
+            tapped: number;
+        };
         /** PlanIn */
         PlanIn: {
             /** Ins */
@@ -1381,6 +1563,295 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "ambiguous" | "missing";
+        };
+        /** Rebuild */
+        Rebuild: {
+            adopted?: components["schemas"]["RebuildAdopted"] | null;
+            banner?: components["schemas"]["RebuildBanner"] | null;
+            base?: components["schemas"]["RebuildBase"] | null;
+            /**
+             * Broken
+             * @default []
+             */
+            broken: components["schemas"]["RebuildBroken"][];
+            /** Budget */
+            budget: number;
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["RebuildChange"][];
+            checklist?: components["schemas"]["RebuildChecklist"] | null;
+            /**
+             * Choices
+             * @default []
+             */
+            choices: components["schemas"]["RebuildChoice"][];
+            /** Deadline At */
+            deadline_at: string | null;
+            /** Last Free Round */
+            last_free_round: number;
+            /**
+             * Lineup Cleared
+             * @default false
+             */
+            lineup_cleared: boolean;
+            /** Message */
+            message?: string | null;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /**
+             * Players
+             * @default []
+             */
+            players: components["schemas"]["RebuildShirt"][];
+            /** Provisional */
+            provisional: boolean;
+            /** Revision */
+            revision: number;
+            /** Round */
+            round: number;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** State */
+            state: string;
+            summary?: components["schemas"]["RebuildSummary"] | null;
+        };
+        /** RebuildAdopted */
+        RebuildAdopted: {
+            /** At */
+            at: string | null;
+            /** Squad */
+            squad: number[];
+        };
+        /** RebuildAvailability */
+        RebuildAvailability: {
+            /** Expected Return */
+            expected_return: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Status */
+            status: string;
+        };
+        /** RebuildBanner */
+        RebuildBanner: {
+            /** At */
+            at: string | null;
+            /** Changes */
+            changes: components["schemas"]["RebuildChange"][];
+            /** Gain */
+            gain: number;
+            /** Reason */
+            reason: string;
+            /** Squad */
+            squad: number[];
+        };
+        /** RebuildBase */
+        RebuildBase: {
+            /** Corrected */
+            corrected: boolean;
+            /** Known */
+            known: boolean;
+            /** Risen */
+            risen: components["schemas"]["RebuildRisen"][];
+            /** Round */
+            round: number | null;
+        };
+        /** RebuildBroken */
+        RebuildBroken: {
+            /** Message */
+            message: string;
+            /** Players */
+            players: number[];
+        };
+        /** RebuildCandidate */
+        RebuildCandidate: {
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Points */
+            points: number | null;
+            /** Position */
+            position: string;
+            /** Price */
+            price?: number | null;
+        };
+        /** RebuildChange */
+        RebuildChange: {
+            dropped?: components["schemas"]["RebuildPlayer"] | null;
+            in: components["schemas"]["RebuildPlayer"] | null;
+            /** Net */
+            net: number;
+            out: components["schemas"]["RebuildPlayer"] | null;
+            reason: components["schemas"]["RebuildReason"];
+        };
+        /** RebuildChecklist */
+        RebuildChecklist: {
+            /** Done */
+            done: number;
+            /** Extra */
+            extra: {
+                [key: string]: boolean;
+            };
+            /** Money Start */
+            money_start: number;
+            /** Steps */
+            steps: components["schemas"]["RebuildStep"][];
+            /** Total */
+            total: number;
+        };
+        /** RebuildChoice */
+        RebuildChoice: {
+            /** Choice */
+            choice: string;
+            /** Hand Pick For */
+            hand_pick_for?: number | null;
+            player: components["schemas"]["RebuildPlayer"];
+            /** Round */
+            round: number | null;
+        };
+        /** RebuildCost */
+        RebuildCost: {
+            exclude: components["schemas"]["RebuildCostSide"];
+            /** In Free */
+            in_free: boolean;
+            include: components["schemas"]["RebuildCostSide"];
+            /** Player */
+            player: number;
+        };
+        /** RebuildCostSide */
+        RebuildCostSide: {
+            /** Points */
+            points: number | null;
+            /** Status */
+            status: string;
+            /** Swap */
+            swap: components["schemas"]["RebuildSwapPlayer"][];
+        };
+        /** RebuildPlayer */
+        RebuildPlayer: {
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price?: number | null;
+        };
+        /** RebuildReason */
+        RebuildReason: {
+            /** Kind */
+            kind: string;
+            /** Status */
+            status?: string | null;
+            /** Text */
+            text: string | null;
+        };
+        /** RebuildRisen */
+        RebuildRisen: {
+            /** Club */
+            club: string | null;
+            /** Name */
+            name: string;
+            /** New Price */
+            new_price: number;
+            /** Old Price */
+            old_price: number;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price?: number | null;
+        };
+        /** RebuildShirt */
+        RebuildShirt: {
+            availability?: components["schemas"]["RebuildAvailability"] | null;
+            /** Captain */
+            captain: boolean;
+            /** Choice */
+            choice?: string | null;
+            /** Club */
+            club: string | null;
+            /**
+             * Departed
+             * @default false
+             */
+            departed: boolean;
+            /** Fixtures */
+            fixtures?: components["schemas"]["FixtureLine"][];
+            /** In Base */
+            in_base: boolean;
+            /** Name */
+            name: string;
+            /** P Start */
+            p_start?: number | null;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price: number;
+            /** Role */
+            role: string | null;
+            /** Vs Normal */
+            vs_normal?: number | null;
+            /** Xp */
+            xp: number;
+        };
+        /** RebuildStep */
+        RebuildStep: {
+            /** Done */
+            done: boolean;
+            /** Fits Now */
+            fits_now: boolean;
+            in: components["schemas"]["RebuildPlayer"];
+            /** Money After */
+            money_after: number | null;
+            /** Net */
+            net: number;
+            out: components["schemas"]["RebuildPlayer"] | null;
+            reason?: components["schemas"]["RebuildReason"] | null;
+        };
+        /** RebuildSummary */
+        RebuildSummary: {
+            /** Budget */
+            budget: number;
+            /** Changes */
+            changes: number;
+            /** Cost */
+            cost: number;
+            /** Expected */
+            expected: number;
+            /** Gain */
+            gain: number | null;
+        };
+        /** RebuildSwapPlayer */
+        RebuildSwapPlayer: {
+            /** Club */
+            club: string | null;
+            /** Coming */
+            coming: boolean;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price?: number | null;
         };
         /** RecommendationOut */
         RecommendationOut: {
@@ -1591,6 +2062,23 @@ export interface components {
         SquadIn: {
             /** Player Ids */
             player_ids: number[];
+            /**
+             * Rebuild Base
+             * @default false
+             */
+            rebuild_base: boolean;
+        };
+        /** StepIn */
+        StepIn: {
+            /** Done */
+            done: boolean;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "lineup" | "captain" | "prediction";
+            /** Revision */
+            revision: number;
         };
         /** Swap */
         Swap: {
@@ -1658,6 +2146,17 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** TickIn */
+        TickIn: {
+            /** Done */
+            done: boolean;
+            /** In */
+            in: number;
+            /** Out */
+            out: number | null;
+            /** Revision */
+            revision: number;
+        };
         /** TransferOption */
         TransferOption: {
             /** Exact */
@@ -1721,6 +2220,7 @@ export interface components {
             /** Last Synced At */
             last_synced_at: string | null;
             news?: components["schemas"]["NewsFeed"] | null;
+            rebuild?: components["schemas"]["Rebuild"] | null;
             recommendation: components["schemas"]["RecommendationOut"] | null;
             /** Round */
             round: number | null;
@@ -1928,6 +2428,253 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketPlayer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rebuild_api_rebuild_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+        };
+    };
+    rebuild_adopt_api_rebuild_adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_candidates_api_rebuild_candidates_get: {
+        parameters: {
+            query: {
+                player: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebuildCandidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_choice_api_rebuild_choice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_cost_api_rebuild_cost_get: {
+        parameters: {
+            query: {
+                player: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebuildCost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_pick_api_rebuild_pick_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_step_api_rebuild_step_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_tick_api_rebuild_tick_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TickIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
                 };
             };
             /** @description Validation Error */

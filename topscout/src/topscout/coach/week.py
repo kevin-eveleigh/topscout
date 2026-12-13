@@ -1,7 +1,8 @@
 """The "This week" view as plain data: the next deadline, the recommendation against
 what the user submitted, their players' availability, and last round's result; and,
 while the news layer is open to the user, Opstellingsnieuws (`news_feed`). Without it
-the view has no news key at all (R22).
+the view has no news key at all (R22). In a free round it also holds the weekly rebuild
+(`rebuild`, slice 8); outside them that key is absent.
 
 A friend who never syncs still gets advice from their last roster, with its sync date
 (Edge cases).
@@ -22,6 +23,7 @@ from topscout.coach import (
     last_round,
     lineup,
     news_feed,
+    rebuild,
     round_selection,
     teams,
 )
@@ -162,6 +164,9 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
     out["last_round"] = last_round.view(session, team, now)
     if newsfeed.visible_to(session, user_id):
         out["news"] = news_feed.feed(session, squad, info, now)
+    # A free round (slice 8, W14): the weekly rebuild. Other rounds have no such key (R7).
+    if rnd is not None and rebuild.is_free(teams.ruleset_for(session, rnd.season_id), rnd.number):
+        out["rebuild"] = rebuild.view(session, team, rnd, now)
     return out
 
 

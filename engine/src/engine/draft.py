@@ -37,6 +37,9 @@ class DraftProblem:
     budget: int
     locks: frozenset[int] = frozenset()
     excludes: frozenset[int] = frozenset()
+    # Players already in the user's squad: among equal squads they are kept (W4).
+    # Ids outside the pool are ignored; empty means today's id-only tie-break.
+    owned: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         unknown = [p for p in (*self.locks, *self.excludes) if p not in self.pool]
@@ -65,8 +68,13 @@ class DraftModel:
         pool, rules = self.problem.pool, self.problem.ruleset
         n_p = len(pool.players)
         self.mip = mip = Mip()
-        # Prefer lower player ids among equal squads; total stays under TIE_BREAK_MAX.
-        rank = np.arange(1, n_p + 1)
+        # Among equal squads prefer owned players, then lower ids; the total stays under
+        # TIE_BREAK_MAX. With nothing owned the rank is the id order, as before.
+        owned = self.problem.owned
+        order = sorted(range(n_p), key=lambda i: (pool.players[i].id not in owned, i))
+        rank = np.empty(n_p, dtype=np.int64)
+        rank[order] = np.arange(1, n_p + 1)
+        self._rank = {pool.players[i].id: int(rank[i]) for i in range(n_p)}
         tb = -TIE_BREAK_MAX * rank / ((n_p + 1) * rules.squad_size) if self.tie_break else 0.0
         self._x_cost = np.broadcast_to(np.asarray(tb, dtype=np.float64), (n_p,))
         self.x = x = mip.add_vars(n_p, cost=tb)
@@ -189,12 +197,14 @@ class DraftModel:
         return None if bound is None else bound + TIE_BREAK_MAX
 
     def _canonical(self, squad: list[int], locks: set[int], excludes: set[int]) -> list[int]:
-        """Swap chosen players for lower-id twins (same position, price and xp in every
-        round) when the club cap and every cut still hold. The value cannot change."""
+        """Swap chosen players for twins that rank higher in the tie-break order (owned
+        first, then lower id), twins having the same position, price and xp in every
+        round, when the club cap and every cut still hold. The value cannot change."""
         pool, rules = self.problem.pool, self.problem.ruleset
         groups: dict[tuple, list[int]] = {}
         for i, p in enumerate(pool.players):
             groups.setdefault((p.position, p.price, pool.xp[i].tobytes()), []).append(p.id)
+        rank = self._rank
         chosen = set(squad)
         changed = True
         while changed:
@@ -202,11 +212,11 @@ class DraftModel:
             for members in groups.values():
                 if len(members) < 2:
                     continue
-                for out in sorted((m for m in members if m in chosen), reverse=True):
+                for out in sorted((m for m in members if m in chosen), key=rank.get, reverse=True):
                     if out in locks:
                         continue
-                    for inn in sorted(m for m in members if m not in chosen):
-                        if inn > out or inn in excludes:
+                    for inn in sorted((m for m in members if m not in chosen), key=rank.get):
+                        if rank[inn] > rank[out] or inn in excludes:
                             continue
                         trial = (chosen - {out}) | {inn}
                         if self._feasible_twin_swap(trial, rules):
@@ -230,6 +240,7 @@ def _problem(
     budget: int | None,
     locks: Iterable[int],
     excludes: Iterable[int],
+    owned: Iterable[int] = (),
 ) -> DraftProblem:
     horizon = sorted(set(rounds))
     return DraftProblem(
@@ -238,6 +249,7 @@ def _problem(
         budget=budget if budget is not None else ruleset.budget_for(horizon[0]),
         locks=frozenset(locks),
         excludes=frozenset(excludes),
+        owned=frozenset(owned),
     )
 
 
@@ -249,10 +261,12 @@ def round_draft(
     budget: int | None = None,
     locks: Iterable[int] = (),
     excludes: Iterable[int] = (),
+    owned: Iterable[int] = (),
     time_limit: float | None = None,
 ) -> Solution | None:
-    """The best squad for one round (free-change rounds)."""
-    problem = _problem(pool, ruleset, [round_no], budget, locks, excludes)
+    """The best squad for one round (free-change rounds). Among equal squads the
+    `owned` players (the current squad) are kept."""
+    problem = _problem(pool, ruleset, [round_no], budget, locks, excludes, owned)
     return DraftModel(problem).solve(time_limit=time_limit)
 
 

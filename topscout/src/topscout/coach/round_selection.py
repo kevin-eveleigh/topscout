@@ -210,6 +210,29 @@ def cleared(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> None
     session.flush()
 
 
+def squad_changed(
+    session: Session, team: m.Team, rnd: m.Round, squad: list[int], now: datetime
+) -> bool:
+    """The squad for the round changed ("Alles overnemen", slice 8 R10): a lineup entered
+    by hand that holds a player no longer in it loses its players and captain, so the
+    captain alert follows the new advice; the prediction stays. A synced lineup, or one of
+    only kept players, stays as it is. True when one was cleared."""
+    sel = of(session, team.id, rnd.id)
+    if sel is None or sel.source != "manual":
+        return False
+    fielded = set(roles(session, sel))
+    if sel.captain_player_id is not None:
+        fielded.add(sel.captain_player_id)
+    if not fielded or fielded <= set(squad):
+        return False
+    session.execute(delete(Slot).where(Slot.selection_id == sel.id))
+    sel.status, sel.source, sel.captain_player_id = "recommended", None, None
+    sel.submitted_at = sel.locked_at = sel.scored_at = None
+    sel.updated_at = now
+    session.flush()
+    return True
+
+
 def scored(sel: m.RoundSelection, now: datetime, *, done: bool) -> None:
     """The points are counted (the caller set them); final once the round is `done`."""
     sel.unconfirmed = unconfirmed(sel)

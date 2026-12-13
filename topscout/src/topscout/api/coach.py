@@ -22,7 +22,16 @@ from sqlalchemy.orm import Session
 from engine.ruleset import POSITIONS
 from topscout.api import deps
 from topscout.api.deps import Viewer, current_user, throttle
-from topscout.coach import calculator, lineup, round_selection, screenshot, selection, sync, teams
+from topscout.coach import (
+    calculator,
+    lineup,
+    rebuild,
+    round_selection,
+    screenshot,
+    selection,
+    sync,
+    teams,
+)
 from topscout.coach.week import history_view, lineup_view, week_view
 from topscout.core import auth, jobs
 from topscout.core import models as m
@@ -460,6 +469,141 @@ class NewsFeed(BaseModel):
     groups: list[NewsGroup]
 
 
+# --- the weekly rebuild (slice 8, round mode; docs/designs/weekly-draft.md) ------------------
+
+
+class RebuildPlayer(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    price: int | None = None
+
+
+class RebuildRisen(RebuildPlayer):
+    old_price: int
+    new_price: int
+
+
+class RebuildBase(BaseModel):
+    round: int | None  # "je 18 van ronde 17"
+    known: bool  # False: no 18 known, every place is a buy
+    corrected: bool  # "aanpassen" replaced it
+    risen: list[RebuildRisen]  # dropped by Scorito at the repricing (R12)
+
+
+class RebuildReason(BaseModel):
+    kind: str  # departed | availability | choice | gain | buy | risen
+    text: str | None
+    status: str | None = None  # out | doubtful (availability)
+
+
+class RebuildChange(BaseModel):
+    out: RebuildPlayer | None
+    in_: RebuildPlayer | None = Field(alias="in")
+    dropped: RebuildPlayer | None = None  # a koop row's player Scorito dropped
+    net: int
+    reason: RebuildReason
+
+
+class RebuildChoice(BaseModel):
+    player: RebuildPlayer
+    choice: str  # lock | block
+    round: int | None  # set in this round ("uit ronde 17")
+    hand_pick_for: int | None = None
+
+
+class RebuildAvailability(BaseModel):
+    status: str
+    reason: str | None
+    expected_return: str | None
+
+
+class RebuildShirt(BaseModel):
+    player_id: int
+    name: str
+    club: str | None
+    position: str
+    role: str | None
+    captain: bool
+    xp: float
+    price: int
+    p_start: float | None = None
+    vs_normal: float | None = None
+    fixtures: list[FixtureLine] = Field(default_factory=list)
+    availability: RebuildAvailability | None = None
+    choice: str | None = None
+    in_base: bool
+    departed: bool = False
+
+
+class RebuildSummary(BaseModel):
+    changes: int
+    gain: int | None  # expected points against the base 18
+    expected: float
+    cost: int
+    budget: int
+
+
+class RebuildStep(BaseModel):
+    out: RebuildPlayer | None
+    in_: RebuildPlayer = Field(alias="in")
+    net: int
+    done: bool
+    money_after: int | None
+    fits_now: bool  # False: only after a cheaper step (amber)
+    reason: RebuildReason | None = None
+
+
+class RebuildChecklist(BaseModel):
+    money_start: int
+    steps: list[RebuildStep]
+    done: int
+    total: int
+    extra: dict[str, bool]  # lineup, captain, prediction
+
+
+class RebuildAdopted(BaseModel):
+    at: str | None
+    squad: list[int]
+
+
+class RebuildBanner(BaseModel):
+    at: datetime | None
+    reason: str
+    changes: list[RebuildChange]
+    gain: int
+    squad: list[int]
+
+
+class RebuildBroken(BaseModel):
+    message: str
+    players: list[int]
+
+
+class Rebuild(BaseModel):
+    round: int
+    last_free_round: int
+    deadline_at: datetime | None
+    state: str  # ready | before_prices | no_projections
+    message: str | None = None
+    provisional: bool
+    budget: int
+    revision: int
+    stale: bool = False  # the last good draft, "niet bijgewerkt"
+    broken: list[RebuildBroken] = []
+    base: RebuildBase | None = None
+    choices: list[RebuildChoice] = []
+    notes: list[str] = []
+    lineup_cleared: bool = False
+    players: list[RebuildShirt] = []
+    summary: RebuildSummary | None = None
+    changes: list[RebuildChange] = []
+    checklist: RebuildChecklist | None = None
+    adopted: RebuildAdopted | None = None
+    banner: RebuildBanner | None = None
+
+
 class Week(BaseModel):
     round: int | None
     deadline_at: datetime | None
@@ -475,12 +619,16 @@ class Week(BaseModel):
     # Only while the news layer is open to this user; otherwise the key is absent, so the
     # payload is exactly what it was before slice 7 (R22).
     news: NewsFeed | None = None
+    # Only in a free round (slice 8, W14); otherwise absent, as before (R7).
+    rebuild: Rebuild | None = None
 
     @model_serializer(mode="wrap")
     def _without_news(self, handler):
         data = handler(self)
         if self.news is None:
             data.pop("news", None)
+        if self.rebuild is None:
+            data.pop("rebuild", None)
         return data
 
 
@@ -762,6 +910,8 @@ def players(
 
 class SquadIn(BaseModel):
     player_ids: list[int] = Field(max_length=30)
+    # "aanpassen" on the weekly rebuild: these 18 also become the base it counts from (R3).
+    rebuild_base: bool = False
 
 
 @router.post("/team/squad", response_model=Week)
@@ -769,10 +919,178 @@ def set_squad(body: SquadIn, user: Viewer = Depends(current_user)) -> Week:
     now = _now()
     try:
         with session_scope() as session:
-            selection.set_squad(session, user.id, body.player_ids, now)  # queues a re-solve
+            roster, _ = selection.set_squad(session, user.id, body.player_ids, now)
+            if body.rebuild_base and (opened := rebuild.open_round(session, now)):
+                team = session.get(m.Team, roster.team_id)
+                ctx = _rb(lambda: rebuild.context(session, team, opened[0], now))
+                rebuild.set_base(ctx, roster.id)
             return Week(**week_view(session, user.id, now))
     except sync.SyncError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+# --- the weekly rebuild's writes and taps ---------------------------------------------------
+
+
+def _rb(fn):
+    try:
+        return fn()
+    except rebuild.Stale as exc:
+        raise HTTPException(409, {"message": exc.message, "code": "stale"}) from exc
+    except rebuild.Refused as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+def _rebuild_ctx(session: Session, user_id: int, now: datetime) -> rebuild.Ctx:
+    opened = rebuild.open_round(session, now)
+    if opened is None:
+        raise HTTPException(409, "Nu geen vrije wissels.")
+    rnd, _ = opened
+    team = session.scalar(
+        select(m.Team).where(m.Team.user_id == user_id, m.Team.season_id == rnd.season_id)
+    )
+    if team is None:
+        raise HTTPException(409, "Kies eerst je 18 spelers.")
+    return _rb(lambda: rebuild.context(session, team, rnd, now))
+
+
+def _rebuild_out(session: Session, ctx: rebuild.Ctx, now: datetime) -> Rebuild:
+    session.flush()
+    return Rebuild(**rebuild.view(session, ctx.team, ctx.rnd, now))
+
+
+@router.get("/rebuild", response_model=Rebuild)
+def get_rebuild(user: Viewer = Depends(current_user)) -> Rebuild:
+    now = _now()
+    with session_scope() as session:
+        opened = rebuild.open_round(session, now)
+        if opened is None:
+            raise HTTPException(409, "Nu geen vrije wissels.")
+        team = session.scalar(
+            select(m.Team).where(m.Team.user_id == user.id, m.Team.season_id == opened[0].season_id)
+        )
+        if team is None:
+            raise HTTPException(409, "Kies eerst je 18 spelers.")
+        return Rebuild(**rebuild.view(session, team, opened[0], now))
+
+
+class ChoiceIn(BaseModel):
+    player_id: int
+    choice: Literal["lock", "free", "block"]
+    revision: int
+
+
+@router.post("/rebuild/choice", response_model=Rebuild)
+def rebuild_choice(body: ChoiceIn, user: Viewer = Depends(current_user)) -> Rebuild:
+    """Altijd kiezen · Vrij · Nooit kiezen (W7, W18)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.set_choice(ctx, body.player_id, body.choice, body.revision))
+        return _rebuild_out(session, ctx, now)
+
+
+class PickIn(BaseModel):
+    tapped: int
+    pick: int
+    revision: int
+
+
+@router.post("/rebuild/pick", response_model=Rebuild)
+def rebuild_pick(body: PickIn, user: Viewer = Depends(current_user)) -> Rebuild:
+    """ "Zelf een ander kiezen": the pick in, the tapped player out (W20, R5)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.hand_pick(ctx, body.tapped, body.pick, body.revision))
+        return _rebuild_out(session, ctx, now)
+
+
+class TickIn(BaseModel):
+    out: int | None
+    in_: int = Field(alias="in")
+    done: bool
+    revision: int
+
+
+@router.post("/rebuild/tick", response_model=Rebuild)
+def rebuild_tick(body: TickIn, user: Viewer = Depends(current_user)) -> Rebuild:
+    """A change done in Scorito (W5, R9)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.tick(ctx, body.out, body.in_, body.done, body.revision))
+        return _rebuild_out(session, ctx, now)
+
+
+class StepIn(BaseModel):
+    name: Literal["lineup", "captain", "prediction"]
+    done: bool
+    revision: int
+
+
+@router.post("/rebuild/step", response_model=Rebuild)
+def rebuild_step(body: StepIn, user: Viewer = Depends(current_user)) -> Rebuild:
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.step(ctx, body.name, body.done, body.revision))
+        return _rebuild_out(session, ctx, now)
+
+
+class AdoptIn(BaseModel):
+    revision: int
+    squad: list[int] = Field(max_length=18)
+
+
+@router.post("/rebuild/adopt", response_model=Week)
+def rebuild_adopt(body: AdoptIn, user: Viewer = Depends(current_user)) -> Week:
+    """ "Alles overnemen" / "Gebruiken" (W6, W9): the shown 18 becomes your squad."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.adopt(ctx, body.revision, body.squad, _now))
+        session.flush()
+        return Week(**week_view(session, user.id, _now()))
+
+
+class RebuildSwapPlayer(RebuildPlayer):
+    coming: bool  # comes in with this choice (else he goes out)
+
+
+class RebuildCostSide(BaseModel):
+    status: str  # ok | impossible | time_limit
+    points: int | None
+    swap: list[RebuildSwapPlayer]
+
+
+class RebuildCost(BaseModel):
+    player: int
+    in_free: bool  # in the best 18 without his own choice
+    include: RebuildCostSide  # Altijd kiezen
+    exclude: RebuildCostSide  # Nooit kiezen
+
+
+@router.get("/rebuild/cost", response_model=RebuildCost)
+def rebuild_cost(player: int, user: Viewer = Depends(current_user)) -> RebuildCost:
+    """What Altijd and Nooit kiezen cost for this player, on tap (R8)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        return RebuildCost(**_rb(lambda: rebuild.cost(ctx, player)))
+
+
+class RebuildCandidate(RebuildPlayer):
+    points: int | None  # expected points less than the best 18
+
+
+@router.get("/rebuild/candidates", response_model=list[RebuildCandidate])
+def rebuild_candidates(player: int, user: Viewer = Depends(current_user)) -> list[RebuildCandidate]:
+    """ "Zelf een ander kiezen": five replacements with their exact cost (R5, R8)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        return [RebuildCandidate(**c) for c in _rb(lambda: rebuild.candidates(ctx, player))]
 
 
 # --- your team from Scorito screenshots (owner, 2026-11-02) ----------------------------------

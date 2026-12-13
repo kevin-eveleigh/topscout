@@ -8,6 +8,7 @@ import { Join } from "./pages/Join";
 import { LineupPage } from "./pages/Lineup";
 import { Login } from "./pages/Login";
 import { Picker } from "./pages/Picker";
+import { RebuildSteps } from "./pages/RebuildSteps";
 import { RoundsPage } from "./pages/Rounds";
 import { ScreenshotImport } from "./pages/ScreenshotImport";
 import { Settings } from "./pages/Settings";
@@ -104,6 +105,7 @@ export function App() {
         <Route path="/selectie/screenshot" element={<Private tabs={false}><ScreenshotImport /></Private>} />
         <Route path="/gouden-wissels" element={<Private tabs={false}><GoldenSubsPage /></Private>} />
         <Route path="/opstelling/:ronde" element={<Private tabs={false}><LineupPage /></Private>} />
+        <Route path="/wissels" element={<Private tabs={false}><RebuildSteps /></Private>} />
         <Route path="/rondes" element={<Private tabs={false}><RoundsPage /></Private>} />
         <Route path="/instellingen" element={<Private><Settings /></Private>} />
         <Route path="*" element={<Navigate to="/" replace />} />
