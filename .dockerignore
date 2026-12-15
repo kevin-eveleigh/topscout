@@ -1,16 +1,22 @@
-.git
-.venv
-**/__pycache__
-**/.pytest_cache
-.hypothesis
-.ruff_cache
-.import_linter_cache
-docs
+# Allow-list: send the build only what the Dockerfile copies. A new top-level folder
+# (data, scratch, caches) then can't bloat the context or leak into the image.
+*
+!pyproject.toml
+!uv.lock
+!engine/pyproject.toml
+!engine/src
+!topscout/pyproject.toml
+!topscout/src
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/vite.config.ts
+!web/index.html
+!web/public
+!web/src
 !docs/behind-the-scenes
-scripts
-tools
-engine/tests
-topscout/tests
-scratch
-web/node_modules
-web/dist
+
+# Never useful inside the allowed folders.
+**/__pycache__
+**/*.pyc
+**/.DS_Store
