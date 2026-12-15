@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Week } from "./api/client";
 import type { Rebuild } from "./api/rebuild";
-import { RebuildSteps } from "./pages/RebuildSteps";
+import { RebuildSteps, RebuildSwap } from "./pages/RebuildSteps";
 import { WeekPage } from "./pages/Week";
 import { WeekRebuild } from "./pages/WeekRebuild";
 
@@ -42,11 +42,11 @@ beforeEach(() => {
   GET.mockReset().mockImplementation(async (url: string) => answer(url));
 });
 
-function wrap(ui: ReactNode, data: Record<string, unknown> = {}) {
+function wrap(ui: ReactNode, data: Record<string, unknown> = {}, at = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(["me"], { reminders_dismissed: true, telegram_linked: true, email_reminders: true });
   for (const [k, v] of Object.entries(data)) qc.setQueryData([k], v);
-  return render(<QueryClientProvider client={qc}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter></QueryClientProvider>);
 }
 
 const P = (id: number, name: string, position: string, club = "PSV", price = 4_000_000) =>
@@ -71,7 +71,7 @@ function rebuild(over: Partial<Rebuild> = {}): Rebuild {
   return {
     round: 18, last_free_round: 22, deadline_at: "2027-01-08T17:45:00Z", state: "ready", message: null,
     provisional: false, budget: 50_000_000, revision: 3, stale: false, broken: [],
-    base: { round: 17, known: true, corrected: false, risen: [] },
+    base: { round: 17, known: true, corrected: false, emptied: false, risen: [] },
     choices: [
       { player: P(8, "Speler H", "MID"), choice: "lock", round: 17, hand_pick_for: null },
       { player: P(40, "Quinten Timber", "MID", "FEY"), choice: "block", round: 18, hand_pick_for: null },
@@ -81,7 +81,9 @@ function rebuild(over: Partial<Rebuild> = {}): Rebuild {
     changes: [{
       out: P(30, "Oude Spits", "FWD", "AZ", 5_000_000), in: P(15, "Speler O", "FWD", "PSV", 5_400_000),
       net: 400_000, reason: { kind: "gain", status: null, text: "O +12 verwacht · thuis tegen AJA" }, dropped: null,
+      again: false,
     }],
+    prediction: { home_club: "PSV", away_club: "FEY", home: 3, away: 1 },
     checklist: {
       money_start: 600_000, done: 1, total: 3, extra: { lineup: false, captain: false, prediction: false },
       steps: [
@@ -187,15 +189,15 @@ describe("the rebuild", () => {
   });
 
   it("without a known 18, shows the whole team to buy", () => {
-    wrap(<WeekRebuild week={week(18, rebuild({ base: { round: 17, known: false, corrected: false, risen: [] }, changes: [] }))} />);
-    expect(screen.getByText("spelers kopen")).toBeTruthy();
+    wrap(<WeekRebuild week={week(18, rebuild({ base: { round: 17, known: false, corrected: false, emptied: false, risen: [] }, changes: [] }))} />);
+    expect(screen.getByText("kopen")).toBeTruthy();
     expect(screen.getByText(/We kennen je 18 van ronde 17 niet/)).toBeTruthy();
   });
 
   it("offers a new proposal after adopting and uses it", async () => {
     const banner = {
       at: "2027-01-07T13:05:00Z", reason: "nieuws over Speler C", gain: 3, squad: [1, 2, 3],
-      changes: [{ out: P(3, "Speler C", "DEF"), in: P(60, "Ko Itakura", "DEF"), net: 0, reason: { kind: "gain", status: null, text: "" }, dropped: null }],
+      changes: [{ out: P(3, "Speler C", "DEF"), in: P(60, "Ko Itakura", "DEF"), net: 0, reason: { kind: "gain", status: null, text: "" }, dropped: null, again: false }],
     };
     replies["/api/rebuild/adopt"] = week(18, rebuild());
     wrap(<WeekRebuild week={week(18, rebuild({ adopted: { at: "2027-01-05T20:00:00Z", squad: [] }, banner }))} />);
@@ -206,23 +208,124 @@ describe("the rebuild", () => {
   });
 });
 
-describe("Per wissel (W10, R9)", () => {
-  it("counts done changes, shows the money after each and marks one that doesn't fit now", async () => {
-    wrap(<RebuildSteps />, { rebuild: rebuild(), week: week(18, rebuild()) });
+const SQUAD = shirts().map((p) => p.player_id);
+const adopted = { at: "2027-01-05T20:00:00Z", squad: SQUAD };
+
+describe("two steps on Deze week (W24, W27)", () => {
+  it("puts Alles overnemen and Stap voor stap under the changes, and locks step 2 until adopted", () => {
+    wrap(<WeekRebuild week={week(18, rebuild())} />);
+    const changes = screen.getByText(/Wissels t.o.v. je 18 van ronde 17/).closest("section")!;
+    expect(within(changes).getByRole("button", { name: "Alles overnemen" })).toBeTruthy();
+    expect(within(changes).getByRole("link", { name: "Stap voor stap ›" }).getAttribute("href")).toBe("/wissels");
+    expect(screen.getByRole("heading", { name: "Je 18 voor ronde 18" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Je opstelling ronde 18" })).toBeTruthy();
+    expect(screen.getByText(/Na stap 1: formatie, kapitein en voorspelling/)).toBeTruthy();
+    // The match pick comes from the rebuild's own run, not last week's advice.
+    expect(screen.getByText("PSV–FEY 3-1")).toBeTruthy();
+  });
+
+  it("after adopting, folds step 1 and shows the weekly lineup as step 2", () => {
+    const rb = rebuild({ adopted });
+    wrap(<WeekRebuild week={week(18, rb)} lineup={<p>de opstelling</p>} />);
+    expect(screen.getByText("Overgenomen", { selector: "b" })).toBeTruthy();
+    expect(screen.getByText(/1 van 3 gedaan in Scorito/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Wijzigen" }).getAttribute("href")).toBe("/wissels/wijzigen");
+    expect(screen.queryByText(/Wissels t.o.v./)).toBeNull();
+    expect(screen.getByText("de opstelling")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bekijk" }));
+    expect(screen.getByText(/Wissels t.o.v./)).toBeTruthy();
+  });
+
+  it("on Deze week, step 2 is the advice for the adopted 18 with captain and prediction", () => {
+    wrap(<WeekPage />, { week: week(18, rebuild({ adopted })) });
+    expect(screen.getByText("Kapitein en voorspelling")).toBeTruthy();
+    expect(screen.queryByText("Advies wordt berekend…")).toBeNull();
+  });
+
+  it("waits for the advice when it is still for the old 18", () => {
+    wrap(<WeekPage />, { week: week(18, rebuild({ adopted: { ...adopted, squad: [...SQUAD.slice(1), 99] } })) });
+    expect(screen.getByText("Advies wordt berekend…")).toBeTruthy();
+  });
+
+  it("in the half's first free round, lists the 18 to buy with 'weer' (W22)", () => {
+    wrap(<WeekRebuild week={week(18, rebuild({
+      base: { round: 17, known: true, corrected: false, emptied: true, risen: [] },
+      changes: shirts().map((p) => ({ out: null, in: P(p.player_id, p.name, p.position), net: p.price,
+                                       reason: { kind: "buy", status: null, text: null }, dropped: null, again: p.in_base })),
+    }))} />);
+    expect(screen.getByText(/Scorito heeft alle teams leeggemaakt/)).toBeTruthy();
+    const list = screen.getByText("Je nieuwe 18 · alles opnieuw kopen").closest("section")!;
+    expect(within(list).getAllByText("weer", { selector: "li .rb-again" })).toHaveLength(17);
+    expect(within(list).getByRole("button", { name: "Alles overnemen" })).toBeTruthy();
+    expect(screen.getByText("verwacht deze ronde")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "aanpassen" })).toBeNull();
+    expect(document.querySelector(".rb-new")).toBeNull();
+  });
+
+  it("in a later free round, shows a risen player Scorito took out and buying him back (W23)", () => {
+    const back = P(50, "Stijger", "MID", "AJA", 6_500_000);
+    wrap(<WeekRebuild week={week(19, rebuild({
+      round: 19,
+      base: { round: 18, known: true, corrected: false, emptied: false,
+              risen: [{ ...back, old_price: 6_000_000, new_price: 6_500_000 }] },
+      changes: [{ out: null, in: back, net: 6_500_000, dropped: back, again: true,
+                  reason: { kind: "risen", status: null, text: "" } }],
+    }))} />);
+    expect(screen.getByText(/Scorito haalde Stijger uit je team/)).toBeTruthy();
+    expect(screen.getByText("weg · € 6,0 → 6,5 mln")).toBeTruthy();
+    expect(screen.getByText(/terugkopen/)).toBeTruthy();
+  });
+});
+
+describe("Stap voor stap (W25, R9)", () => {
+  it("step 1 counts done changes, shows the money after each and marks one that doesn't fit now", async () => {
+    wrap(<RebuildSteps />, { week: week(18, rebuild()) });
+    expect(screen.getByRole("link", { name: "1 · Spelers" })).toBeTruthy();
     expect(screen.getByText("Wissels in Scorito · 1 van 3 gedaan")).toBeTruthy();
     expect(screen.getByText(/Nu over in Scorito/).textContent).toContain("€ 0,6 mln");
     expect(screen.getByRole("checkbox", { name: "Weg Keeper eruit, Speler A erin" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("Over: € 2,6 mln")).toBeTruthy();
     expect(screen.getByText(/past nu niet/)).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Voorspelling AJA–NEC 2-1" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Dure Back eruit, Speler C erin" }));
     await waitFor(() => expect(posted.at(-1)).toEqual({
       url: "/api/rebuild/tick", body: { out: 32, in: 3, done: true, revision: 3 },
     }));
   });
 
-  it("says when the lineup was cleared by adopting", () => {
-    wrap(<RebuildSteps />, { rebuild: rebuild({ lineup_cleared: true }), week: week(18, null) });
+  it("adopts and goes on to the lineup", async () => {
+    replies["/api/rebuild/adopt"] = week(18, rebuild({ adopted }));
+    wrap(<RebuildSteps />, { week: week(18, rebuild()) });
+    fireEvent.click(screen.getByRole("button", { name: "Alles overnemen en verder ›" }));
+    await waitFor(() => expect(posted.at(-1)?.url).toBe("/api/rebuild/adopt"));
+  });
+
+  it("step 2 shows the lineup and says when it was cleared", () => {
+    wrap(<RebuildSteps />, { week: week(18, rebuild({ adopted, lineup_cleared: true })) }, "/wissels?stap=2");
     expect(screen.getByText("Je opstelling voor ronde 18 is gewist: je team is veranderd.")).toBeTruthy();
+    expect(screen.getByText("Kapitein en voorspelling")).toBeTruthy();
+  });
+});
+
+describe("Je 18 wijzigen (W26)", () => {
+  it("takes one out, offers who fits in, and saves", async () => {
+    replies["/api/rebuild/swap"] = [
+      { ...P(70, "Te Duur", "MID", "AJA", 9_000_000), xp: 80, fits: false, why_not: "past niet in het budget" },
+      { ...P(71, "Past Wel", "MID", "AZ", 4_000_000), xp: 50, fits: true, why_not: null },
+    ];
+    wrap(<RebuildSwap />, { week: week(18, rebuild({ adopted })) });
+    fireEvent.click(screen.getByRole("button", { name: /Speler H/ }));
+    expect(await screen.findByText("past niet in het budget")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Te Duur/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Past Wel/ }));
+    replies["/api/rebuild/swap"] = week(18, rebuild({ adopted }));
+    fireEvent.click(screen.getByRole("button", { name: "Opslaan" }));
+    await waitFor(() => expect(posted.at(-1)).toEqual({
+      url: "/api/rebuild/swap", body: { out: 8, in: 71, revision: 3 },
+    }));
+  });
+
+  it("asks to adopt first", () => {
+    wrap(<RebuildSwap />, { week: week(18, rebuild()) });
+    expect(screen.getByText(/Neem eerst je 18 over/)).toBeTruthy();
   });
 });

@@ -566,7 +566,8 @@ button.read-chip.open { color: var(--amber); }
 
 /* The weekly rebuild in a free round (slice 8, docs/designs/weekly-draft.md W14-W21):
    the summary, badges on the pitch, the player panel's choice, Jouw keuzes, the changes
-   with their reasons, the split button, and "Per wissel". */
+   with their reasons, the two steps (W24), the buy list (W22), "Stap voor stap" and
+   "Je 18 wijzigen". */
 .ico { display: inline-block; vertical-align: -2px; }
 .rb-summary { display: flex; gap: 14px; margin: 12px 0 4px; }
 .rb-summary div { flex: 1; }
@@ -641,18 +642,55 @@ span.rb-pill:not(:has(button)) { padding: 1px 8px; font-size: 12px; }
 .rb-mini { margin: 6px 0 0; padding-left: 18px; }
 .rb-empty { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 16px; }
 .rb-empty b { font-size: 18px; display: block; margin-bottom: 6px; }
-.rb-bar {
-  position: sticky; bottom: calc(48px + env(safe-area-inset-bottom)); z-index: 5; margin: 20px -16px 0;
-  background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px 12px;
+.rb-actions { display: flex; gap: 8px; margin-top: 14px; }
+.rb-actions .btn {
+  flex: 1 1 0; width: auto; min-width: 0; line-height: 1.2; padding: 0 12px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; text-decoration: none;
 }
-.rb-bar-line { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
-.rb-bar-line b { color: var(--fg); }
-.rb-split { display: flex; border-radius: 10px; overflow: hidden; min-height: 48px; }
-.rb-main { flex: 1; background: var(--accent); color: var(--accent-fg); font-weight: 650; border: 0; font-size: 15px; cursor: pointer; }
-.rb-main:disabled { opacity: .7; cursor: default; }
-.rb-side {
-  flex: none; display: flex; align-items: center; background: #17632f; color: #fff; font-weight: 600;
-  border-left: 1px solid rgba(255, 255, 255, .35); font-size: 14px; padding: 0 14px; text-decoration: none;
+.rb-actions .btn.secondary { flex: 0 0 auto; padding: 0 16px; }
+.rb-step { display: flex; align-items: center; gap: 10px; margin: 28px 0 4px; }
+.rb-step h2 { margin: 0; font-size: 19px; }
+.rb-step.off h2 { color: var(--faint); }
+.rb-step-n {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--fg); color: var(--bg);
+  font-weight: 750; font-size: 13px; display: flex; align-items: center; justify-content: center;
+}
+.rb-step-n.done { background: var(--accent); color: var(--accent-fg); }
+.rb-step-n.off { background: var(--line); color: var(--faint); }
+.rb-done {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: center;
+  background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-top: 8px;
+}
+.rb-done-links { display: flex; gap: 14px; }
+.rb-done-links a, .rb-done-links .linklike { color: var(--accent); font-weight: 600; min-height: 36px; display: inline-flex; align-items: center; }
+.rb-later {
+  border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 14px; color: var(--muted); font-size: 14px; margin-top: 8px;
+}
+.rb-later .sub { margin-top: 8px; color: var(--fg); }
+.rb-again {
+  display: inline-block; margin-left: 6px; background: var(--accent-soft); color: var(--accent);
+  font-size: 11px; font-weight: 700; border-radius: 6px; padding: 0 5px; vertical-align: 1px;
+}
+.rb-pos { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin: 14px 0 0; }
+.rb-buy, .rb-erin { list-style: none; margin: 2px 0 0; padding: 0; }
+.rb-buy li button, .rb-erin li button {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit;
+  background: none; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0; min-height: 48px; font-size: 14px; cursor: pointer; color: var(--fg);
+}
+.rb-buy small, .rb-erin small { display: block; color: var(--faint); font-size: 12px; }
+.rb-erin li button:disabled { opacity: .5; cursor: default; }
+.rb-erin li button[aria-pressed="true"] { background: var(--accent-soft); }
+.rb-price { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.rb-stepbar { display: flex; gap: 6px; margin: 12px 0 4px; }
+.rb-stepbar > * {
+  flex: 1; text-align: center; padding: 10px 4px; border-radius: 10px; font-size: 14px; font-weight: 650;
+  background: var(--card); border: 1px solid var(--line); color: var(--faint); text-decoration: none;
+}
+.rb-stepbar .on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.rb-stepbar .done { color: var(--accent); }
+.rb-outrow {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px;
+  background: var(--red-soft); color: var(--red); border-radius: 10px; padding: 8px 12px; font-size: 14px;
 }
 .rb-progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 2px; }
 .rb-progress i { display: block; height: 100%; background: var(--accent); }
@@ -669,4 +707,3 @@ span.rb-pill:not(:has(button)) { padding: 1px 8px; font-size: 12px; }
 .rb-txt small { display: block; color: var(--faint); font-size: 12px; }
 .rb-money { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rb-panel { scroll-margin-top: 12px; }
-.rb-bar.no-tabs { bottom: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }

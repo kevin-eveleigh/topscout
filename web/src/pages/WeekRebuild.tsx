@@ -14,9 +14,11 @@ import { ShirtRows } from "../components/ShirtRows";
 import { countdown, num, POSITION_LABEL, stamp, when } from "../format";
 import { surname } from "../lineup";
 
-/** The weekly rebuild on Deze week (slice 8, W14): in a free round, the best 18 for this
- * round on the pitch, your choices, the changes from your 18 of the last round with a
- * reason each, the captain, and "Alles overnemen" / "Per wissel ›". */
+/** The weekly rebuild on Deze week (slice 8, W14, W24): in a free round, two steps. Step 1
+ * "Je 18": the best 18 on the pitch, your choices, the changes from your 18 of the last
+ * round (or, in the half's first free round, the 18 to buy: Scorito emptied every team,
+ * W22), and "Alles overnemen" / "Stap voor stap ›". Step 2 "Je opstelling": the weekly
+ * lineup for that 18, passed in by Deze week once it is adopted. */
 
 export const ONE: Record<string, string> = {
   GK: "Keeper", DEF: "Verdediger", MID: "Middenvelder", FWD: "Aanvaller",
@@ -57,30 +59,31 @@ export function availabilityText(a: NonNullable<RebuildShirt["availability"]>): 
 
 const CHOICE_WORDS: Record<string, string> = { lock: "altijd kiezen", block: "nooit kiezen" };
 
-function shirtLabel(p: RebuildShirt): string {
+/** In the half's first free round every player is bought new (W22): no "nieuw" badge. */
+function shirtLabel(p: RebuildShirt, emptied: boolean): string {
   const bits = [
     p.name, p.club ?? "", ONE_LOWER[p.position] ?? p.position, `${num(p.xp)} verwacht`,
     p.p_start !== null && p.p_start !== undefined ? `${Math.round(p.p_start * 100)}% basis` : null,
     p.captain ? "kapitein" : null,
     p.choice ? CHOICE_WORDS[p.choice] : null,
-    !p.in_base ? "nieuw" : null,
+    !p.in_base && !emptied ? "nieuw" : null,
     p.availability ? availabilityText(p.availability) : null,
   ];
   return bits.filter(Boolean).join(", ");
 }
 
-function RebuildToken({ p, selected, onSelect, small = false }: {
-  p: RebuildShirt; selected: boolean; onSelect: () => void; small?: boolean;
+function RebuildToken({ p, selected, onSelect, small = false, emptied }: {
+  p: RebuildShirt; selected: boolean; onSelect: () => void; small?: boolean; emptied: boolean;
 }) {
   const dot = p.availability?.status === "out" ? "red" : p.availability ? "amber" : null;
   return (
     <button className={`token${small ? " small" : ""}`} aria-pressed={selected} onClick={onSelect}
-            aria-label={shirtLabel(p)}>
+            aria-label={shirtLabel(p, emptied)}>
       <span className="kit">
         <Shirt club={p.club} size={small ? 36 : 46} />
         {p.captain && <span className="cap on-kit" aria-hidden="true">C</span>}
         {dot && <span className={`flag ${dot}`} aria-hidden="true" />}
-        {!p.in_base && <span className="rb-new" aria-hidden="true">nieuw</span>}
+        {!p.in_base && !emptied && <span className="rb-new" aria-hidden="true">nieuw</span>}
         {p.choice === "lock" && <span className="rb-lockb" aria-hidden="true"><LockIcon size={11} /></span>}
       </span>
       <span className="tag-name">{surname(p.name)}</span>
@@ -91,8 +94,8 @@ function RebuildToken({ p, selected, onSelect, small = false }: {
 
 const LINES = ["FWD", "MID", "DEF", "GK"] as const;
 
-function RebuildPitch({ players, selected, onPick }: {
-  players: RebuildShirt[]; selected: number | null; onPick: (id: number) => void;
+function RebuildPitch({ players, selected, onPick, emptied }: {
+  players: RebuildShirt[]; selected: number | null; onPick: (id: number) => void; emptied: boolean;
 }) {
   const xi = players.filter((p) => p.role === "xi");
   const byLine = (pos: string) => xi.filter((p) => p.position === pos).sort((a, b) => b.xp - a.xp);
@@ -100,7 +103,7 @@ function RebuildPitch({ players, selected, onPick }: {
   const row = (list: RebuildShirt[], small = false) => (
     <div className="pitch-line">
       {list.map((p) => (
-        <RebuildToken key={p.player_id} p={p} small={small} selected={selected === p.player_id}
+        <RebuildToken key={p.player_id} p={p} small={small} selected={selected === p.player_id} emptied={emptied}
                       onSelect={() => onPick(p.player_id)} />
       ))}
     </div>
@@ -345,8 +348,14 @@ function PlayerName({ p, strike = false, onPick }: { p: RebuildPlayer; strike?: 
   );
 }
 
-/** The changes from your 18 of the last round (W15, W21), each with its reason. */
-function Changes({ rb, onPick }: { rb: Rebuild; onPick: (p: Panelled) => void }) {
+/** "weg · € 6,0 → 6,5 mln": a player Scorito took out after his price rose (W23). */
+function droppedLine(rb: Rebuild, id: number): string {
+  const r = rb.base?.risen.find((x) => x.player_id === id);
+  return r ? `weg · ${mln(r.old_price).replace(" mln", "")} → ${mln(r.new_price).replace("€ ", "")}` : "door Scorito gehaald";
+}
+
+/** The changes from your 18 of the last round (W15, W21, W23), each with its reason. */
+function Changes({ rb, onPick, children }: { rb: Rebuild; onPick: (p: Panelled) => void; children?: ReactNode }) {
   const base = rb.base!;
   const target = base.corrected ? "je gecorrigeerde 18" : `je 18 van ronde ${base.round}`;
   return (
@@ -363,11 +372,15 @@ function Changes({ rb, onPick }: { rb: Rebuild; onPick: (p: Panelled) => void })
                 {c.out ? <PlayerName p={c.out} strike onPick={onPick} /> : (
                   <span className="rb-out">
                     {c.dropped ? <s>{c.dropped.name}</s> : <span>koop</span>}
-                    <small>{c.dropped ? "door Scorito gehaald" : ONE_LOWER[c.in?.position ?? ""]}</small>
+                    <small>{c.dropped ? droppedLine(rb, c.dropped.player_id) : ONE_LOWER[c.in?.position ?? ""]}</small>
                   </span>
                 )}
                 <span className="rb-arrow" aria-hidden="true">→</span>
-                {c.in && <PlayerName p={c.in} onPick={onPick} />}
+                {c.in && (c.dropped && c.dropped.player_id === c.in.player_id ? (
+                  <button className="rb-in" onClick={() => onPick(c.in!)}>
+                    <b>{c.in.name}</b><small>terugkopen · {c.in.price ? mln(c.in.price) : ""}</small>
+                  </button>
+                ) : <PlayerName p={c.in} onPick={onPick} />)}
                 <ReasonLine c={c} />
               </li>
             ))}
@@ -377,13 +390,55 @@ function Changes({ rb, onPick }: { rb: Rebuild; onPick: (p: Panelled) => void })
       ) : (
         <p className="muted">Geen wissels: {target} is de beste.</p>
       )}
+      {children}
+    </section>
+  );
+}
+
+const ROLE_WORD: Record<string, string> = { xi: "basis", bench: "bank", tribune: "tribune" };
+
+/** The half's first free round (W22): Scorito emptied every team, so the 18 to buy, by
+ * position; "weer" marks a player who was in your 18 of the last round. */
+function BuyList({ rb, onPick, children }: { rb: Rebuild; onPick: (p: Panelled) => void; children?: ReactNode }) {
+  const again = rb.changes.filter((c) => c.again).length;
+  return (
+    <section>
+      <h3 className="section-title">Je nieuwe 18 · alles opnieuw kopen</h3>
+      {again > 0 && (
+        <p className="faint" style={{ margin: 0 }}>
+          <span className="rb-again">weer</span> zat ook in je 18 van ronde {rb.base?.round} ({again} {again === 1 ? "speler" : "spelers"}).
+        </p>
+      )}
+      {(["GK", "DEF", "MID", "FWD"] as const).map((pos) => {
+        const list = rb.players.filter((p) => p.position === pos);
+        if (!list.length) return null;
+        return (
+          <div key={pos}>
+            <div className="rb-pos">{POSITION_LABEL[pos] ?? pos}</div>
+            <ul className="rb-buy">
+              {list.map((p) => (
+                <li key={p.player_id}>
+                  <button onClick={() => onPick(p)}>
+                    <span>
+                      <b>{p.name}</b>{p.in_base && <span className="rb-again">weer</span>}
+                      <small>{p.club} · {ROLE_WORD[p.role ?? ""] ?? ""}</small>
+                    </span>
+                    <span className="rb-price">{mln(p.price)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {children}
     </section>
   );
 }
 
 function Summary({ rb }: { rb: Rebuild }) {
   const s = rb.summary!;
-  const known = rb.base?.known;
+  const known = rb.base?.known && !rb.base.emptied;
   return (
     <div className="rb-summary" aria-live="polite">
       {known ? (
@@ -396,8 +451,8 @@ function Summary({ rb }: { rb: Rebuild }) {
         </>
       ) : (
         <>
-          <div><b>18</b><span>spelers kopen</span></div>
-          <div><b>{num(s.expected, 0)}</b><span>verwacht</span></div>
+          <div><b>18</b><span>kopen</span></div>
+          <div><b>{num(s.expected, 0)}</b><span>verwacht deze ronde</span></div>
         </>
       )}
       <div><b>{mln(s.cost).replace(" mln", "")}</b><span>van {mln(s.budget).replace("€ ", "")}</span></div>
@@ -439,31 +494,27 @@ function NewProposal({ rb }: { rb: Rebuild }) {
   );
 }
 
-/** Kapitein en voorspelling for the shown 18 (W14): the captain on the pitch, the match
- * of the week from the advice. */
-function Captain({ rb, week, onPick }: { rb: Rebuild; week: Week; onPick: (id: number) => void }) {
-  const captain = rb.players.find((p) => p.captain);
-  const factor = week.captain_factor ?? 2;
-  const pred = week.recommendation?.prediction;
+function StepHead({ n, title, state }: { n: number; title: string; state?: "done" | "off" }) {
   return (
-    <section>
-      <h3 className="section-title">{factor > 2 ? "Superkapitein en voorspelling" : "Kapitein en voorspelling"}</h3>
-      <div className={factor > 2 ? "panel super" : "panel"}>
-        <div className="big">
-          {captain ? (
-            <button className="name-btn" onClick={() => onPick(captain.player_id)}>{captain.name}</button>
-          ) : "–"}
-          <span className="muted" style={{ display: "block", fontSize: 13, fontWeight: 400 }}>
-            kapitein ×{factor} · tot zijn aftrap te wijzigen
-          </span>
+    <div className={`rb-step${state === "off" ? " off" : ""}`}>
+      <span className={`rb-step-n${state ? ` ${state}` : ""}`} aria-hidden="true">{state === "done" ? "✓" : n}</span>
+      <h2>{title}</h2>
+    </div>
+  );
+}
+
+/** Step 2 before the 18 is in TopScout (W24): what comes, and the match pick (W27). */
+function LineupLater({ rb }: { rb: Rebuild }) {
+  const pred = rb.prediction;
+  return (
+    <div className="rb-later">
+      Na stap 1: formatie, kapitein en voorspelling voor je {rb.base?.emptied ? "nieuwe " : ""}18, zoals elke week.
+      {pred && (
+        <div className="sub">
+          Wedstrijd van de week: <b>{pred.home_club}–{pred.away_club} {pred.home}-{pred.away}</b>
         </div>
-        {pred && (
-          <div className="sub">
-            Wedstrijd van de week: <b>{pred.home_club}–{pred.away_club} {pred.home}-{pred.away}</b>
-          </div>
-        )}
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -483,9 +534,10 @@ function BeforePrices({ rb }: { rb: Rebuild }) {
   );
 }
 
-export function WeekRebuild({ week }: { week: Week }) {
+export function WeekRebuild({ week, lineup }: { week: Week; lineup?: ReactNode }) {
   const rb = week.rebuild!;
   const [selected, setSelected] = useState<Panelled | null>(null);
+  const [showDone, setShowDone] = useState(false);
   const adopt = useAdopt();
   const choice = useChoice();
   const now = Date.now();
@@ -503,7 +555,28 @@ export function WeekRebuild({ week }: { week: Week }) {
   const adoptedSame = !!rb.adopted && !rb.banner;
   const squad = rb.banner?.squad ?? rb.players.map((p) => p.player_id);
   const shirt = selected ? rb.players.find((p) => p.player_id === selected.player_id) : undefined;
-  const noBase = rb.base && !rb.base.known;
+  const emptied = !!rb.base?.emptied;
+  const noBase = rb.base && !rb.base.known && !emptied;
+  const list = rb.checklist;
+  const open = !adoptedSame || showDone;
+  const actions = rb.players.length > 0 && (
+    <>
+      <div className="rb-actions">
+        <button className="btn" disabled={adoptedSame || adopt.isPending || rb.broken.length > 0}
+                onClick={() => adopt.mutate({ revision: rb.revision, squad })}>
+          {adoptedSame ? "Overgenomen ✓" : rb.banner ? "Nieuw voorstel overnemen" : "Alles overnemen"}
+        </button>
+        <Link className="btn secondary" to="/wissels">Stap voor stap ›</Link>
+      </div>
+      {!rb.adopted && (
+        <p className="faint rb-note">
+          Alles overnemen zet deze 18 in TopScout{emptied ? "; koop ze daarna in Scorito" : ""}.
+        </p>
+      )}
+      {adopt.stale && <p className="notice warn" role="status">{STALE_MESSAGE}</p>}
+      {adopt.error && !adopt.stale && <p className="notice error" role="alert">{adopt.error.message}</p>}
+    </>
+  );
   return (
     <>
       <p className="faint" style={{ margin: "4px 0 0" }}>
@@ -513,6 +586,18 @@ export function WeekRebuild({ week }: { week: Week }) {
         <p className="faint" style={{ margin: "4px 0 0" }}>
           Ronde {running} loopt: je selectie en score staan onder Huidige ronde.
         </p>
+      )}
+      {emptied && (
+        <div className="rb-banner amber">
+          Winterstop: Scorito heeft alle teams leeggemaakt. Iedereen kiest zijn 18 opnieuw met {mln(rb.budget)}.
+        </div>
+      )}
+      {!emptied && (rb.base?.risen.length ?? 0) > 0 && (
+        <div className="rb-banner amber">
+          Na ronde {rb.base?.round} veranderden de prijzen. Scorito haalde{" "}
+          {rb.base!.risen.map((r) => surname(r.name)).join(", ")} uit je team: {rb.base!.risen.length === 1 ? "zijn" : "hun"} prijs steeg.
+          Terugkopen kan, tegen de nieuwe prijs.
+        </div>
       )}
       {rb.provisional && (
         <div className="rb-banner amber">
@@ -527,61 +612,67 @@ export function WeekRebuild({ week }: { week: Week }) {
         </div>
       )}
       {rb.notes.map((n) => <div key={n} className="rb-banner info">{n}</div>)}
-      {rb.stale && <p className="faint">Niet bijgewerkt: je ziet het laatst berekende team.</p>}
-      {rb.broken.length > 0 && (
-        <div className="rb-banner red" role="alert">
-          {rb.broken.map((b) => <p key={b.message} style={{ margin: 0 }}>Geen geldige 18 met je keuzes: {b.message}</p>)}
-          <div className="rb-pills" style={{ marginTop: 8 }}>
-            {rb.choices.filter((c) => rb.broken.some((b) => b.players.includes(c.player.player_id))).map((c) => (
-              <button key={c.player.player_id} className={`pill rb-pill ${c.choice}`} disabled={choice.isPending}
-                      aria-label={`Keuze voor ${c.player.name} weghalen`}
-                      onClick={() => choice.mutate({ player_id: c.player.player_id, choice: "free", revision: rb.revision })}>
-                {c.choice === "lock" ? <LockIcon size={11} /> : <BlockIcon size={11} />} {c.player.name} ×
-              </button>
-            ))}
-          </div>
-          <p style={{ margin: "4px 0 0", fontSize: 13 }}>Tik op een × om die keuze weg te halen.</p>
+
+      <StepHead n={1} title={`Je 18 voor ronde ${rb.round}`} state={adoptedSame ? "done" : undefined} />
+      {adoptedSame && (
+        <div className="rb-done">
+          <span>
+            <b>Overgenomen</b>{rb.adopted?.at ? ` ${stamp(rb.adopted.at)}` : ""}
+            {list ? ` · ${list.done} van ${list.total} ${emptied ? "gekocht" : "gedaan"} in Scorito` : ""}
+          </span>
+          <span className="rb-done-links">
+            <Link to="/wissels">Stap voor stap</Link>
+            <Link to="/wissels/wijzigen">Wijzigen</Link>
+            <button className="linklike" aria-expanded={showDone} onClick={() => setShowDone((o) => !o)}>
+              {showDone ? "Verberg" : "Bekijk"}
+            </button>
+          </span>
         </div>
       )}
-      {rb.banner && <NewProposal rb={rb} />}
-      {rb.adopted && (
-        <div className="rb-banner ok">
-          Overgenomen{rb.adopted.at ? ` ${stamp(rb.adopted.at)}` : ""}: je meldingen en de kapiteinsmelding volgen deze 18.
-        </div>
+      {open && (
+        <>
+          {rb.stale && <p className="faint">Niet bijgewerkt: je ziet het laatst berekende team.</p>}
+          {rb.broken.length > 0 && (
+            <div className="rb-banner red" role="alert">
+              {rb.broken.map((b) => <p key={b.message} style={{ margin: 0 }}>Geen geldige 18 met je keuzes: {b.message}</p>)}
+              <div className="rb-pills" style={{ marginTop: 8 }}>
+                {rb.choices.filter((c) => rb.broken.some((b) => b.players.includes(c.player.player_id))).map((c) => (
+                  <button key={c.player.player_id} className={`pill rb-pill ${c.choice}`} disabled={choice.isPending}
+                          aria-label={`Keuze voor ${c.player.name} weghalen`}
+                          onClick={() => choice.mutate({ player_id: c.player.player_id, choice: "free", revision: rb.revision })}>
+                    {c.choice === "lock" ? <LockIcon size={11} /> : <BlockIcon size={11} />} {c.player.name} ×
+                  </button>
+                ))}
+              </div>
+              <p style={{ margin: "4px 0 0", fontSize: 13 }}>Tik op een × om die keuze weg te halen.</p>
+            </div>
+          )}
+          {rb.banner && <NewProposal rb={rb} />}
+          {rb.summary && <Summary rb={rb} />}
+          <section className={rb.broken.length ? "rb-dim" : undefined}>
+            {rb.players.length > 0 && (
+              <RebuildPitch players={rb.players} selected={selected?.player_id ?? null} onPick={pickId} emptied={emptied} />
+            )}
+          </section>
+          {selected && (
+            <PlayerPanel key={selected.player_id} p={selected} rb={rb} shirt={shirt} onClose={() => setSelected(null)} />
+          )}
+          <Choices rb={rb} onPick={pickBrief} />
+          {emptied && rb.summary ? (
+            <BuyList rb={rb} onPick={pickBrief}>{actions}</BuyList>
+          ) : rb.base?.known && rb.summary ? (
+            <Changes rb={rb} onPick={pickBrief}>{actions}</Changes>
+          ) : (
+            actions
+          )}
+        </>
       )}
       {rb.lineup_cleared && (
         <div className="rb-banner amber">Je opstelling voor ronde {rb.round} is gewist: je team is veranderd.</div>
       )}
-      {rb.summary && <Summary rb={rb} />}
-      <section className={rb.broken.length ? "rb-dim" : undefined}>
-        {rb.players.length > 0 && (
-          <RebuildPitch players={rb.players} selected={selected?.player_id ?? null} onPick={pickId} />
-        )}
-      </section>
-      {selected && (
-        <PlayerPanel key={selected.player_id} p={selected} rb={rb} shirt={shirt} onClose={() => setSelected(null)} />
-      )}
-      <Choices rb={rb} onPick={pickBrief} />
-      {rb.base?.known && rb.summary && <Changes rb={rb} onPick={pickBrief} />}
-      {rb.players.length > 0 && <Captain rb={rb} week={week} onPick={pickId} />}
-      {rb.players.length > 0 && (
-        <div className="rb-bar">
-          <p className="rb-bar-line">
-            {rb.base?.known
-              ? <>{rb.summary?.changes} {rb.summary?.changes === 1 ? "wissel" : "wissels"} · <b>{signed(rb.summary?.gain ?? 0)}</b> verwacht t.o.v. je 18 van ronde {rb.base.round}</>
-              : "18 spelers · geen 18 om mee te vergelijken"}
-          </p>
-          <div className="rb-split">
-            <button className="rb-main" disabled={adoptedSame || adopt.isPending || rb.broken.length > 0}
-                    onClick={() => adopt.mutate({ revision: rb.revision, squad })}>
-              {adoptedSame ? "Overgenomen ✓" : rb.banner ? "Nieuw voorstel overnemen" : "Alles overnemen"}
-            </button>
-            <Link className="rb-side" to="/wissels">Per wissel ›</Link>
-          </div>
-          {adopt.stale && <p className="notice warn" role="status">{STALE_MESSAGE}</p>}
-          {adopt.error && !adopt.stale && <p className="notice error" role="alert">{adopt.error.message}</p>}
-        </div>
-      )}
+
+      <StepHead n={2} title={`Je opstelling ronde ${rb.round}`} state={rb.adopted ? undefined : "off"} />
+      {rb.adopted ? lineup : <LineupLater rb={rb} />}
     </>
   );
 }

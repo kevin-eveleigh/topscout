@@ -7,8 +7,11 @@ The rules this module owns (the design's W items and the eng review's R items):
 
 - **The base** is the roster newest at the previous round's deadline, frozen: mid-week
   syncs and adopting don't move it; "aanpassen" replaces it (R3, `base_roster_id`).
-  Scorito drops every base player whose price rose at the winter repricing, so the base
-  minus those is what Scorito still holds ("kept"); their places are "koop" rows (R12).
+  Scorito empties every team at the winter break, so in the half's first free round
+  nothing is kept and all 18 are buys; base players get a "weer" mark (W22). In the later
+  free rounds Scorito drops every base player whose price rose since the last deadline,
+  so the base minus those is what Scorito still holds ("kept"); their places are "koop"
+  rows, paired with the same player when he is bought back (R12, W23).
 - **The solve** runs in the request (R4): the market at the projection run's cutoff plus
   the base's players who left it, the run's xp for the round, the half's budget. Players
   who left are always sold (R2). Among equal squads the players you hold are kept (W4,
@@ -23,7 +26,8 @@ The rules this module owns (the design's W items and the eng review's R items):
   (R9). Done ticks stay as "gedaan".
 - **Writes** carry the revision they saw; an older one is refused (R11). Adopting
   re-solves, is refused after the deadline, and clears a lineup entered by hand that
-  holds a sold player (R10).
+  holds a sold player (R10). Once adopted, "Je 18 wijzigen" swaps one player out and
+  one in (Eruit / Erin, W26) for when Scorito holds something else.
 - **Costs** ("Zonder Pepi: 6 punten minder") are computed when a shirt is tapped, one
   exact solve each, and the hand-pick candidates likewise (R8).
 """
@@ -79,6 +83,11 @@ def is_free(rules: Ruleset, round_no: int) -> bool:
     """A free-change round: the whole squad may change (rounds 18-22 in 2026-27)."""
     half = rules.half_for(round_no)
     return half.free_rounds[0] <= round_no <= half.free_rounds[1]
+
+
+def is_emptied(half: Half, round_no: int) -> bool:
+    """The half's first free round: Scorito empties every team at the break (W22)."""
+    return round_no == half.free_rounds[0]
 
 
 def open_round(session: Session, now: datetime) -> tuple[m.Round, Ruleset] | None:
@@ -189,6 +198,7 @@ class Ctx:
     base_roster_id: int | None
     risen: dict[int, tuple[int, int]]  # base players Scorito dropped: (old, new price)
     kept: list[int]  # the base without them: what Scorito holds before any change
+    emptied: bool  # the half's first free round: Scorito emptied every team (W22)
     choices: dict[int, dict[str, Any]]
     notes: list[str] = field(default_factory=list)
 
@@ -252,8 +262,9 @@ def context(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> Ctx:
         ),
         16,
     )
+    emptied = is_emptied(half, rnd.number)
     risen: dict[int, tuple[int, int]] = {}
-    if base and prev is not None and prev.deadline_at is not None:
+    if base and not emptied and prev is not None and prev.deadline_at is not None:
         before = teams.listings_for(session, rnd.season_id, base, prev.deadline_at)
         for p in base:
             if p in gone or p not in before:
@@ -265,7 +276,8 @@ def context(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> Ctx:
         session=session, team=team, rnd=rnd, prev=prev, rules=rules, half=half, state=state,
         now=now, run=run, pool=pool, gone=gone, base=base,
         base_roster_id=roster.id if roster else None, risen=risen,
-        kept=[p for p in base if p not in risen], choices={},
+        kept=[] if emptied else [p for p in base if p not in risen], emptied=emptied,
+        choices={},
     )  # fmt: skip
     ctx.choices = _choices(ctx)
     return ctx
@@ -427,13 +439,18 @@ def _draft_of_squad(ctx: Ctx, squad: Iterable[int]) -> dict[str, Any]:
 
 def pair(ctx: Ctx, start: Iterable[int], target: Iterable[int]) -> list[dict[str, Any]]:
     """Per position, the outs and the ins each by price (high first, then id), paired in
-    that order; an in without an out is a "koop" row. Cheapest first (W13)."""
+    that order; an in without an out is a "koop" row. A player Scorito dropped for a price
+    rise and bought back is a koop row of his own, never paired with an out (W23).
+    Cheapest first (W13)."""
     start, target = set(start), set(target)
     rows = []
     for pos in POSITIONS:
         key = lambda p: (-ctx.price(p), p)  # noqa: E731
         outs = sorted((p for p in start - target if ctx.pool.player(p).position == pos), key=key)
         ins = sorted((p for p in target - start if ctx.pool.player(p).position == pos), key=key)
+        for back in [p for p in ins if p in ctx.risen]:
+            ins.remove(back)
+            rows.append({"out": None, "in": back, "position": pos, "net": ctx.price(back)})
         for i in range(max(len(outs), len(ins))):
             out = outs[i] if i < len(outs) else None
             inn = ins[i] if i < len(ins) else None
@@ -464,13 +481,17 @@ def reasons(ctx: Ctx, rows: list[dict[str, Any]], names: dict[int, dict]) -> Non
     for p in sorted(ctx.risen, key=lambda p: (-ctx.price(p), p)):
         risen_by_pos.setdefault(ctx.pool.player(p).position, []).append(p)
     nm = lambda p: _surname(names.get(p, {}).get("name", "?"))  # noqa: E731
+    for r in rows:  # a player bought back takes his own row first (W23)
+        if r["out"] is None and r["in"] in ctx.risen:
+            r["dropped"] = r["in"]
+            risen_by_pos[r["position"]].remove(r["in"])
     for r in rows:
         out, inn = r["out"], r["in"]
         reason: dict[str, Any]
         if out is None:
             dropped = risen_by_pos.get(r["position"], [])
-            if dropped:
-                who = dropped.pop(0)
+            if r.get("dropped") is not None or dropped:
+                who = r.get("dropped") or dropped.pop(0)
                 r["dropped"] = who
                 text = f"Prijs gestegen: {nm(who)} door Scorito uit je team gehaald"
                 reason = {"kind": "risen", "text": text}
@@ -485,7 +506,9 @@ def reasons(ctx: Ctx, rows: list[dict[str, Any]], names: dict[int, dict]) -> Non
             reason = {"kind": "choice", "text": "jouw keuze"}
         else:
             reason = {"kind": "gain", "text": None}
-        if reason["kind"] in ("gain", "buy") and inn is not None:
+        if reason["kind"] == "buy" and ctx.emptied:
+            pass  # the whole team is bought (W22): no reason per player
+        elif reason["kind"] in ("gain", "buy") and inn is not None:
             gain = round(ctx.xp(inn) - (ctx.xp(out) if out is not None else 0))
             sign = "+" if gain >= 0 else "\u2212"
             where = fixtures.get(ctx.pool.player(inn).club)
@@ -573,6 +596,7 @@ def _view(ctx: Ctx) -> dict[str, Any]:
             "round": ctx.prev.number if ctx.prev else None,
             "known": bool(ctx.base),
             "corrected": st.base_roster_id is not None,
+            "emptied": ctx.emptied,
             "risen": [
                 {**_brief(ctx, p, names), "old_price": o, "new_price": n}
                 for p, (o, n) in sorted(ctx.risen.items())
@@ -587,6 +611,7 @@ def _view(ctx: Ctx) -> dict[str, Any]:
         "checklist": None,
         "adopted": None,
         "banner": None,
+        "prediction": _prediction(ctx),
     }
     if shown is None:
         if not broken and not stale:
@@ -607,9 +632,17 @@ def _view(ctx: Ctx) -> dict[str, Any]:
     result["checklist"] = _checklist(ctx, shown["squad"], names)
     if adopted:
         result["adopted"] = {"at": adopted.get("at"), "squad": adopted["squad"]}
-        if best and set(best["squad"]) != set(adopted["squad"]):
+        if best and set(best["squad"]) != set(adopted.get("proposal") or adopted["squad"]):
             result["banner"] = _banner(ctx, adopted, best, names)
     return result
+
+
+def _prediction(ctx: Ctx) -> dict[str, Any] | None:
+    """The Wedstrijd van de week from the rebuild's own run (W27): the advice for the old
+    18 may not exist in a free round."""
+    from topscout.coach import recommend  # recommend imports the coach modules
+
+    return labels.prediction(ctx.session, recommend.prediction_for(ctx.session, ctx.rnd, ctx.run))
 
 
 def _brief(ctx: Ctx, pid: int | None, names: dict[int, dict]) -> dict[str, Any] | None:
@@ -624,6 +657,7 @@ def _row(ctx: Ctx, r: dict[str, Any], names: dict[int, dict]) -> dict[str, Any]:
         "out": _brief(ctx, r["out"], names),
         "in": _brief(ctx, r["in"], names),
         "dropped": _brief(ctx, r.get("dropped"), names),
+        "again": r["in"] is not None and r["in"] in ctx.base,
         "net": r["net"],
         "reason": r.get("reason", {"kind": "gain", "text": None}),
     }
@@ -855,6 +889,89 @@ def adopt(
     ctx.state.draft = best
     _bump(ctx.state, now)
     return roster
+
+
+# --- Je 18 wijzigen: Eruit / Erin after adopting (W26) -------------------------------------------
+
+SWAP_OPTIONS = 12
+
+
+def _adopted_squad(ctx: Ctx) -> list[int]:
+    adopted = (ctx.state.adopted or {}).get("squad")
+    if not adopted:
+        raise Refused("Neem eerst je 18 over.")
+    return list(adopted)
+
+
+def swap_options(ctx: Ctx, out: int) -> list[dict[str, Any]]:
+    """Who can come in for `out` in your adopted 18: the same position, best expected
+    first; who doesn't fit the money or the club limit says why (W26)."""
+    squad = _adopted_squad(ctx)
+    if out not in squad:
+        raise Refused("Die speler zit niet in je 18.")
+    pos = ctx.pool.player(out).position
+    rest = set(squad) - {out}
+    total = ctx.cost(p for p in rest if p in ctx.pool)
+    clubs = Counter(ctx.pool.player(p).club for p in rest if p in ctx.pool)
+    short = labels.clubs(ctx.session)
+    found = sorted(
+        (p for p in ctx.pool.players
+         if p.position == pos and p.id not in squad and p.id not in ctx.gone),
+        key=lambda p: (-ctx.xp(p.id), p.price, p.id),
+    )[:SWAP_OPTIONS]  # fmt: skip
+    names = _names(ctx, [p.id for p in found])
+    options = []
+    for p in found:
+        why = None
+        if total + p.price > ctx.budget:
+            why = "past niet in het budget"
+        elif clubs[p.club] + 1 > ctx.rules.max_per_club:
+            why = f"al {ctx.rules.max_per_club} van {short.get(p.club, '?')}"
+        options.append({**_brief(ctx, p.id, names), "xp": ctx.xp(p.id), "fits": why is None,
+                        "why_not": why})  # fmt: skip
+    return options
+
+
+def swap(
+    ctx: Ctx, out: int, inn: int, revision: int, clock: Callable[[], datetime]
+) -> m.TeamRoster:
+    """Eruit / Erin (W26): one player out of your adopted 18 and one in, as you did in
+    Scorito. It saves the squad, so the lineup advice follows; refused after the deadline."""
+    _check(ctx.state, revision)
+    now = clock()
+    if ctx.rnd.deadline_at is not None and now >= ctx.rnd.deadline_at:
+        raise Refused(f"De deadline van ronde {ctx.rnd.number} is voorbij.")
+    if inn not in ctx.pool or inn in ctx.gone or not _fits(ctx, out, inn):
+        raise Refused("Die speler past niet op die plek.")
+    squad = sorted((set(_adopted_squad(ctx)) - {out}) | {inn})
+    roster, _ = teams.commit_roster(
+        ctx.session, ctx.team, squad, source="manual", effective_round=ctx.rnd.number, now=now
+    )
+    if round_selection.squad_changed(ctx.session, ctx.team, ctx.rnd, squad, now):
+        ctx.state.lineup_cleared_at = now
+    # The proposal it was edited against: a "Nieuw voorstel" banner (W9) only shows when
+    # the best 18 moves on from that, not for the edit itself.
+    proposal = (ctx.state.adopted or {}).get("proposal") or (ctx.state.adopted or {})["squad"]
+    ctx.state.adopted = {
+        **_draft_of_squad(ctx, squad), "at": now.isoformat(), "roster_id": roster.id,
+        "run_id": ctx.run.id, "proposal": proposal,
+    }  # fmt: skip
+    _bump(ctx.state, now)
+    return roster
+
+
+def _fits(ctx: Ctx, out: int, inn: int) -> bool:
+    """`inn` for `out`: same position, not already in, within the budget and club limit."""
+    squad = _adopted_squad(ctx)
+    if out not in squad or inn in squad:
+        return False
+    if ctx.pool.player(inn).position != ctx.pool.player(out).position:
+        return False
+    rest = set(squad) - {out}
+    if ctx.cost(p for p in rest if p in ctx.pool) + ctx.price(inn) > ctx.budget:
+        return False
+    clubs = Counter(ctx.pool.player(p).club for p in rest if p in ctx.pool)
+    return clubs[ctx.pool.player(inn).club] + 1 <= ctx.rules.max_per_club
 
 
 # --- costs and candidates on tap (R8) -----------------------------------------------------------

@@ -2784,6 +2784,16 @@
       "title": "Players",
       "type": "array"
      },
+     "prediction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Prediction"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "provisional": {
       "title": "Provisional",
       "type": "boolean"
@@ -2946,6 +2956,11 @@
       "title": "Corrected",
       "type": "boolean"
      },
+     "emptied": {
+      "default": false,
+      "title": "Emptied",
+      "type": "boolean"
+     },
      "known": {
       "title": "Known",
       "type": "boolean"
@@ -3059,6 +3074,11 @@
    },
    "RebuildChange": {
     "properties": {
+     "again": {
+      "default": false,
+      "title": "Again",
+      "type": "boolean"
+     },
      "dropped": {
       "anyOf": [
        {
@@ -3602,6 +3622,73 @@
      "budget"
     ],
     "title": "RebuildSummary",
+    "type": "object"
+   },
+   "RebuildSwapOption": {
+    "properties": {
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club"
+     },
+     "fits": {
+      "title": "Fits",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "player_id": {
+      "title": "Player Id",
+      "type": "integer"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "why_not": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Why Not"
+     },
+     "xp": {
+      "title": "Xp",
+      "type": "number"
+     }
+    },
+    "required": [
+     "player_id",
+     "name",
+     "club",
+     "position",
+     "xp",
+     "fits"
+    ],
+    "title": "RebuildSwapOption",
     "type": "object"
    },
    "RebuildSwapPlayer": {
@@ -4422,6 +4509,29 @@
      "expected_return"
     ],
     "title": "SwapAvailability",
+    "type": "object"
+   },
+   "SwapIn": {
+    "properties": {
+     "in": {
+      "title": "In",
+      "type": "integer"
+     },
+     "out": {
+      "title": "Out",
+      "type": "integer"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "out",
+     "in",
+     "revision"
+    ],
+    "title": "SwapIn",
     "type": "object"
    },
    "SwapPlayer": {
@@ -5428,6 +5538,93 @@
      }
     },
     "summary": "Rebuild Step",
+    "tags": [
+     "coach"
+    ]
+   }
+  },
+  "/api/rebuild/swap": {
+   "get": {
+    "description": "Je 18 wijzigen: who can come in for this player (Erin, W26).",
+    "operationId": "rebuild_swap_options_api_rebuild_swap_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "out",
+      "required": true,
+      "schema": {
+       "title": "Out",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RebuildSwapOption"
+         },
+         "title": "Response Rebuild Swap Options Api Rebuild Swap Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Swap Options",
+    "tags": [
+     "coach"
+    ]
+   },
+   "post": {
+    "description": "Je 18 wijzigen: one out, one in, as done in Scorito (W26).",
+    "operationId": "rebuild_swap_api_rebuild_swap_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SwapIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Week"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Swap",
     "tags": [
      "coach"
     ]

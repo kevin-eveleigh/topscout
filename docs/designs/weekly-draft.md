@@ -190,6 +190,44 @@ Details after the reworked prototype (owner, 2026-12-11):
   when the synced team is wrong. Vorige ronde says "Met die 18 vergelijken we de wissels
   hierboven."
 
+### Rework after the local demo (owner, 2026-12-13)
+
+The owner tried the build on a local copy of the dev data moved to round 18
+(`scripts/demo_free_round.py`, kept local) and the preview
+`~/.gstack/projects/kevin-eveleigh-topscout/designs/weekly-draft-20261213/flow-v2.html`.
+Scorito's own text on the winter break: "Tijdens de winterstop worden de teams namelijk
+volledig leeggegooid. Iedereen krijgt met eenzelfde budget de kans om een nieuw topteam
+samen te stellen voor de tweede seizoenshelft."
+
+- **W22 Round 18 starts empty** (replaces R12/D14's koop rows for the first free round).
+  Scorito empties every team in the winter break, so the first free round of a half has no
+  changes from the last round: you buy 18 players with the full budget. The list is "Je
+  nieuwe 18 · alles opnieuw kopen", by position, and a player who was in your 18 of the
+  last round gets a small **weer** tag so you recognise him. Money order doesn't matter (the
+  18 fit together); the checklist goes by position.
+- **W23 Rounds 19–22: prices change, and Scorito removes only players whose price rose.**
+  They lead the change list as "weg · € oud → nieuw" with "terugkopen" when he is still the
+  pick, or the player who replaces him. A player whose price fell stays in your team. This
+  is the rule the rebuild already had for risen players (R12), now for every free round
+  after the first.
+- **W24 Two steps on Deze week, the weekly words.** Step 1 "Je 18 voor ronde N": summary,
+  pitch with Altijd / Vrij / Nooit kiezen, Jouw keuzes, the change (or buy) list, and under
+  it a normal row "Alles overnemen" | "Stap voor stap ›" (the sticky bar is gone, W6
+  changed). Step 2 "Je opstelling ronde N" opens once your 18 is in TopScout: the usual
+  weekly opstelling for that 18 (Advies / Mijn opstelling, Wijzigen, "Staat dit zo in
+  Scorito?" Ja, opgesteld / Anders…), then Kapitein en voorspelling with the Wedstrijd van
+  de week. Before that it shows a dashed note. Opstellingsnieuws, Vorige / Huidige ronde with
+  Alle rondes and Wijzigen, and the footer stay as in every week.
+- **W25 "Per wissel" becomes "Stap voor stap", in the same two steps**: 1 · Spelers (tick
+  them off; money left), 2 · Opstelling (the lineup to set in Scorito, with formation,
+  captain and the match pick, "Ja, opgesteld" / "Anders…"). Replaces W5's "Daarna" ticks.
+- **W26 Je 18 wijzigen with Eruit / Erin** once your 18 is in TopScout: for when you bought
+  someone else in Scorito. Tap who went out, then who came in (same position; who doesn't
+  fit the money or the club limit is greyed out). It saves your squad, so the opstelling
+  advice follows.
+- **W27 The Wedstrijd van de week comes from the rebuild's own run**, not from the advice
+  for your old 18, which a free round may not have.
+
 ### What these decisions replace
 
 The design doc's round-mode flow is superseded where the decisions say so: "Draft becomes

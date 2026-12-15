@@ -489,7 +489,8 @@ class RebuildBase(BaseModel):
     round: int | None  # "je 18 van ronde 17"
     known: bool  # False: no 18 known, every place is a buy
     corrected: bool  # "aanpassen" replaced it
-    risen: list[RebuildRisen]  # dropped by Scorito at the repricing (R12)
+    emptied: bool = False  # the half's first free round: Scorito emptied every team (W22)
+    risen: list[RebuildRisen]  # dropped by Scorito after a price rise (R12, W23)
 
 
 class RebuildReason(BaseModel):
@@ -502,6 +503,7 @@ class RebuildChange(BaseModel):
     out: RebuildPlayer | None
     in_: RebuildPlayer | None = Field(alias="in")
     dropped: RebuildPlayer | None = None  # a koop row's player Scorito dropped
+    again: bool = False  # the player bought was in your 18 of the last round ("weer", W22)
     net: int
     reason: RebuildReason
 
@@ -602,6 +604,7 @@ class Rebuild(BaseModel):
     checklist: RebuildChecklist | None = None
     adopted: RebuildAdopted | None = None
     banner: RebuildBanner | None = None
+    prediction: Prediction | None = None  # the Wedstrijd van de week (W27)
 
 
 class Week(BaseModel):
@@ -1050,6 +1053,38 @@ def rebuild_adopt(body: AdoptIn, user: Viewer = Depends(current_user)) -> Week:
     with session_scope() as session:
         ctx = _rebuild_ctx(session, user.id, now)
         _rb(lambda: rebuild.adopt(ctx, body.revision, body.squad, _now))
+        session.flush()
+        return Week(**week_view(session, user.id, _now()))
+
+
+class RebuildSwapOption(RebuildPlayer):
+    xp: float
+    fits: bool
+    why_not: str | None = None  # "past niet in het budget", "al 4 van AJA"
+
+
+@router.get("/rebuild/swap", response_model=list[RebuildSwapOption])
+def rebuild_swap_options(out: int, user: Viewer = Depends(current_user)) -> list[RebuildSwapOption]:
+    """Je 18 wijzigen: who can come in for this player (Erin, W26)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        return [RebuildSwapOption(**o) for o in _rb(lambda: rebuild.swap_options(ctx, out))]
+
+
+class SwapIn(BaseModel):
+    out: int
+    in_: int = Field(alias="in")
+    revision: int
+
+
+@router.post("/rebuild/swap", response_model=Week)
+def rebuild_swap(body: SwapIn, user: Viewer = Depends(current_user)) -> Week:
+    """Je 18 wijzigen: one out, one in, as done in Scorito (W26)."""
+    now = _now()
+    with session_scope() as session:
+        ctx = _rebuild_ctx(session, user.id, now)
+        _rb(lambda: rebuild.swap(ctx, body.out, body.in_, body.revision, _now))
         session.flush()
         return Week(**week_view(session, user.id, _now()))
 

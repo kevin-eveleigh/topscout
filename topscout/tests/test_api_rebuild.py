@@ -158,3 +158,25 @@ def test_aanpassen_sets_the_base(session, client):
     res = client.post("/api/team/squad", json={"player_ids": other, "rebuild_base": True})
     assert res.status_code == 200, res.text
     assert res.json()["rebuild"]["base"]["corrected"]
+
+
+def test_eruit_erin_and_the_match_pick(session, client):
+    """W26, W27: Je 18 wijzigen after adopting; the rebuild carries its own match pick."""
+    world = world_at(session, 4)
+    with_team(client, world, 4)
+    rb = client.get("/api/rebuild").json()
+    assert "prediction" in rb
+    squad = [s["player_id"] for s in rb["players"]]
+    out = next(s for s in rb["players"] if s["position"] == "MID")["player_id"]
+    assert client.get("/api/rebuild/swap", params={"out": out}).status_code == 409  # not adopted
+
+    week = client.post("/api/rebuild/adopt", json={"revision": rb["revision"], "squad": squad})
+    rb = week.json()["rebuild"]
+    options = client.get("/api/rebuild/swap", params={"out": out}).json()
+    inn = next(o for o in options if o["fits"])["player_id"]
+    res = client.post("/api/rebuild/swap", json={"out": out, "in": inn, "revision": rb["revision"]})
+    assert res.status_code == 200, res.text
+    assert sorted(res.json()["rebuild"]["adopted"]["squad"]) == sorted((set(squad) - {out}) | {inn})
+    back = {"out": inn, "in": out, "revision": rb["revision"]}
+    stale = client.post("/api/rebuild/swap", json=back)
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "stale"

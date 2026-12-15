@@ -260,6 +260,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rebuild/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rebuild Swap Options
+         * @description Je 18 wijzigen: who can come in for this player (Erin, W26).
+         */
+        get: operations["rebuild_swap_options_api_rebuild_swap_get"];
+        put?: never;
+        /**
+         * Rebuild Swap
+         * @description Je 18 wijzigen: one out, one in, as done in Scorito (W26).
+         */
+        post: operations["rebuild_swap_api_rebuild_swap_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rebuild/tick": {
         parameters: {
             query?: never;
@@ -1608,6 +1632,7 @@ export interface components {
              * @default []
              */
             players: components["schemas"]["RebuildShirt"][];
+            prediction?: components["schemas"]["Prediction"] | null;
             /** Provisional */
             provisional: boolean;
             /** Revision */
@@ -1656,6 +1681,11 @@ export interface components {
         RebuildBase: {
             /** Corrected */
             corrected: boolean;
+            /**
+             * Emptied
+             * @default false
+             */
+            emptied: boolean;
             /** Known */
             known: boolean;
             /** Risen */
@@ -1687,6 +1717,11 @@ export interface components {
         };
         /** RebuildChange */
         RebuildChange: {
+            /**
+             * Again
+             * @default false
+             */
+            again: boolean;
             dropped?: components["schemas"]["RebuildPlayer"] | null;
             in: components["schemas"]["RebuildPlayer"] | null;
             /** Net */
@@ -1837,6 +1872,25 @@ export interface components {
             expected: number;
             /** Gain */
             gain: number | null;
+        };
+        /** RebuildSwapOption */
+        RebuildSwapOption: {
+            /** Club */
+            club: string | null;
+            /** Fits */
+            fits: boolean;
+            /** Name */
+            name: string;
+            /** Player Id */
+            player_id: number;
+            /** Position */
+            position: string;
+            /** Price */
+            price?: number | null;
+            /** Why Not */
+            why_not?: string | null;
+            /** Xp */
+            xp: number;
         };
         /** RebuildSwapPlayer */
         RebuildSwapPlayer: {
@@ -2095,6 +2149,15 @@ export interface components {
             reason: string | null;
             /** Status */
             status: string;
+        };
+        /** SwapIn */
+        SwapIn: {
+            /** In */
+            in: number;
+            /** Out */
+            out: number;
+            /** Revision */
+            revision: number;
         };
         /** SwapPlayer */
         SwapPlayer: {
@@ -2642,6 +2705,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_swap_options_api_rebuild_swap_get: {
+        parameters: {
+            query: {
+                out: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebuildSwapOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_swap_api_rebuild_swap_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwapIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
                 };
             };
             /** @description Validation Error */

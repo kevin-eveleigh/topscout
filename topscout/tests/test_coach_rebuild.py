@@ -100,7 +100,9 @@ def test_the_best_18_against_the_base(session, setup):
     world, _, team, now = setup
     v = view(session, world, team, now)
     assert v["state"] == "ready" and not v["stale"] and not v["broken"]
-    assert v["base"] == {"round": 3, "known": True, "corrected": False, "risen": []}
+    assert v["base"] == {
+        "round": 3, "known": True, "corrected": False, "emptied": False, "risen": [],
+    }  # fmt: skip
     assert len(v["players"]) == 18
     assert sum(s["role"] == "xi" for s in v["players"]) == 11
     assert sum(s["captain"] for s in v["players"]) == 1
@@ -476,3 +478,113 @@ def test_a_kept_injured_player_carries_his_status(session, setup):
     after = view(session, world, team, now)
     shirt = next(s for s in after["players"] if s["player_id"] == star)
     assert shirt["availability"]["status"] == "out" and shirt["choice"] == "lock"
+
+
+# --- the winter break, price rises, the match pick, Eruit / Erin (W22, W23, W26, W27) ----------
+
+
+def test_the_first_free_round_starts_empty(session, setup, monkeypatch):
+    """W22: Scorito empties every team at the break: all 18 are buys from the full budget,
+    the old 18 only marks who comes back ("weer")."""
+    world, _, team, now = setup
+    monkeypatch.setattr(rebuild, "is_emptied", lambda half, n: n == ROUND)
+    ctx = ctx_of(session, world, team, now)
+    assert ctx.emptied and ctx.kept == [] and ctx.risen == {} and ctx.done == []
+    v = view(session, world, team, now)
+    assert v["base"]["emptied"] and v["base"]["known"]
+    assert len(v["changes"]) == 18 and all(c["out"] is None for c in v["changes"])
+    assert all(c["reason"] == {"kind": "buy", "text": None} for c in v["changes"])
+    base = set(base_ids(world))
+    assert {c["in"]["player_id"] for c in v["changes"] if c["again"]} == {
+        s["player_id"] for s in v["players"] if s["player_id"] in base
+    }
+    assert v["checklist"]["money_start"] == 48_000_000 and v["checklist"]["total"] == 18
+
+
+def test_a_risen_player_bought_back_keeps_his_own_row(session, setup):
+    """W23: a player Scorito dropped and the rebuild buys back pairs with himself, even when
+    a cheaper buy of the same position comes first."""
+    world, _, team, now = setup
+    risen = [p(world, 0, 9), p(world, 1, 9)]  # two forwards of the base
+    for q in risen:
+        old = session.scalar(
+            select(m.MarketListing.price).where(
+                m.MarketListing.player_id == q, m.MarketListing.valid_to.is_(None)
+            )
+        )
+        reprice(session, world, q, old + 250_000, pw.deadline(3) + timedelta(hours=1))
+    team.rebuild_choices = {str(risen[0]): {"c": "lock", "round": ROUND}}
+    _, now = cw.run_before(session, world, ROUND, hours=24)
+    v = view(session, world, team, now)
+    back = next(c for c in v["changes"] if c["in"] and c["in"]["player_id"] == risen[0])
+    assert back["out"] is None and back["dropped"]["player_id"] == risen[0]
+    assert back["reason"]["kind"] == "risen"
+    dropped = [c["dropped"]["player_id"] for c in v["changes"] if c["dropped"]]
+    assert sorted(dropped) == sorted(risen)
+
+
+def test_the_match_pick_comes_from_the_rebuild_run(session, setup):
+    """W27: the Wedstrijd van de week without an advice for the old 18."""
+    from topscout.coach import labels, recommend
+
+    world, _, team, now = setup
+    v = view(session, world, team, now)
+    ctx = ctx_of(session, world, team, now)
+    want = labels.prediction(session, recommend.prediction_for(session, ctx.rnd, ctx.run))
+    assert v["prediction"] == want
+
+
+def adopted(session, world, team, now):
+    v = view(session, world, team, now)
+    squad = [s["player_id"] for s in v["players"]]
+    rebuild.adopt(ctx_of(session, world, team, now), v["revision"], squad, lambda: now)
+    return view(session, world, team, now)
+
+
+def test_eruit_erin_needs_an_adopted_18(session, setup):
+    world, _, team, now = setup
+    v = view(session, world, team, now)
+    out = v["players"][0]["player_id"]
+    with pytest.raises(rebuild.Refused, match="Neem eerst"):
+        rebuild.swap_options(ctx_of(session, world, team, now), out)
+
+
+def test_eruit_erin_saves_the_squad_without_a_banner(session, setup):
+    """W26: one out, one in; the squad is saved (source manual) and the adopted 18 follows;
+    the edit itself is no "Nieuw voorstel"."""
+    world, _, team, now = setup
+    v = adopted(session, world, team, now)
+    squad = v["adopted"]["squad"]
+    out = next(s for s in v["players"] if s["role"] == "xi" and s["position"] == "FWD")
+    options = rebuild.swap_options(ctx_of(session, world, team, now), out["player_id"])
+    assert options and all(o["position"] == "FWD" and o["player_id"] not in squad for o in options)
+    xps = [o["xp"] for o in options]
+    assert xps == sorted(xps, reverse=True)
+    for o in options:
+        assert o["fits"] == (o["why_not"] is None)
+    inn = next(o for o in options if o["fits"])["player_id"]
+    roster = rebuild.swap(
+        ctx_of(session, world, team, now), out["player_id"], inn, v["revision"], lambda: now
+    )
+    assert roster.source == "manual"
+    now_squad = sorted((set(squad) - {out["player_id"]}) | {inn})
+    assert teams.roster_players(session, teams.current_roster(session, team.id).id) == now_squad
+    after = view(session, world, team, now)
+    assert after["adopted"]["squad"] == now_squad and after["banner"] is None
+    assert {s["player_id"] for s in after["players"]} == set(now_squad)
+
+
+def test_eruit_erin_refuses_what_does_not_fit(session, setup):
+    world, _, team, now = setup
+    v = adopted(session, world, team, now)
+    fwd = next(s for s in v["players"] if s["position"] == "FWD")["player_id"]
+    gk_out = next(
+        o for o in world.players.values() if o.id not in v["adopted"]["squad"]
+        and session.scalar(select(m.MarketListing.position).where(
+            m.MarketListing.player_id == o.id)) == "GK"
+    )  # fmt: skip
+    with pytest.raises(rebuild.Refused, match="past niet"):
+        rebuild.swap(ctx_of(session, world, team, now), fwd, gk_out.id, v["revision"], lambda: now)
+    late = world.rounds[ROUND].deadline_at + timedelta(minutes=1)
+    with pytest.raises(rebuild.Refused, match="deadline"):
+        rebuild.swap(ctx_of(session, world, team, now), fwd, gk_out.id, v["revision"], lambda: late)

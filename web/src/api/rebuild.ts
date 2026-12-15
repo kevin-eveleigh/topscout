@@ -1,5 +1,5 @@
 // The weekly rebuild (slice 8, docs/designs/weekly-draft.md): the free round's best 18 on
-// Deze week, its choices, the "Per wissel" checklist and "Alles overnemen". Every write
+// Deze week, its choices, the "Stap voor stap" checklist, "Alles overnemen" and Eruit / Erin. Every write
 // carries the revision it saw; a stale one (another device) reloads with a message (R11).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,6 +13,7 @@ export type RebuildChange = Schemas["RebuildChange"];
 export type RebuildPlayer = Schemas["RebuildPlayer"];
 export type RebuildCost = Schemas["RebuildCost"];
 export type RebuildCandidate = Schemas["RebuildCandidate"];
+export type RebuildSwapOption = Schemas["RebuildSwapOption"];
 export type Choice = "lock" | "free" | "block";
 
 export const STALE_MESSAGE = "Bijgewerkt op een ander apparaat.";
@@ -76,6 +77,37 @@ export function useAdopt() {
       qc.setQueryData(["week"], week);
       if (week.rebuild) qc.setQueryData(["rebuild"], week.rebuild);
       qc.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        if (error.code === "stale") setStale(true);
+        qc.invalidateQueries({ queryKey: ["week"] });
+        qc.invalidateQueries({ queryKey: ["rebuild"] });
+      }
+    },
+  });
+  return { ...mutation, stale };
+}
+
+/** Je 18 wijzigen (W26): who can come in for this player (Erin). */
+export const useSwapOptions = (out: number | null, revision: number) =>
+  useQuery({
+    queryKey: ["rebuild-swap", out, revision],
+    enabled: out !== null,
+    queryFn: async () => unwrap(await api.GET("/api/rebuild/swap", { params: { query: { out: out! } } })),
+  });
+
+/** Eruit / Erin saved: the squad changes, so the whole week does (like adopting). */
+export function useSwap() {
+  const qc = useQueryClient();
+  const [stale, setStale] = useState(false);
+  const mutation = useMutation({
+    mutationFn: async (v: { out: number; in: number; revision: number }) =>
+      unwrap(await api.POST("/api/rebuild/swap", { body: v })),
+    onMutate: () => setStale(false),
+    onSuccess: (week) => {
+      qc.setQueryData(["week"], week);
+      if (week.rebuild) qc.setQueryData(["rebuild"], week.rebuild);
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {

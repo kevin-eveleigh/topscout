@@ -24,8 +24,10 @@ export function WeekPage() {
   const [computing, setComputing] = useState(false);
   const week = useWeek(computing);
   const data = week.data;
-  // No advice yet, or the golden subs being re-solved: check every 5 s, not every minute.
-  const waiting = !!data?.has_team && (!data.recommendation || !!data.recommendation.transfer?.recomputing);
+  // No advice yet, or the golden subs being re-solved, or a free round's adopted 18 whose
+  // advice is still being made: check every 5 s, not every minute.
+  const waiting = !!data?.has_team && (!data.recommendation || !!data.recommendation.transfer?.recomputing
+    || (!!data.rebuild?.adopted && !adviceFor(data, data.rebuild.adopted.squad)));
   useEffect(() => setComputing(waiting), [waiting]);
   const rec = data?.recommendation;
   // The player open on the pitch: tapped there, or the captain's name below it.
@@ -59,7 +61,7 @@ export function WeekPage() {
         // A free round (slice 8, W14): the best 18 to rebuild to, not today's advice; no
         // "Nieuws over je spelers" (the reasons sit on the changes).
         <>
-          <WeekRebuild week={data} />
+          <WeekRebuild week={data} lineup={<FreeRoundLineup week={data} selected={selected} onPick={pick} />} />
           {data.news && <Opstellingsnieuws news={data.news} />}
           <LastRound week={data} />
           <Footer week={data} />
@@ -95,6 +97,36 @@ export function WeekPage() {
 /** A team, no advice yet: the solver runs on the server (a job), so leaving is fine and
  * the page polls every 5 s. A bar that keeps moving, so it doesn't look stuck (owner,
  * 2026-11-23). */
+/** Whether the advice is for this squad (a free round's adopted 18 gets a fresh one). */
+export function adviceFor(week: Week, squad: number[]): boolean {
+  const rec = week.recommendation;
+  if (!rec) return false;
+  const ids = new Set(rec.players.map((p) => p.player_id));
+  return squad.length > 0 && squad.every((id) => ids.has(id));
+}
+
+/** Step 2 of a free round (W24): the weekly opstelling for the adopted 18, with the same
+ * words as every week, once its advice is made. */
+export function FreeRoundLineup({ week, selected, onPick }: {
+  week: Week; selected: number | null; onPick: (id: number) => void;
+}) {
+  const rec = week.recommendation;
+  if (!rec || !adviceFor(week, week.rebuild?.adopted?.squad ?? [])) return <Computing />;
+  if (rec.status !== "ok") {
+    return (
+      <p className="notice warn" role="status">
+        Met deze 18 is geen geldige opstelling mogelijk. Kijk bij Je 18 wijzigen.
+      </p>
+    );
+  }
+  return (
+    <>
+      <YourLineup week={week} selected={selected} onPick={onPick} />
+      <CaptainAndPrediction week={week} selected={selected} onPick={onPick} />
+    </>
+  );
+}
+
 function Computing() {
   const elapsed = useElapsed();
   return (
