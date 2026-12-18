@@ -106,7 +106,7 @@ G8 W8/W9, G9 W11, G10 W12):
   | State | Deze week shows (W14) | Actions |
   |---|---|---|
   | Before the second half's market | "Vrije wissels vanaf ronde 18" · "Scorito zet de prijzen rond 18 december klaar" · the round's deadline and "t/m ronde 22" | none |
-  | Prices in, rules provisional | the draft, with one amber line: "Voorlopig: Scorito heeft het budget (€ 50 mln) nog niet bevestigd." | as normal |
+  | Prices in, rules provisional | the draft as normal: no "Voorlopig" line (owner, 2026-12-18: Scorito's own gamePhase confirms the 50M budget; the ruleset stays provisional only for the disputed lock date) | as normal |
   | No known squad | "18 spelers kopen"; info line "We kennen je 18 van ronde 17 niet… Vul je 18 in · screenshots" | as normal; the checklist is the whole 18 |
   | Choices break a rule | red line naming the rule and the players ("dan 5 van PSV (Til, Pepi, …). Maximaal 4 per club."), choices as pills with ×, the last good team dimmed | remove a choice |
   | Recalculating after a choice | the last numbers dimmed; no spinner (a solve is under a second) | – |

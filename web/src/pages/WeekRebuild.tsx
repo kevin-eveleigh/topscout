@@ -599,11 +599,6 @@ export function WeekRebuild({ week, lineup }: { week: Week; lineup?: ReactNode }
           Terugkopen kan, tegen de nieuwe prijs.
         </div>
       )}
-      {rb.provisional && (
-        <div className="rb-banner amber">
-          Voorlopig: Scorito heeft het budget ({mln(rb.budget)}) nog niet bevestigd. We rekenen ermee tot het bekend is.
-        </div>
-      )}
       {noBase && (
         <div className="rb-banner info">
           We kennen je 18 van ronde {rb.base?.round} niet, dus je ziet de hele 18. Had je al een team?{" "}

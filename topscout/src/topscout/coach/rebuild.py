@@ -547,7 +547,6 @@ def view(session: Session, team: m.Team, rnd: m.Round, now: datetime) -> dict[st
         "deadline_at": rnd.deadline_at,
         "state": "ready",
         "message": None,
-        "provisional": half.status != "confirmed",
         "budget": half.budget,
         "revision": state.revision,
     }

@@ -589,7 +589,6 @@ class Rebuild(BaseModel):
     deadline_at: datetime | None
     state: str  # ready | before_prices | no_projections
     message: str | None = None
-    provisional: bool
     budget: int
     revision: int
     stale: bool = False  # the last good draft, "niet bijgewerkt"

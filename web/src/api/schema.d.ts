@@ -1633,8 +1633,6 @@ export interface components {
              */
             players: components["schemas"]["RebuildShirt"][];
             prediction?: components["schemas"]["Prediction"] | null;
-            /** Provisional */
-            provisional: boolean;
             /** Revision */
             revision: number;
             /** Round */

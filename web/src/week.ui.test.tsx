@@ -70,7 +70,7 @@ function rebuild(over: Partial<Rebuild> = {}): Rebuild {
   const players = shirts();
   return {
     round: 18, last_free_round: 22, deadline_at: "2027-01-08T17:45:00Z", state: "ready", message: null,
-    provisional: false, budget: 50_000_000, revision: 3, stale: false, broken: [],
+    budget: 50_000_000, revision: 3, stale: false, broken: [],
     base: { round: 17, known: true, corrected: false, emptied: false, risen: [] },
     choices: [
       { player: P(8, "Speler H", "MID"), choice: "lock", round: 17, hand_pick_for: null },
@@ -177,12 +177,10 @@ describe("the rebuild", () => {
     expect(screen.queryByRole("button", { name: "Alles overnemen" })).toBeNull();
   });
 
-  it("shows a provisional budget and a broken rule with the choices to remove", () => {
+  it("shows a broken rule with the choices to remove", () => {
     wrap(<WeekRebuild week={week(18, rebuild({
-      provisional: true,
       broken: [{ message: "dan 5 van PSV. Maximaal 4 per club.", players: [8] }],
     }))} />);
-    expect(screen.getByText(/Voorlopig: Scorito heeft het budget/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("dan 5 van PSV");
     expect(within(screen.getByRole("alert")).getByRole("button", { name: "Keuze voor Speler H weghalen" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "Alles overnemen" }) as HTMLButtonElement).disabled).toBe(true);

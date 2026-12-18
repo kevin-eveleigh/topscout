@@ -244,16 +244,6 @@ def test_a_failed_solve_shows_the_stored_draft(session, setup, monkeypatch):
     assert {s["player_id"] for s in v["players"]} == {s["player_id"] for s in first["players"]}
 
 
-def test_a_provisional_half_says_so(session, setup, monkeypatch):
-    world, _, team, now = setup
-    rules = teams.ruleset_for(session, world.season.id)
-    halves = (dataclasses.replace(rules.halves[0], status="provisional"), *rules.halves[1:])
-    monkeypatch.setattr(
-        rebuild.teams, "ruleset_for", lambda s, sid: dataclasses.replace(rules, halves=halves)
-    )
-    assert view(session, world, team, now)["provisional"]
-
-
 # --- choices, hand picks, costs on tap -----------------------------------------------------------
 
 

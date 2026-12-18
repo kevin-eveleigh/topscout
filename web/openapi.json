@@ -2794,10 +2794,6 @@
        }
       ]
      },
-     "provisional": {
-      "title": "Provisional",
-      "type": "boolean"
-     },
      "revision": {
       "title": "Revision",
       "type": "integer"
@@ -2831,7 +2827,6 @@
      "last_free_round",
      "deadline_at",
      "state",
-     "provisional",
      "budget",
      "revision"
     ],
