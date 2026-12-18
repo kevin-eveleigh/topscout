@@ -483,6 +483,27 @@ def test_a_kept_injured_player_carries_his_status(session, setup):
 # --- the winter break, price rises, the match pick, Eruit / Erin (W22, W23, W26, W27) ----------
 
 
+def test_the_half_s_new_prices_count_from_the_previous_deadline_itself(session, setup):
+    """W8: the first free round waits for Scorito's repricing. Scorito opens the half at
+    the previous round's deadline, so prices dated exactly then are the new ones."""
+    world, _, _, _ = setup
+    rnd, prev = world.rounds[ROUND], world.rounds[ROUND - 1]
+    half = dataclasses.replace(
+        teams.ruleset_for(session, rnd.season_id).half_for(ROUND), free_rounds=(ROUND, ROUND)
+    )
+    assert not rebuild.prices_in(session, rnd, half, prev)
+    ids = session.scalars(
+        select(m.MarketListing.id)
+        .where(m.MarketListing.season_id == rnd.season_id)
+        .limit(rebuild.PRICES_IN_MIN)
+    ).all()
+    assert len(ids) == rebuild.PRICES_IN_MIN
+    for listing in session.scalars(select(m.MarketListing).where(m.MarketListing.id.in_(ids))):
+        listing.valid_from = prev.deadline_at
+    session.flush()
+    assert rebuild.prices_in(session, rnd, half, prev)
+
+
 def test_the_first_free_round_starts_empty(session, setup, monkeypatch):
     """W22: Scorito empties every team at the break: all 18 are buys from the full budget,
     the old 18 only marks who comes back ("weer")."""

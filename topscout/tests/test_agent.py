@@ -82,6 +82,28 @@ def test_ttls_and_the_deadline_cadence(tmp_path):
     assert scorito.TEAM_PLAYERS not in soon
 
 
+def test_prices_right_after_a_deadline_then_hourly_for_six_hours(tmp_path):
+    """Scorito reprices at a deadline (the winter break, rounds 19-22): the free round
+    must not wait 12 h for the next price fetch."""
+    state = known_state(tmp_path)
+    deadline = next(r.deadline for r in state.rounds if r.deadline and r.deadline > NOW)
+    before = deadline - timedelta(minutes=40)  # the final hour's fetch
+    state.fetched[scorito.prices(SEASON).key] = before.isoformat()
+
+    def prices_due(at):
+        return [d for d in plan(state, SEASON, at) if d.request.adapter == scorito.PRICES]
+
+    assert prices_due(deadline + timedelta(minutes=2)) == []  # not yet: Scorito is busy
+    due = prices_due(deadline + timedelta(minutes=5))
+    assert [d.why for d in due] == ["prices (just after a deadline)"]
+    state.fetched[scorito.prices(SEASON).key] = (deadline + timedelta(minutes=5)).isoformat()
+    assert prices_due(deadline + timedelta(minutes=30)) == []
+    assert [d.why for d in prices_due(deadline + timedelta(hours=1, minutes=5))] == ["prices"]
+    state.fetched[scorito.prices(SEASON).key] = (deadline + timedelta(hours=5)).isoformat()
+    # Past the window, back to the slow cadence.
+    assert prices_due(deadline + timedelta(hours=7)) == []
+
+
 def test_results_follow_the_matches(tmp_path):
     state = known_state(tmp_path)
     state.learn(load("round_matches_7346"))

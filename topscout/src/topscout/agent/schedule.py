@@ -4,6 +4,10 @@ Scorito's terms likely forbid automated extraction, so volume stays modest: each
 endpoint has a TTL, tightened only near a deadline and while a round is being played.
 
 - Last 48 h before a deadline: prices every 3 h, the calendar every 2 h.
+- First 6 h after a deadline: prices 5 minutes after it, then every hour. Scorito reprices
+  right at a deadline (the winter break: 297 new prices 3 s after round 17's in 2025-26;
+  rounds 19-22 of the second half too), and the next deadline is often days away, where
+  the 12 h cadence would leave the free rounds on old prices overnight.
 - Last 2 h: the calendar and the round's kickoffs every 30 min (a
   postponed first match moves the deadline).
 - From 60 minutes before each kickoff of the next round and the round being played: that
@@ -47,6 +51,9 @@ SETTLE = 2 * H
 # A match is surely over and processed by then (2026-10-10: FOR-TWE's lineups taken at
 # kickoff + 2 h still said "live, minute 94", with every player at 0 minutes).
 AFTER_MATCH = 3 * H
+# Prices right after a deadline: once this long after it, then hourly for the window.
+REPRICE_AFTER = 5 * M
+REPRICE_WINDOW = 6 * H
 
 
 @dataclass(frozen=True)
@@ -98,7 +105,14 @@ def plan(state: State, season: scorito.Season, now: datetime) -> list[Due]:
     add(scorito.game_phases(season), D, "ruleset parity")
     add(scorito.teams(season), 7 * D, "clubs")
     add(scorito.team_players(season), D, "players")
-    add(scorito.prices(season), H if final else 3 * H if near else 12 * H, "prices")
+    prices = scorito.prices(season)
+    reprice = current is not None and current.deadline + REPRICE_AFTER <= now
+    reprice = reprice and now <= current.deadline + REPRICE_WINDOW
+    last_prices = state.last_fetch(prices.key)
+    if reprice and (last_prices is None or last_prices < current.deadline + REPRICE_AFTER):
+        out.append(Due(prices, H, "prices (just after a deadline)"))
+    else:
+        add(prices, H if final or reprice else 3 * H if near else 12 * H, "prices")
 
     # The rounds that matter now come first; the weekly sweep of all rounds comes last,
     # because a run stops at its request cap.

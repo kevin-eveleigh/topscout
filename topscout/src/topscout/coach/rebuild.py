@@ -139,14 +139,16 @@ def base_roster(
 
 def prices_in(session: Session, rnd: m.Round, half: Half, prev: m.Round | None) -> bool:
     """Whether Scorito's prices for this half are in: only asked for the half's first free
-    round, which follows the repricing."""
+    round, which follows the repricing. Scorito opens the half at the previous round's
+    deadline (2026-27: both at 2026-12-18 19:00 UTC) and dated 2025-26's new prices 3 s
+    after it, so a price starting at the deadline itself counts too."""
     if prev is None or prev.deadline_at is None or rnd.number != half.free_rounds[0]:
         return True
     ML = m.MarketListing
     n = session.scalar(
         select(func.count())
         .select_from(ML)
-        .where(ML.season_id == rnd.season_id, ML.valid_from > prev.deadline_at)
+        .where(ML.season_id == rnd.season_id, ML.valid_from >= prev.deadline_at)
     )
     return (n or 0) >= PRICES_IN_MIN
 
