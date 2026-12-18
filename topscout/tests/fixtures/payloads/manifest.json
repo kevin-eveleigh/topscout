@@ -360,5 +360,28 @@
   "content_type": "application/json",
   "legacy_payload_id": null,
   "note": "fetched live 2026-10-10"
+ },
+ "fotmob_match_page_5781752": {
+  "adapter": "fotmob.match",
+  "endpoint": "https://www.fotmob.com/match/5781752",
+  "params": {
+   "match_id": 5781752
+  },
+  "fetched_at": "2026-12-18T10:46:31+00:00",
+  "content_type": "text/html",
+  "legacy_payload_id": null,
+  "note": "fetched live 2026-12-18: the public page, after the API went behind Turnstile"
+ },
+ "fotmob_league_page_2026": {
+  "adapter": "fotmob.league",
+  "endpoint": "https://www.fotmob.com/leagues/57/fixtures/eredivisie?season=2026%2F2027",
+  "params": {
+   "id": 57,
+   "season": "2026/2027"
+  },
+  "fetched_at": "2026-12-18T10:46:31+00:00",
+  "content_type": "text/html",
+  "legacy_payload_id": null,
+  "note": "fetched live 2026-12-18: the public page, after the API went behind Turnstile"
  }
 }

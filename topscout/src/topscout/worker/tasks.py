@@ -224,18 +224,22 @@ def fotmob_due(session, now: datetime) -> list[base.Request]:
     """What to fetch from FotMob now: each season's match list (the newest season's
     every 6 hours, an older one once), then each finished match 3 hours after kickoff
     and once more 2 days after, then never. At most 20 matches a run, newest first, so
-    a backfill trickles in."""
+    a backfill trickles in. A payload counts by its params, not its URL: the API's
+    (up to 2026-12-10) and the pages' share them."""
     seen = func.coalesce(RawPayload.last_seen_at, RawPayload.fetched_at)
     years = session.scalars(select(Season.year_start).order_by(Season.year_start.desc())).all()
     lists, kickoffs = [], {}
     for year in years:
         request = web.fotmob_league(year)
-        last = session.scalar(select(func.max(seen)).where(RawPayload.endpoint == request.endpoint))
+        same = (RawPayload.source == request.adapter) & (
+            RawPayload.params_hash == request.params_hash
+        )
+        last = session.scalar(select(func.max(seen)).where(same))
         if last is None or (year == years[0] and now - last >= FOTMOB_LIST_TTL):
             lists.append(request)
         latest = session.scalars(
             select(RawPayload.body)
-            .where(RawPayload.endpoint == request.endpoint, RawPayload.parse_error.is_(None))
+            .where(same, RawPayload.parse_error.is_(None))
             .order_by(seen.desc())
             .limit(1)
         ).first()
@@ -244,15 +248,15 @@ def fotmob_due(session, now: datetime) -> list[base.Request]:
                 kickoffs[match["match_id"]] = match["kickoff"]
     fetched = dict(
         session.execute(
-            select(RawPayload.endpoint, func.max(seen))
+            select(RawPayload.params_hash, func.max(seen))
             .where(RawPayload.source == web.FOTMOB_MATCH)
-            .group_by(RawPayload.endpoint)
+            .group_by(RawPayload.params_hash)
         ).all()
     )
     matches = []
     for match_id, kickoff in sorted(kickoffs.items(), key=lambda kv: (kv[1], kv[0]), reverse=True):
         request = web.fotmob_match(match_id)
-        last = fetched.get(request.endpoint)
+        last = fetched.get(request.params_hash)
         if last is None:
             due = now >= kickoff + FOTMOB_FIRST
         else:
@@ -274,7 +278,7 @@ def fetch_fotmob(timestamp: int) -> None:
         for i, request in enumerate(due):
             if i:
                 time.sleep(2)
-            _source(request, expect_json=True)
+            _source(request, expect_json=False)  # pages, not the API
         if due[0].adapter != web.FOTMOB_LEAGUE:
             return
 

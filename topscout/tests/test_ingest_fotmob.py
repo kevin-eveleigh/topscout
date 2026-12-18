@@ -6,11 +6,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import func, select
 
 from topscout.core import models as m
 from topscout.ingest import service
-from topscout.ingest.parsers.fotmob import FotmobMatch, Matcher, league_matches
+from topscout.ingest.parsers.base import ParseError
+from topscout.ingest.parsers.fotmob import FotmobLeague, FotmobMatch, Matcher, league_matches
 from topscout.ingest.resolve import normalize
 from topscout.ingest.sources import web
 from topscout.worker import tasks
@@ -36,6 +38,27 @@ def test_the_season_page_lists_finished_matches():
     az = next(x for x in matches if x["match_id"] == AZ_TEL)
     assert az["finished"] and az["kickoff"].tzinfo is not None
     assert any(not x["finished"] for x in matches)
+
+
+def test_the_public_pages_read_like_the_api():
+    """Since 2026-12-01 the API answers 403 (Turnstile); the pages embed the same JSON."""
+    api = FotmobMatch().parse(body("fotmob_match_5781752"), {"match_id": AZ_TEL})
+    page = FotmobMatch().parse(body("fotmob_match_page_5781752"), {"match_id": AZ_TEL})
+    assert page["match_id"] == AZ_TEL and page["finished"]
+    for key in ("home", "away", "kickoff", "xg"):
+        assert page[key] == api[key], key
+    ids = {p["fotmob_player_id"] for p in page["players"] if p["minutes"] > 0}
+    assert ids == {p["fotmob_player_id"] for p in api["players"] if p["minutes"] > 0}
+
+    season = FotmobLeague().parse(body("fotmob_league_page_2026"), {})
+    assert len(season) == 306
+    az = next(x for x in season if x["match_id"] == AZ_TEL)
+    assert az["finished"] and az["kickoff"] == api["kickoff"]
+
+
+def test_a_page_without_its_data_is_a_parse_error():
+    with pytest.raises(ParseError, match="__NEXT_DATA__"):
+        FotmobMatch().parse(b"<!DOCTYPE html><html><body>Just a moment</body></html>", {})
 
 
 def test_a_match_lands_on_its_fixture_and_players(session):
@@ -92,6 +115,7 @@ def test_the_planner_fetches_lists_then_finished_matches_twice(session):
     due = tasks.fotmob_due(session, listed_at)
     assert [r.adapter for r in due] == [web.FOTMOB_LEAGUE]
     assert due[0].params == {"id": 57, "season": "2026/2027"}
+    assert "/api/" not in due[0].url  # the public page (robots.txt disallows /api/*)
 
     service.store(session, load("fotmob_league_2026", fetched_at=listed_at), "test")
     due = tasks.fotmob_due(session, listed_at + timedelta(hours=1))
@@ -117,3 +141,25 @@ def test_the_planner_fetches_lists_then_finished_matches_twice(session):
     service.store(session, again, "test")
     session.flush()
     assert not due_for_az(kickoff + timedelta(days=30))
+
+
+def test_the_planner_counts_api_and_page_payloads_alike(session):
+    """A list or match fetched from the API (up to 2026-12-10) isn't fetched again as a
+    page, and the page list names the matches as the API's did."""
+    ingest(session, "market_structure")
+    listed_at = datetime(2026, 12, 18, 10, 46, tzinfo=UTC)
+    service.store(session, load("fotmob_league_page_2026", fetched_at=listed_at), "test")
+    session.flush()
+    due = tasks.fotmob_due(session, listed_at + timedelta(hours=1))
+    assert due and all(r.adapter == web.FOTMOB_MATCH for r in due)
+    assert all(r.url.startswith("https://www.fotmob.com/match/") for r in due)
+    kickoff = next(x["kickoff"] for x in league_matches(body("fotmob_league_page_2026"))
+                   if x["match_id"] == AZ_TEL)  # fmt: skip
+    api = load("fotmob_match_5781752", fetched_at=kickoff + timedelta(hours=3))
+    again = load("fotmob_match_5781752", content=body("fotmob_match_5781752") + b" ",
+                 fetched_at=kickoff + timedelta(days=2, minutes=5))  # fmt: skip
+    for fetched in (api, again):
+        service.store(session, fetched, "test")
+    session.flush()
+    later = tasks.fotmob_due(session, listed_at + timedelta(hours=2))
+    assert AZ_TEL not in {r.params["match_id"] for r in later}

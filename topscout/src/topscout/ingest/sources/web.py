@@ -3,7 +3,9 @@ odds API and FotMob's expected goals.
 
 These run on the worker's scheduler (design: Constraints). The injury sites allow
 crawling in robots.txt (checked 2026-09-23); one request per page per TTL keeps us
-polite. FotMob's JSON is unofficial: a finished match is fetched twice, then never.
+polite. FotMob is read from its public pages, which robots.txt allows (its /api/* is
+disallowed and, since 2026-12-01, behind a Turnstile check): a finished match is fetched
+twice, then never.
 """
 
 from __future__ import annotations
@@ -34,7 +36,8 @@ SPORTSGAMBLER_DETAIL_URL = "https://www.sportsgambler.com/lineups/lineups-load2.
 ODDS_URL = "https://api.the-odds-api.com/v4"
 ODDS_SPORT = "soccer_netherlands_eredivisie"
 # Per-match team and player xG (Opta's model), from 2024-25 on (checked 2026-10-10).
-FOTMOB_URL = "https://www.fotmob.com/api/data"
+# The pages embed the same JSON the API returned, in Next.js's __NEXT_DATA__ (2026-12-18).
+FOTMOB_URL = "https://www.fotmob.com"
 FOTMOB_EREDIVISIE = 57
 
 
@@ -98,11 +101,10 @@ def fotmob_season(year_start: int) -> str:
 def fotmob_league(year_start: int) -> Request:
     """A season's match list: FotMob's match ids, kickoffs and whether each finished."""
     query = {"id": FOTMOB_EREDIVISIE, "season": fotmob_season(year_start)}
-    return Request(FOTMOB_LEAGUE, f"{FOTMOB_URL}/leagues?{urlencode(query)}", query)
+    url = f"{FOTMOB_URL}/leagues/{FOTMOB_EREDIVISIE}/fixtures/eredivisie"
+    return Request(FOTMOB_LEAGUE, f"{url}?{urlencode({'season': query['season']})}", query)
 
 
 def fotmob_match(match_id: int) -> Request:
     """One match: each team's xG, and each player's xG, xA and minutes."""
-    return Request(
-        FOTMOB_MATCH, f"{FOTMOB_URL}/matchDetails?matchId={match_id}", {"match_id": match_id}
-    )
+    return Request(FOTMOB_MATCH, f"{FOTMOB_URL}/match/{match_id}", {"match_id": match_id})

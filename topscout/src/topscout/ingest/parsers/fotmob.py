@@ -11,11 +11,15 @@ A FotMob match is our fixture with the same clubs (by FotMob's team id) within f
 days. A FotMob player is ours by name, first among the players Scorito has playing for
 his club in that fixture, then among the club's market players that day; one that
 matches none keeps `player_id` None, and a reparse tries again.
+
+Both read either FotMob's API JSON (stored up to 2026-12-10) or its public page, whose
+`__NEXT_DATA__` script carries the same object under `props.pageProps` (2026-12-18).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from datetime import datetime
 from decimal import Decimal
@@ -32,12 +36,23 @@ from topscout.ingest.resolve import Players, match_name, normalize
 from topscout.ingest.sources import web
 from topscout.ingest.sources.scorito import utc
 
+NEXT_DATA = re.compile(rb'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+
 
 def _json(body: bytes) -> dict[str, Any]:
+    """The API's object, or the one a page embeds."""
+    page = not body.lstrip().startswith(b"{")
+    if page:
+        found = NEXT_DATA.search(body)
+        if found is None:
+            raise ParseError("no __NEXT_DATA__ in the page")
+        body = found.group(1)
     try:
         data = json.loads(body)
     except json.JSONDecodeError as exc:
         raise ParseError(f"not JSON: {exc}") from exc
+    if page:
+        data = need(data, "props", "pageProps")
     if not isinstance(data, dict):
         raise ParseError("expected an object")
     return data

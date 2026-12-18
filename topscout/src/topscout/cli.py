@@ -185,7 +185,8 @@ def _fetch_fotmob(limit: int) -> None:
             break
         for request in due[: limit - done]:
             try:
-                report = (fetch_and_parse(request)["report"] or {}).get("counts", {})
+                report = fetch_and_parse(request, expect_json=False)["report"] or {}
+                report = report.get("counts", {})
             except FetchError as exc:
                 print(f"{request.endpoint}: {exc}", flush=True)
                 failed.add(request.key)
