@@ -59,7 +59,8 @@ const ROLE = ["xi", "tribune", "xi", "xi", "xi", "xi", "bench", "xi", "xi", "xi"
 
 function shirts() {
   return POS.map((position, i) => ({
-    ...P(i + 1, `Speler ${String.fromCharCode(65 + i)}`, position), role: ROLE[i], captain: i === 13,
+    ...P(i + 1, `Speler ${String.fromCharCode(65 + i)}`, position, "PSV", i === 1 ? 500_000 : 4_000_000),
+    role: ROLE[i], captain: i === 13,
     xp: 60 - i, p_start: 0.9, vs_normal: 0, fixtures: [{ opponent: "AJA", home: true }],
     availability: i === 2 ? { status: "doubtful", reason: "injury", expected_return: null } : null,
     choice: i === 7 ? "lock" : null, in_base: i !== 14, departed: false,
@@ -258,6 +259,19 @@ describe("two steps on Deze week (W24, W27)", () => {
     expect(screen.getByText("verwacht deze ronde")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "aanpassen" })).toBeNull();
     expect(document.querySelector(".rb-new")).toBeNull();
+    // The €0,5 mln tribune spots only fill the 18 (owner, 2026-12-19); a dearer one does not.
+    const fillers = within(list).getAllByText("tribune vulling").map((t) => t.closest("button")!.textContent);
+    expect(fillers).toEqual([expect.stringContaining("Speler B")]);
+  });
+
+  it("marks a €0,5 mln tribune buy in the changes as tribune vulling", () => {
+    wrap(<WeekRebuild week={week(19, rebuild({
+      round: 19,
+      changes: [{ out: P(30, "Oude Keeper", "GK", "AZ", 1_000_000), in: P(2, "Speler B", "GK", "PSV", 500_000),
+                  net: -500_000, dropped: null, again: false, reason: { kind: "gain", status: null, text: "" } }],
+    }))} />);
+    const row = screen.getByText(/Wissels t.o.v./).closest("section")!;
+    expect(within(row).getByText("tribune vulling").closest("button")!.textContent).toContain("Speler B");
   });
 
   it("in a later free round, shows a risen player Scorito took out and buying him back (W23)", () => {

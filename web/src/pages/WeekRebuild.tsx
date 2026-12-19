@@ -339,10 +339,23 @@ function ReasonLine({ c }: { c: RebuildChange }) {
   );
 }
 
-function PlayerName({ p, strike = false, onPick }: { p: RebuildPlayer; strike?: boolean; onPick: (p: Panelled) => void }) {
+/** Scorito's lowest price: a tribune spot at it only fills the 18 (owner, 2026-12-19). */
+const FILLER_PRICE = 500_000;
+
+function isFiller(p: { role?: string | null; price?: number | null } | undefined): boolean {
+  return !!p && p.role === "tribune" && p.price !== null && p.price !== undefined && p.price <= FILLER_PRICE;
+}
+
+function FillerTag() {
+  return <span className="rb-again rb-filler">tribune vulling</span>;
+}
+
+function PlayerName({ p, strike = false, onPick, filler = false }: {
+  p: RebuildPlayer; strike?: boolean; onPick: (p: Panelled) => void; filler?: boolean;
+}) {
   return (
     <button className={strike ? "rb-out" : "rb-in"} onClick={() => onPick(p)}>
-      {strike ? <s>{p.name}</s> : <b>{p.name}</b>}
+      {strike ? <s>{p.name}</s> : <b>{p.name}</b>}{filler && <FillerTag />}
       <small>{p.club} · {p.price ? mln(p.price) : ""}</small>
     </button>
   );
@@ -380,7 +393,8 @@ function Changes({ rb, onPick, children }: { rb: Rebuild; onPick: (p: Panelled) 
                   <button className="rb-in" onClick={() => onPick(c.in!)}>
                     <b>{c.in.name}</b><small>terugkopen · {c.in.price ? mln(c.in.price) : ""}</small>
                   </button>
-                ) : <PlayerName p={c.in} onPick={onPick} />)}
+                ) : <PlayerName p={c.in} onPick={onPick}
+                                filler={isFiller(rb.players.find((s) => s.player_id === c.in!.player_id))} />)}
                 <ReasonLine c={c} />
               </li>
             ))}
@@ -421,7 +435,8 @@ function BuyList({ rb, onPick, children }: { rb: Rebuild; onPick: (p: Panelled) 
                   <button onClick={() => onPick(p)}>
                     <span>
                       <b>{p.name}</b>{p.in_base && <span className="rb-again">weer</span>}
-                      <small>{p.club} · {ROLE_WORD[p.role ?? ""] ?? ""}</small>
+                      {isFiller(p) && <FillerTag />}
+                      <small>{p.club}{isFiller(p) ? "" : ` · ${ROLE_WORD[p.role ?? ""] ?? ""}`}</small>
                     </span>
                     <span className="rb-price">{mln(p.price)}</span>
                   </button>
