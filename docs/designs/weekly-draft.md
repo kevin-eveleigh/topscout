@@ -16,7 +16,7 @@ prompt `Kevin-main-v3-slice8-draft-kickoff-prompt.md`, `TODOS.md` (Draft), `docs
   Scorito moves round 22's deadline to Saturday 13 February). Round 18's deadline is
   2027-01-08; Scorito opens the team window around 2026-12-18.
 - **The solve:** `engine.draft.round_draft`: the best 18 for one round under the
-  second-half budget (50M, provisional), GK 2 / DEF 5 / MID 6 / FWD 5, max 4 per club, with
+  second-half budget (45M since 2026-12-19, ruleset v3; first announced as 50M), GK 2 / DEF 5 / MID 6 / FWD 5, max 4 per club, with
   that round's best XI, bench and captain. The pool is the market as of draft time (winter
   prices, transfers, departures). xp is per round, so the opponent is priced in. A solve
   takes 0.05–0.4 s (spike).
@@ -106,7 +106,7 @@ G8 W8/W9, G9 W11, G10 W12):
   | State | Deze week shows (W14) | Actions |
   |---|---|---|
   | Before the second half's market | "Vrije wissels vanaf ronde 18" · "Scorito zet de prijzen rond 18 december klaar" · the round's deadline and "t/m ronde 22" | none |
-  | Prices in, rules provisional | the draft as normal: no "Voorlopig" line (owner, 2026-12-18: Scorito's own gamePhase confirms the 50M budget; the ruleset stays provisional only for the disputed lock date) | as normal |
+  | Prices in, rules provisional | the draft as normal: no "Voorlopig" line (owner, 2026-12-18: Scorito's own gamePhase states the budget, 45M since the window opened; the ruleset stays provisional only for the disputed lock date) | as normal |
   | No known squad | "18 spelers kopen"; info line "We kennen je 18 van ronde 17 niet… Vul je 18 in · screenshots" | as normal; the checklist is the whole 18 |
   | Choices break a rule | red line naming the rule and the players ("dan 5 van PSV (Til, Pepi, …). Maximaal 4 per club."), choices as pills with ×, the last good team dimmed | remove a choice |
   | Recalculating after a choice | the last numbers dimmed; no spinner (a solve is under a second) | – |

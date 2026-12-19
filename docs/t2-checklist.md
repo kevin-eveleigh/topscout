@@ -32,7 +32,7 @@ Nothing is open. Probe v2 on your own team page would only confirm which `type` 
 3. **Trial rounds.** Scorito's deadlines page says the two worst scores of the trial rounds (1–4) are dropped. Does the same apply to the second-half free rounds (18–21 or 18–22)?
    Answer: ☐ yes  ☐ no  ☐ not stated yet
 4. **Second-half lock round.** Round 22 (deadline 2027-02-12) or 23? Scorito's `gamePhase` says team selection closes 2027-02-05. This likely can't be answered until Scorito publishes the winter deadlines, so I've kept it provisional in the ruleset. Just note it if you've seen anything.
-5. **Second-half budget.** Scorito's `gamePhase` already says 50M. Confirm when the winter window opens on 2026-12-18. No action now.
+5. **Second-half budget.** Scorito's `gamePhase` said 50M until the winter window opened on 2026-12-18, then 45M (parity alert #2004): ruleset v3, 2026-12-19.
 
 ### Bookmarklet (run the probe)
 Install once: create a bookmark and paste the whole contents of `tools/scorito-probe.bookmarklet.txt` as its URL. The readable source is `tools/scorito-probe.js`.

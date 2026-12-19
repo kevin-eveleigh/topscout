@@ -1,0 +1,67 @@
+# Scorito TopCoach Eredivisie, season 2026-27.
+#
+# Bump `version` on every amendment. Scorito sets the budget, the lock round and
+# the super-captain rounds per half-season and can change them late (even via a blog
+# post in the winter break). Every solve records the version and content hash it used.
+#
+# Sources: Scorito gamePhase 1133/1134 and market structure 312 (fetched 2026-09-03 and
+# 2026-09-21), Scorito's TopCoach game and deadlines pages, and the owner (2026-09-22).
+season: "2026-27"
+version: 2
+amended: "2026-09-22"  # v2: T2 answers (auto-subs, match of the week, trial rounds, lock round 23)
+rounds: 34
+
+squad:
+  size: 18
+  positions: {GK: 2, DEF: 5, MID: 6, FWD: 5}
+  max_per_club: 4
+
+lineup:
+  starters: 11
+  bench: 4
+  tribune: 3
+  formation:
+    GK: [1, 1]
+    DEF: [3, 5]
+    MID: [2, 5]
+    FWD: [1, 4]
+  # No auto-subs: players set starters, bench and tribune by hand every round (owner, T2).
+  auto_subs: false
+
+scoring:
+  starter: "1"
+  bench: "1/2"
+  tribune: "0"
+  captain_factor: 2
+  super_captain_factor: 3
+  # Scorito's per-round captainFactor. Four "Super Weekends" per season.
+  super_captain_rounds: [11, 17, 26, 34]
+  match_of_the_week:
+    toto: 64
+    exact: 128
+    exact_includes_toto: true  # an exact score is 128 in total, not 64 + 128 (owner, T2)
+
+halves:
+  - name: first
+    budget: 48000000
+    free_rounds: [1, 4]
+    locked_rounds: [5, 17]
+    lock_deadline: "2026-09-04T18:00:00Z"
+    # Scorito voided the two worst trial-round scores (deadlines page, 2026-27). It varies
+    # per half (0-3) and is not modelled: a player always fields the best team anyway.
+    free_rounds_dropped_worst: 2
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: confirmed
+  - name: second
+    # gamePhase 1134 says 50M; confirm when the window opens on 2026-12-18.
+    budget: 50000000
+    # Scorito's info page: team definitive on 13-02-2027. Round 22's deadline is Friday
+    # 2027-02-12, so the owner reads the lock as round 23 (provisional). If Scorito moves
+    # round 22's deadline to Saturday 13 February, amend this to [18, 21] / [22, 34].
+    # gamePhase 1134 still says 2027-02-05, disagreeing with the info page.
+    free_rounds: [18, 22]
+    locked_rounds: [23, 34]
+    lock_deadline: "2027-02-13"
+    free_rounds_dropped_worst: 0  # the rules page announces no scrapped winter rounds
+    golden_subs: {count: 2, unused_bonus: 250}
+    status: provisional

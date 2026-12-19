@@ -24,6 +24,7 @@ from engine.validate import validate_lineup, validate_squad
 import run365
 
 GOLDEN = Path(__file__).parent / "golden" / "run365.json"
+RULES_V2 = Path(__file__).parent / "golden" / "ruleset-2026-27-v2.yaml"
 UPDATE = os.environ.get("TOPSCOUT_UPDATE_GOLDEN") == "1"
 PEPI, UEDA = 580, 92
 BUDGET = 48_000_000
@@ -52,9 +53,18 @@ def phase_optimum(snapshot: str):
 
 @cache
 def rules_():
-    from engine.ruleset import load_ruleset
+    """The ruleset these numbers were recorded with: 2026-27 v2 (second half 50M), frozen,
+    so a later amendment of the season's rules (v3: 45M) leaves the spike's results alone."""
+    import yaml
 
-    return load_ruleset("2026-27")
+    from engine.ruleset import from_mapping
+
+    return from_mapping(yaml.safe_load(RULES_V2.read_text(encoding="utf-8")))
+
+
+@pytest.fixture(scope="module")
+def rules():
+    return rules_()
 
 
 def test_round_draft_round_5(rules):

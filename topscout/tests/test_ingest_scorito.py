@@ -289,20 +289,23 @@ def test_match_overview_stats(session):
 
 def test_ruleset_parity_reports_the_known_lock_mismatch(session):
     """Scorito's gamePhase says the second-half team deadline is 2027-02-05; the ruleset
-    (from Scorito's info page) says 13-02-2027. Parity reports it, never overwrites."""
+    (from Scorito's info page) says 13-02-2027. Parity reports it, never overwrites. This
+    September payload still says 50M for the second half, which Scorito lowered to 45M
+    when the window opened (ruleset v3): parity flags that too."""
     from topscout.ingest import parity
 
     ingest(session, *SCORITO_ROUND7)
     results = {c.key: c for c in parity.run(session)}
     failing = sorted(k for k, c in results.items() if not c.ok)
-    assert failing == ["second:lock_deadline", "second:lock_round"]
+    assert failing == ["second:budget", "second:lock_deadline", "second:lock_round"]
+    assert "ruleset 45000000, Scorito 50000000" in results["second:budget"].summary
     assert "2027-02-05 19:00 UTC" in results["second:lock_deadline"].summary
     assert "no round's deadline" in results["second:lock_round"].summary
     assert results["first:lock_deadline"].ok and results["first:lock_round"].ok
-    assert results["first:budget"].ok and results["second:budget"].ok
+    assert results["first:budget"].ok
     assert results["captain_factors"].ok  # rounds 7 and 11 are known in this fixture
     assert {a.key for a in alerts.open_alerts(session, "ruleset_parity")} == {
-        "2026-27:second:lock_deadline", "2026-27:second:lock_round",
+        "2026-27:second:budget", "2026-27:second:lock_deadline", "2026-27:second:lock_round",
     }  # fmt: skip
 
     # A wrong captain factor from Scorito's side is caught too; fixed, it resolves.
@@ -311,4 +314,4 @@ def test_ruleset_parity_reports_the_known_lock_mismatch(session):
     assert not {c.key: c for c in parity.run(session)}["captain_factors"].ok
     r7.scorito_captain_factor = 2
     parity.run(session)
-    assert len(alerts.open_alerts(session, "ruleset_parity")) == 2
+    assert len(alerts.open_alerts(session, "ruleset_parity")) == 3

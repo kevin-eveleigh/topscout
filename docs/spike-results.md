@@ -144,7 +144,7 @@ The checklist and the read-only probe are in `docs/t2-checklist.md` and `tools/s
 | Trial rounds scrapped | Varies per half (0–3). 2 in the first half of 2026-27; the rules page announces none for the winter. Not worth modelling, because you always field the best team. | Second half `free_rounds_dropped_worst: 0`; proposal 9 is withdrawn. |
 | Second-half lock | Info page: team definitive **13-02-2027**. Owner's reading: **round 23** (free rounds 18–22). | Provisional in the ruleset. If Scorito moves round 22's deadline to Saturday 13 February, amend to round 22. |
 | Golden subs | +250 per unused sub, max 2 per half, no separate cost. | Settled earlier. |
-| Budget | The live `gamePhase` still says 50M for the second half. | Unchanged, provisional until the window opens on 2026-12-18. |
+| Budget | The live `gamePhase` still says 50M for the second half. | Provisional until the window opened on 2026-12-18; then Scorito said 45M (ruleset v3, 2026-12-19). The numbers in this file were computed with v2 (50M); the golden fixtures stay pinned to it. |
 
 **Scorito disagrees with itself on the lock date.** The live `gamePhase` API (probe, 2026-09-22) still says team selection closes 2027-02-05, while the info page says 13-02-2027. This confirms D8: ingest must parity-check and alert the owner, never overwrite the ruleset from the API.
 

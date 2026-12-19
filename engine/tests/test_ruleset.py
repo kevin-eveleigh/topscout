@@ -25,7 +25,7 @@ def test_four_super_captain_rounds(rules):
 def test_budget_is_per_half_season(rules):
     assert rules.budget_for(5) == 48_000_000
     assert rules.budget_for(17) == 48_000_000
-    assert rules.budget_for(18) == 50_000_000
+    assert rules.budget_for(18) == 45_000_000
     assert rules.half_for(23).is_locked(23)
     assert not rules.half_for(22).is_locked(22)
     assert rules.half_for(5).golden_subs.unused_bonus == 250
@@ -55,8 +55,8 @@ def test_content_hash_is_stable_and_changes_with_content():
     assert from_mapping(amended).content_hash != from_mapping(data).content_hash
 
 
-def test_version_2_carries_the_t2_answers(rules):
-    assert rules.version == 2
+def test_the_t2_answers_from_v2_still_hold(rules):
+    assert rules.version == 3
     assert not rules.auto_subs
     assert dict(rules.match_of_the_week)["exact_includes_toto"] is True
     second = rules.half_for(22)
