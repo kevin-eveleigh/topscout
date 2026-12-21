@@ -3,12 +3,15 @@ raw -> parse -> upserts with provenance, point-in-time listings, reparse (D4).""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import func, select
 
+from engine.ruleset import load_ruleset
 from topscout.core import alerts
 from topscout.core import models as m
 from topscout.ingest import service
@@ -307,6 +310,17 @@ def test_ruleset_parity_reports_the_known_lock_mismatch(session):
     assert {a.key for a in alerts.open_alerts(session, "ruleset_parity")} == {
         "2026-27:second:budget", "2026-27:second:lock_deadline", "2026-27:second:lock_round",
     }  # fmt: skip
+
+    # Amending the ruleset (a new version) leaves an accepted mismatch accepted.
+    for a in alerts.open_alerts(session, "ruleset_parity"):
+        alerts.acknowledge(session, a.id)
+    amended = dataclasses.replace(load_ruleset("2026-27"), version=99)
+    with patch.object(parity, "load_ruleset", lambda _slug: amended):
+        parity.run(session)
+    assert alerts.open_alerts(session, "ruleset_parity", unacknowledged=True) == []
+    session.expire_all()  # raise_alert writes in SQL; reload the rows
+    still_open = alerts.open_alerts(session, "ruleset_parity")
+    assert all(a.details["ruleset_version"] == 99 for a in still_open)
 
     # A wrong captain factor from Scorito's side is caught too; fixed, it resolves.
     r7 = session.scalar(select(m.Round).where(m.Round.number == 7))

@@ -184,12 +184,14 @@ def run(session: Session, season_slug: str | None = None) -> list[Check]:
         if not c.ok:
             key = f"{season.slug}:{c.key}"
             failing.add(key)
+            # No version in the text: a changed summary re-sends an accepted alert, and
+            # amending an unrelated rule (v3: the budget) is no news about this one.
             alerts.raise_alert(
                 session,
                 "ruleset_parity",
                 key,
-                f"Ruleset v{ruleset.version} vs Scorito: {c.summary}",
-                details=c.details,
+                f"Ruleset vs Scorito: {c.summary}",
+                details={**c.details, "ruleset_version": ruleset.version},
             )
     alerts.resolve(session, "ruleset_parity", keep=failing or {"<none>"})
     return results
