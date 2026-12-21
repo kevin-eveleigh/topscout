@@ -73,6 +73,8 @@ services:
     image: caddy:2-alpine
     environment:
       TOPSCOUT_DOMAIN: ${TOPSCOUT_DOMAIN:?set TOPSCOUT_DOMAIN in .env}
+      # Where the public /admin redirects: the Tailscale-only admin page (see the Caddyfile).
+      TOPSCOUT_ADMIN_URL: ${TOPSCOUT_ADMIN_URL:-/}
     # Bound to the public address only: `tailscale serve` (the admin page) holds port 443
     # on the Tailscale address, and a wildcard bind fails when tailscaled starts first
     # (after the reboot of 2026-09-25 Caddy stayed down). Set TOPSCOUT_PUBLIC_IP in .env.

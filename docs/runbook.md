@@ -147,7 +147,7 @@ SELECT procrastinate_finish_job_v1(<id>, 'failed', false);
 3. **healthchecks.io**: two new checks, with their ping URLs in `/srv/topscout/.env` (no redeploy needed beyond `docker compose -f compose.prod.yaml up -d`):
    - `TOPSCOUT_HEALTHCHECKS_AGENT_PING_URL`: period 1 day, grace 1 day. It is pinged on accepted agent uploads, so it alerts after 2 days without the agent, even if the box itself is down.
    - `TOPSCOUT_HEALTHCHECKS_ALERTS_PING_URL`: period 15 min, grace 30 min. It gets a success ping while no owner alert is open, and `/fail` with the list when one is (parity mismatch, stale data, parse errors). Until Telegram in slice 5.
-4. **Admin page over Tailscale.** The api also listens on the box's loopback (`127.0.0.1:8081`); public Caddy only redirects `/admin` there (`TOPSCOUT_ADMIN_URL` overrides the address in the Caddyfile). On the box: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8081`, then open `https://topscout.<tailnet>.ts.net/admin` from the Mac.
+4. **Admin page over Tailscale.** The api also listens on the box's loopback (`127.0.0.1:8081`); public Caddy only redirects `/admin` there: set `TOPSCOUT_ADMIN_URL=https://topscout.<tailnet>.ts.net/admin` in `.env` (without it `/admin` goes to the home page). On the box: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8081`, then open `https://topscout.<tailnet>.ts.net/admin` from the Mac.
 5. **Odds API (optional).** `TOPSCOUT_ODDS_API_KEY` in `.env` turns on the free `/events` kickoff check (T8 groundwork). `TOPSCOUT_ODDS_QUOTES_ENABLED=true` also fetches prices twice a day (2 credits a call); leave it off while Laravel still uses the same key.
 
 ### Day to day
