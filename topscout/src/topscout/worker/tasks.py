@@ -36,7 +36,7 @@ from sqlalchemy import func, select
 
 from topscout import mail
 from topscout.coach import calculator, recommend, results, teams
-from topscout.core import alerts, jobs
+from topscout.core import alerts, auth, jobs
 from topscout.core import models as m
 from topscout.core.db import session_scope
 from topscout.core.models import Fixture, GoldenSubSearch, RawPayload, Season, Team
@@ -566,6 +566,15 @@ def forget_golden_sub_searches(timestamp: int) -> None:
     """A search result is kept for a day (docs/web.md)."""
     with session_scope() as session:
         calculator.forget_searches(session, datetime.now(UTC))
+
+
+@periodic("55 4 * * *", queue="default", name="forget_access_requests")
+def forget_access_requests(timestamp: int) -> None:
+    """Addresses of people without an account are kept 30 days after their last attempt."""
+    with session_scope() as session:
+        deleted = auth.forget_access_requests(session, datetime.now(UTC))
+    if deleted:
+        log.info("deleted %d old access request(s)", deleted)
 
 
 @periodic("40 4 * * *", queue="default", name="prune_projections")

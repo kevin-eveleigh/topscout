@@ -700,6 +700,21 @@ class LoginToken(Base):
     )
 
 
+class AccessRequest(Base):
+    """An address that asked for a sign-in link without an account or an invite. The
+    visitor isn't told; the owner invites or dismisses it on the admin page. Deleted
+    once invited, or 30 days after the last attempt."""
+
+    __tablename__ = "access_request"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)  # stored lowercased
+    attempts: Mapped[int] = mapped_column(default=1, server_default="1")
+    first_requested_at: Mapped[datetime]
+    last_requested_at: Mapped[datetime]
+    notified_at: Mapped[datetime | None]  # when the owner was mailed about it
+    dismissed_at: Mapped[datetime | None]
+
+
 class UserSession(Base):
     """A signed-in browser: the cookie holds the token, the table its hash."""
 

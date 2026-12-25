@@ -1,15 +1,16 @@
 """Sign-in routes (T7): request a magic link, use it, sign out, and look up an invite.
 
 `/api/auth/request` answers the same way whether or not the address is known, so it
-can't be used to find out who has an account. A link is emailed; opening it shows the
-web app's verify page, which posts the token here.
+can't be used to find out who has an account; an unknown address becomes an access
+request for the owner. A link is emailed; opening it shows the web app's verify page,
+which posts the token here.
 """
 
 from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -52,19 +53,24 @@ def verify_url(token: str) -> str:
 
 
 @router.post("/request", response_model=Sent, dependencies=[Depends(throttle)])
-async def request_link(body: LinkRequest, request: Request) -> Sent:
+async def request_link(body: LinkRequest, request: Request, background: BackgroundTasks) -> Sent:
     same_origin(request)
     try:
         with session_scope() as session:
             link = auth.request_link(
                 session, body.email, invite=body.invite, requested_from=client_address(request)
             )
+            asked = auth.note_access_request(session, body.email) if link is None else None
     except auth.LinkRefused as exc:
         raise HTTPException(400, str(exc)) from exc
     if link is not None:
         await run_in_threadpool(
             mail.send, mail.login_mail(link.email, verify_url(link.token), link.purpose)
         )
+    owner = settings().access_request_mail_to
+    if asked is not None and owner:
+        # After the answer, so the visitor doesn't wait for a mail that isn't theirs.
+        background.add_task(mail.send, mail.access_request_mail(owner, asked))
     return Sent(message="Als dit adres bij TopScout hoort, staat er een inloglink in je mail.")
 
 

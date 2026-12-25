@@ -6,6 +6,8 @@
 - A link for an unknown address is only made with a valid **invite code** (a `join`
   link); using it creates the user, their league membership and their team. Everyone
   else is told the same thing whether or not the address is known.
+- An unknown address without an invite becomes an **access request**: the owner is mailed
+  once and invites or dismisses it on the admin page.
 - **Sessions** live in a cookie holding a random token (hashed here), for
   `session_days`, refreshed as they are used.
 - **Import tokens** are import-only, one active per user, for the direct-POST
@@ -23,7 +25,8 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from topscout.core import models as m
@@ -36,6 +39,11 @@ IMPORT_PREFIX = "tsu_"
 # At most this many links per address per hour (a guard against mail bombing).
 LINKS_PER_HOUR = 5
 SESSION_TOUCH = timedelta(hours=1)
+# Access requests come from a public form, so both the table and the owner's mail are
+# bounded (Resend's daily quota is shared with the sign-in links).
+MAX_ACCESS_REQUESTS = 200
+ACCESS_MAILS_PER_DAY = 10
+KEEP_ACCESS_REQUESTS = timedelta(days=30)
 
 
 def _now() -> datetime:
@@ -152,6 +160,87 @@ def request_link(
     return Link(token, purpose, address)
 
 
+# --- access requests -----------------------------------------------------------------------
+
+
+def note_access_request(session: Session, email: str, *, now: datetime | None = None) -> str | None:
+    """Remember an address `request_link` had no link for. Returns the address when the
+    owner should be mailed: its first attempt, at most `ACCESS_MAILS_PER_DAY` a day.
+
+    Not noted: an address with an account (a disabled one) or with an open invite."""
+    now = now or _now()
+    address = normalize_email(email)
+    if address is None:
+        return None
+    if session.scalar(select(m.AppUser.id).where(m.AppUser.email == address)) is not None:
+        return None
+    if any(t.email == address for t in open_invites(session, now=now)):
+        return None
+    R = m.AccessRequest
+    again = session.execute(
+        update(R)
+        .where(R.email == address)
+        .values(attempts=R.attempts + 1, last_requested_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    if again.rowcount:
+        return None
+    if session.scalar(select(func.count()).select_from(R)) >= MAX_ACCESS_REQUESTS:
+        return None
+    mailed = session.scalar(
+        select(func.count()).select_from(R).where(R.notified_at > now - timedelta(days=1))
+    )
+    notify = mailed < ACCESS_MAILS_PER_DAY
+    new = session.scalar(
+        insert(R)
+        .values(
+            email=address,
+            first_requested_at=now,
+            last_requested_at=now,
+            notified_at=now if notify else None,
+        )
+        .on_conflict_do_nothing(index_elements=[R.email])  # the same address, twice at once
+        .returning(R.id)
+    )
+    return address if notify and new is not None else None
+
+
+def access_requests(session: Session) -> list[m.AccessRequest]:
+    """The requests waiting for the owner, latest attempt first."""
+    R = m.AccessRequest
+    return list(
+        session.scalars(
+            select(R).where(R.dismissed_at.is_(None)).order_by(R.last_requested_at.desc(), R.id)
+        )
+    )
+
+
+def dismiss_access_request(
+    session: Session, request_id: int, *, now: datetime | None = None
+) -> str | None:
+    """Off the list, and a new attempt doesn't bring it back or mail again while the row
+    is kept. Returns the address, or None when the request is gone."""
+    row = session.get(m.AccessRequest, request_id)
+    if row is None or row.dismissed_at is not None:
+        return None
+    row.dismissed_at = now or _now()
+    session.flush()
+    return row.email
+
+
+def _settle_access_request(session: Session, address: str) -> None:
+    session.execute(delete(m.AccessRequest).where(m.AccessRequest.email == address))
+
+
+def forget_access_requests(session: Session, now: datetime) -> int:
+    """Deletes requests, dismissed ones too, 30 days after their last attempt."""
+    return session.execute(
+        delete(m.AccessRequest).where(
+            m.AccessRequest.last_requested_at < now - KEEP_ACCESS_REQUESTS
+        )
+    ).rowcount
+
+
 class LinkError(Exception):
     """A magic link that can't be used: `code` is invalid, used or expired."""
 
@@ -211,6 +300,7 @@ def create_user(
     session.add(user)
     session.flush()
     session.add(m.NotificationPref(user_id=user.id))
+    _settle_access_request(session, address)
     session.flush()
     return user
 
@@ -246,6 +336,7 @@ def invite(session: Session, email: str, league: m.League, *, now: datetime | No
             requested_from=ADMIN_INVITE,
         )
     )
+    _settle_access_request(session, address)
     session.flush()
     return Link(token, "join", address)
 

@@ -1,5 +1,6 @@
 """Transactional email through Resend (the owner's choice, 2026-09-24): magic links, the
-owner's invites, and reminders for users who switched them on by email.
+owner's invites, access requests to the owner, and reminders for users who switched them on
+by email.
 
 Without `TOPSCOUT_RESEND_API_KEY` nothing is sent and the link is logged instead
 (development). Tests read `outbox`.
@@ -73,6 +74,31 @@ def invite_mail(to: str, url: str, league: str) -> Mail:
     return Mail(to, "Je bent uitgenodigd voor TopScout", text, html)
 
 
+def access_request_mail(to: str, email: str) -> Mail:
+    """To the owner: an address without an account asked for a sign-in link."""
+    admin = settings().admin_url
+    url = f"{admin}?tab=users" if admin.startswith("https://") else ""
+    intro = "Someone without an account asked for a sign-in link"
+    note = (
+        "They were not told that they have no account. Invite or dismiss them on the admin "
+        "page, under Users. You get this mail once per address."
+    )
+    text = f"{intro}: {email}\n\n{note}\n" + (f"\n{url}\n" if url else "")
+    button = (
+        f'<p><a href="{escape(url)}" style="display:inline-block;padding:10px 18px;'
+        'border-radius:8px;background:#1f7a3a;color:#fff;text-decoration:none">'
+        "Open the admin page</a></p>"
+        if url
+        else ""
+    )
+    html = (
+        '<div style="font:16px/1.5 system-ui,sans-serif;max-width:32rem">'
+        f"<p>{intro}: <b>{escape(email)}</b></p>{button}"
+        f'<p style="color:#5d665b;font-size:14px">{note}</p></div>'
+    )
+    return Mail(to, f"TopScout access request: {email}", text, html)
+
+
 TAG = re.compile(r"<[^>]+>")
 BUTTON = {"accent": "#1f7a3a", "dark": "#111111"}
 EMOJI = re.compile(r"^[^\w<]+")  # an icon in front of a message's first line
@@ -142,7 +168,7 @@ def deliver(mail: Mail, client: httpx.Client | None = None) -> str | None:
 
 
 def send(mail: Mail, client: httpx.Client | None = None) -> bool:
-    """True when sent (login links and invites: the caller only needs yes or no)."""
+    """True when sent (login links, invites, access requests: the caller only needs yes or no)."""
     error = deliver(mail, client)
     if error is not None:
         log.error("Resend refused the mail to %s: %s", mail.to, error)

@@ -164,7 +164,7 @@ def test_the_same_answer_for_known_and_unknown_addresses(client):
     unknown = client.post("/api/auth/request", json={"email": "unknown@example.nl"})
     assert known.status_code == unknown.status_code == 200
     assert known.json() == unknown.json()
-    assert len(mail.outbox) == 1
+    assert "unknown@example.nl" not in [sent.to for sent in mail.outbox]
 
 
 def test_a_used_link_gives_a_clear_error(client):

@@ -319,6 +319,10 @@ browser: then it just takes you in (since 2026-11-01; two new friends tapped a u
 again and got "Link al gebruikt" while signed in). `/join/<code>` shows the league's name
 first.
 
+An address without an account gets the same "Check je mail", and becomes an access request
+(since 2026-12-25): the owner gets one mail about it and invites or dismisses it on the
+admin page's Users tab (docs/runbook.md).
+
 ## Admin: the News tab
 
 The server-rendered admin (English, tailnet only, `/admin?tab=news`), slice 7 (DR7,

@@ -371,6 +371,20 @@ def _user_actions(u: m.AppUser) -> Markup:
     return Markup(f'<div class="actions">{toggle}{delete}</div>')
 
 
+def _request_actions(r: m.AccessRequest, options: str) -> Markup:
+    """Invite (into an open league, when there is one) and Dismiss."""
+    invite = (
+        '<form class="actions" method="post" action="/admin/users/invite">'
+        f'<input type="hidden" name="email" value="{escape(r.email)}">'
+        f'<select name="league" aria-label="League">{options}</select>'
+        '<button class="primary">Invite</button></form>'
+        if options
+        else ""
+    )
+    dismiss = _form(f"/admin/requests/{r.id}/dismiss", "Dismiss")
+    return Markup(f'<div class="actions">{invite}{dismiss}</div>')
+
+
 def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
     users = session.scalars(select(m.AppUser).order_by(m.AppUser.id)).all()
     leagues = session.scalars(select(m.League).order_by(m.League.id)).all()
@@ -413,8 +427,8 @@ def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
     )  # fmt: skip
 
     open_ = [lg for lg in leagues if lg.invites_closed_at is None]
+    options = "".join(f'<option value="{lg.id}">{escape(lg.name)}</option>' for lg in open_)
     if open_:
-        options = "".join(f'<option value="{lg.id}">{escape(lg.name)}</option>' for lg in open_)
         invite_form = (
             '<form class="invite" method="post" action="/admin/users/invite">'
             '<input type="email" name="email" required maxlength="254" '
@@ -446,8 +460,28 @@ def _users(session: Session, now: datetime, notice: str) -> tuple[str, str]:
         "No open invites.",
     )
 
+    requests = auth.access_requests(session)
+    requests_table = _table(
+        ["Email", "First attempt", "Last attempt", "Attempts", ""],
+        [
+            [
+                r.email,
+                _t(r.first_requested_at),
+                _t(r.last_requested_at),
+                r.attempts,
+                _request_actions(r, options),
+            ]
+            for r in requests
+        ],
+        "No access requests.",
+    )
+    keep = auth.KEEP_ACCESS_REQUESTS.days
+
     body = (
         notice
+        + f"<h3>Access requests ({len(requests)})</h3>{requests_table}"
+        + '<p class="muted">Addresses without an account that asked for a sign-in link. They '
+        f"are not told so. Deleted {keep} days after the last attempt.</p>"
         + f"<h3>Invite someone</h3>{invite_form}"
         + f'<p class="muted">Sends a personal link that works once, for {days} days. '
         "Using it creates the account and joins the league (while it has room).</p>"
@@ -568,6 +602,7 @@ DONE = {
     "disabled": ("users", "{} is disabled and signed out everywhere."),
     "enabled": ("users", "{} can sign in again."),
     "deleted": ("users", "{} and all their data are deleted."),
+    "dismissed": ("users", "The access request from {} is dismissed."),
     "revoked": ("users", "The invite for {} is revoked."),
     "league-created": ("leagues", "League {} is created."),
     "league-saved": ("leagues", "League {} is saved."),
@@ -693,6 +728,14 @@ def revoke_invite(token_id: int, request: Request) -> Any:
         row = session.get(m.LoginToken, token_id)
         email = row.email if row and auth.revoke_invite(session, token_id) else None
     return _done("revoked", email) if email else _refused("That invite is already used or gone.")
+
+
+@router.post("/admin/requests/{request_id}/dismiss", include_in_schema=False)
+def dismiss_request(request_id: int, request: Request) -> Any:
+    _guard(request)
+    with session_scope() as session:
+        email = auth.dismiss_access_request(session, request_id)
+    return _done("dismissed", email) if email else _refused("That request is already gone.")
 
 
 def _league_action(
@@ -901,11 +944,14 @@ def admin(
 
 
 def _nav(session: Session, current: str) -> str:
-    """The tab bar; Overview carries the count of alerts nobody acknowledged yet."""
+    """The tab bar; Overview carries the count of alerts nobody acknowledged yet, Users
+    the open access requests."""
     unacked = sum(1 for a in alerts.open_alerts(session) if a.acknowledged_at is None)
+    counts = {"overview": unacked, "users": len(auth.access_requests(session))}
     links = []
     for key, label, _ in TABS:
-        badge = f' <span class="count">{unacked}</span>' if key == "overview" and unacked else ""
+        n = counts.get(key, 0)
+        badge = f' <span class="count">{n}</span>' if n else ""
         here = ' aria-current="page"' if key == current else ""
         links.append(f'<a href="/admin?tab={key}"{here}>{escape(label)}{badge}</a>')
     return f'<nav class="tabs" aria-label="Admin">{"".join(links)}</nav>'
