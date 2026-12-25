@@ -80,7 +80,7 @@ class Refused(Exception):
 
 
 def is_free(rules: Ruleset, round_no: int) -> bool:
-    """A free-change round: the whole squad may change (rounds 18-22 in 2026-27)."""
+    """A free-change round: the whole squad may change (rounds 18-21 in 2026-27)."""
     half = rules.half_for(round_no)
     return half.free_rounds[0] <= round_no <= half.free_rounds[1]
 

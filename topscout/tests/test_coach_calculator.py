@@ -19,7 +19,7 @@ import coach_world as cw
 def setup(session):
     world = cw.build(session)
     user = cw.user(session)
-    run, now = cw.run_before(session, world, 5)
+    run, now = cw.run_before(session, world, 6)
     selection.set_squad(session, user.id, cw.squad_ids(world), now)
     return world, user, run, now
 
@@ -45,7 +45,7 @@ def injure(session, world, pid, now):
 def test_an_empty_plan_is_keeping(session, setup):
     world, user, _, now = setup
     got = calculator.evaluate(session, user.id, now, [], [], {})
-    assert got["round"] == 5 and got["subs_left"] == 2 and not got["subs_used_known"]
+    assert got["round"] == 6 and got["subs_left"] == 2 and not got["subs_used_known"]
     assert got["plan_points"] is None and got["gain_points"] is None and not got["complete"]
     assert got["keep_points"] > 500  # the lineup's points plus 2 x 250
     assert sorted(got["squad"]) == sorted(cw.squad_ids(world))
@@ -56,17 +56,14 @@ def test_a_plan_scores_as_the_advice_scores_it(session, setup):
     """The advice's own plan, typed in by hand, gains what the advice says it gains."""
     world, user, _, now = setup
     team = teams.team_for(session, user.id, world.season.id)
-    gone = p(world, 0, 9)  # the scoring forward leaves the market: the advice sells him
-    listing = session.scalar(select(m.MarketListing).where(m.MarketListing.player_id == gone))
-    listing.valid_to = now - timedelta(hours=1)
-    session.flush()
-    run, now = cw.run_before(session, world, 5, hours=24)
-    rec = recommend.recommend(session, team, world.rounds[5], run, now)
+    cw.leave_market(session, world, now - timedelta(hours=1))  # the advice sells
+    run, now = cw.run_before(session, world, 6, hours=24)
+    rec = recommend.recommend(session, team, world.rounds[6], run, now)
     best = rec.detail["transfer"]["options"][0]
     got = calculator.evaluate(session, user.id, now, [], [], {})
     advice = [c for c in got["compare"] if c["kind"] == "advice"]
     assert advice and advice[0]["gain_points"] == pytest.approx(best["gain_points"], abs=0.11)
-    if all(s["round"] == 5 for s in best["swaps"]):
+    if all(s["round"] == 6 for s in best["swaps"]):
         assert advice[0]["loadable"]
         outs = [s["out"] for s in best["swaps"]]
         ins = [s["in"] for s in best["swaps"]]
@@ -110,15 +107,15 @@ def test_a_return_guess_changes_only_this_calculation(session, setup):
     world, user, _, now = setup
     hurt, fine = p(world, 0, 9), p(world, 1, 9)
     injure(session, world, hurt, now)
-    run, now = cw.run_before(session, world, 5, hours=24)  # a run that knows he is out
+    run, now = cw.run_before(session, world, 6, hours=24)  # a run that knows he is out
     out = calculator.evaluate(session, user.id, now, [], [], {})
-    back = calculator.evaluate(session, user.id, now, [], [], {hurt: 6, fine: 6})
+    back = calculator.evaluate(session, user.id, now, [], [], {hurt: 7, fine: 7})
     points = {pl["player_id"]: pl["points"] for pl in out["players"]}
     points_back = {pl["player_id"]: pl["points"] for pl in back["players"]}
     assert points[hurt] == 0 < points_back[hurt]
     assert points_back[fine] == points[fine]  # a fit player's guess is ignored
     assert back["keep_points"] > out["keep_points"]  # keeping him is worth more too
-    assert back["injured"] == [{"player_id": hurt, "guessed": True, "back": 6}]
+    assert back["injured"] == [{"player_id": hurt, "guessed": True, "back": 7}]
     assert out["injured"] == [{"player_id": hurt, "guessed": False, "back": None}]
     stored = session.scalars(
         select(m.PlayerRoundProjection.xp).where(
@@ -155,7 +152,7 @@ def test_ik_heb_dit_gedaan_makes_the_new_18_and_counts_the_subs(session, setup):
     roster = teams.current_roster(session, team.id)
     squad = teams.roster_players(session, roster.id)
     assert inn in squad and out not in squad and roster.source == "transfer"
-    assert (team.golden_subs_used, team.golden_subs_used_round) == (1, 5)
+    assert (team.golden_subs_used, team.golden_subs_used_round) == (1, 6)
     after = calculator.evaluate(session, user.id, now, [], [], {})
     assert after["subs_left"] == 1 and after["subs_used_known"]
 
@@ -164,27 +161,28 @@ def test_the_search_solves_on_the_guesses_for_the_next_round_only(session, setup
     world, user, _, now = setup
     hurt = p(world, 0, 9)
     injure(session, world, hurt, now)
-    _, now = cw.run_before(session, world, 5, hours=24)
+    _, now = cw.run_before(session, world, 6, hours=24)
     with pytest.raises(ValueError):
         calculator.start_search(session, user.id, now, {})  # nothing guessed: the advice
-    search = calculator.start_search(session, user.id, now, {hurt: 7})
-    assert calculator.start_search(session, user.id, now, {hurt: 7}).id == search.id
+    search = calculator.start_search(session, user.id, now, {hurt: 8})
+    assert calculator.start_search(session, user.id, now, {hurt: 8}).id == search.id
     calculator.run_search(session, search.id, now)
     assert search.status == "done" and search.result
-    assert all(s["round"] == 5 for o in search.result for s in o["swaps"])
-    got = calculator.evaluate(session, user.id, now, [], [], {hurt: 7})
+    assert all(s["round"] == 6 for o in search.result for s in o["swaps"])
+    got = calculator.evaluate(session, user.id, now, [], [], {hurt: 8})
     assert got["search"] == {"status": "done", "fresh": True}
     found = [c for c in got["compare"] if c["kind"] == "search"]
     assert found and all(c["fresh"] and c["loadable"] for c in found)
-    other = calculator.evaluate(session, user.id, now, [], [], {hurt: 9})
+    other = calculator.evaluate(session, user.id, now, [], [], {hurt: 10})
     assert other["search"]["fresh"] is False
     assert calculator.forget_searches(session, now + timedelta(days=2)) == 1
 
 
-def test_no_calculator_outside_the_locked_stretch(session):
-    world = cw.build(session)
+@pytest.mark.parametrize("round_no", [3, 5])  # a free round, and the one that locks
+def test_no_calculator_while_the_squad_can_still_change(session, round_no):
+    world = cw.build(session, played_rounds=round_no - 1)
     user = cw.user(session)
-    _, now = cw.run_before(session, world, 3)
+    _, now = cw.run_before(session, world, round_no)
     selection.set_squad(session, user.id, cw.squad_ids(world), now)
-    with pytest.raises(calculator.NotAvailable, match="vanaf ronde 5"):
+    with pytest.raises(calculator.NotAvailable, match="vanaf ronde 6"):
         calculator.evaluate(session, user.id, now, [], [], {})

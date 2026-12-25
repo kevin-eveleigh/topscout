@@ -289,10 +289,13 @@ def test_the_golden_subs_a_user_says_they_used(client, world):
         assert (team.golden_subs_used, team.golden_subs_used_round) == (1, 5)
 
 
-def test_the_golden_sub_calculator(client, world):
+def test_the_golden_sub_calculator(session, client):
     """Wissel doorrekenen: a plan, its candidates, a search, and "Ik heb dit gedaan"."""
     from topscout.projections import live
 
+    world = cw.build(session)
+    shift_world_to_now(session, world, next_round=6)  # the first with a locked squad
+    session.commit()
     uid = sign_in(client)
     assert client.post("/api/team/golden-subs/plan", json={}).status_code == 409  # no team
     client.post("/api/team/squad", json={"player_ids": cw.squad_ids(world)})

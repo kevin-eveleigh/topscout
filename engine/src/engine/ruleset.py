@@ -57,6 +57,15 @@ class Half:
     def is_locked(self, round_no: int) -> bool:
         return self.locked_rounds[0] <= round_no <= self.locked_rounds[1]
 
+    def is_locking(self, round_no: int) -> bool:
+        """The first locked round: its deadline locks the squad, so until then the whole
+        squad can still change."""
+        return round_no == self.locked_rounds[0]
+
+    def golden_subs_open(self, round_no: int) -> bool:
+        """A golden sub changes a squad that is locked already: none for the locking round."""
+        return self.is_locked(round_no) and not self.is_locking(round_no)
+
     @property
     def locked_horizon(self) -> tuple[int, ...]:
         return tuple(range(self.locked_rounds[0], self.locked_rounds[1] + 1))

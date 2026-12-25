@@ -54,6 +54,18 @@ def user(session, email: str = "vriend@example.nl", *, owner: bool = False) -> m
     return auth.create_user(session, email, owner=owner)
 
 
+def leave_market(session, world, at) -> list[int]:
+    """Club 0's scorer, a defender and a midfielder leave the market at `at`. Over rounds
+    6-17 replacing the scorer alone gains less than the 250 of an unused golden sub; with
+    three gone, swapping clearly pays."""
+    ids = [world.players[k].id for k in ((0, 9), (0, 2), (0, 6))]
+    session.execute(
+        update(m.MarketListing).where(m.MarketListing.player_id.in_(ids)).values(valid_to=at)
+    )
+    session.flush()
+    return ids
+
+
 def squad_ids(world) -> list[int]:
     return [world.players[k].id for k in SQUAD]
 

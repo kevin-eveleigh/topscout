@@ -74,9 +74,11 @@ def week_view(session: Session, user_id: int, now: datetime) -> dict[str, Any]:
         "last_round": None,
     }
     if rnd is not None:
-        out["captain_factor"] = teams.ruleset_for(session, rnd.season_id).captain_factor_for(
-            rnd.number
-        )
+        rules = teams.ruleset_for(session, rnd.season_id)
+        out["captain_factor"] = rules.captain_factor_for(rnd.number)
+        half = rules.half_for(rnd.number)
+        if half.is_locking(rnd.number):
+            out["squad_locks"] = {"first_round": rnd.number, "last_round": half.last_round}
         moved = session.scalars(
             select(m.RoundDeadlineChange)
             .where(m.RoundDeadlineChange.round_id == rnd.id)

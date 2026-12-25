@@ -7,8 +7,9 @@
 # Sources: Scorito gamePhase 1133/1134 and market structure 312 (fetched 2026-09-03 and
 # 2026-09-21), Scorito's TopCoach game and deadlines pages, and the owner (2026-09-22).
 season: "2026-27"
-version: 3
-amended: "2026-12-19"  # v3: second-half budget 45M (Scorito changed gamePhase 1134 at the window)
+version: 4
+amended: "2026-12-25"  # v4: the second half locks at round 22, not 23 (owner)
+# v3 (2026-12-19): second-half budget 45M (Scorito changed gamePhase 1134 at the window)
 # v2 (2026-09-22): T2 answers (auto-subs, match of the week, trial rounds, lock round 23)
 rounds: 34
 
@@ -57,13 +58,14 @@ halves:
     # Scorito's gamePhase 1134 said 50M until the window opened on 2026-12-18 19:00 UTC,
     # then 45M (parity alert #2004, confirmed by the owner 2026-12-19).
     budget: 45000000
-    # Scorito's info page: team definitive on 13-02-2027. Round 22's deadline is Friday
-    # 2027-02-12, so the owner reads the lock as round 23 (provisional). If Scorito moves
-    # round 22's deadline to Saturday 13 February, amend this to [18, 21] / [22, 34].
-    # gamePhase 1134 still says 2027-02-05, disagreeing with the info page.
-    free_rounds: [18, 22]
-    locked_rounds: [23, 34]
-    lock_deadline: "2027-02-13"
+    # Round 22 (owner, 2026-12-25). Scorito's market structure splits every season since
+    # 2024-25 into rounds 1-4, 5-17, 18-21 and 22-34, and its info page says "team
+    # definitive on 13-02-2027": round 22's weekend. The deadline is that round's first
+    # kickoff, very likely Friday 12 February 20:00 (Cambuur - FC Utrecht); amend it if the
+    # match moves. gamePhase 1134 still says 2027-02-05, which is no round's deadline.
+    free_rounds: [18, 21]
+    locked_rounds: [22, 34]
+    lock_deadline: "2027-02-12T19:00:00Z"
     free_rounds_dropped_worst: 0  # the rules page announces no scrapped winter rounds
     golden_subs: {count: 2, unused_bonus: 250}
     status: provisional

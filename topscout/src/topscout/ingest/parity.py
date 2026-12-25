@@ -2,8 +2,8 @@
 
 It never changes the ruleset. A mismatch opens an owner alert (kind `ruleset_parity`),
 because Scorito disagrees with itself too: its `gamePhase` puts the second-half team
-deadline on 2027-02-05 while its info page says 13-02-2027. The owner decides and, if
-needed, publishes a new ruleset version.
+deadline on 2027-02-05 while its info page says 13-02-2027 (round 22, ruleset v4). The
+owner decides and, if needed, publishes a new ruleset version.
 
 Checked per half-season (ruleset half <-> Scorito game phase, in date order): budget,
 squad shape, max per club, golden subs, the lock deadline and which round it locks,

@@ -107,12 +107,12 @@ def news_on(monkeypatch):
 
 
 def shift_to_now(session, world):
-    """Round 5's deadline two days from the wall clock (the API reads it)."""
+    """Round 6's deadline two days from the wall clock (the API reads it)."""
     from datetime import UTC, datetime
 
     from sqlalchemy import update
 
-    delta = datetime.now(UTC).replace(microsecond=0) + timedelta(days=2) - pw.deadline(5)
+    delta = datetime.now(UTC).replace(microsecond=0) + timedelta(days=2) - pw.deadline(6)
     for r in world.rounds.values():
         r.deadline_at += delta
     for fixtures in world.fixtures.values():

@@ -133,7 +133,10 @@ Top to bottom (owner's order):
      2026-11-27); the admin's news strip shows it. The feed's `stale` flag stays in the API.
    - The player detail under the pitch gets "2 berichten in Opstellingsnieuws ↓" when he
      has reports.
-   **Gouden wissels** (locked stretch only): the golden subs left and up to three plans,
+   **Your 18 locks** (since 2026-12-25): in the round whose deadline locks the squad (22 in
+   2026-27) an amber notice on top says which rounds it locks for. That round has no golden
+   subs: everything can still change until the deadline.
+   **Gouden wissels** (locked stretch, after the locking round): the golden subs left and up to three plans,
    best first (since 2026-10-06; before, only the best), each with its swaps and the
    points it gains over keeping the +250 bonus per unused sub. Plans are for the next
    round: a golden sub is always made for the coming round (owner, 2026-10-17; before,

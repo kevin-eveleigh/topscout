@@ -4,7 +4,7 @@ Slice 1 needs a few answers only you can get, in your logged-in browser or the S
 
 ## Status (2026-09-22)
 
-Answered: items 1–4 (no auto-subs; an exact score is 128 in total; scrapped trial rounds vary and none is announced for the winter; lock provisionally round 23) and item 6 (probe v1 on your team page). See `docs/spike-results.md` and ruleset v2.
+Answered: items 1–4 (no auto-subs; an exact score is 128 in total; scrapped trial rounds vary and none is announced for the winter; lock round 22 since ruleset v4, 2026-12-25; first read as 23) and item 6 (probe v1 on your team page). See `docs/spike-results.md` and ruleset v2.
 
 Also answered:
 - **Item 7:** members see only another member's previous round (points and lineup). The current lineup and captain are hidden until the deadline. In the locked stretch the squad is therefore visible; in the trial rounds rivals are hidden.

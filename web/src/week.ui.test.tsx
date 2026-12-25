@@ -70,7 +70,7 @@ function shirts() {
 function rebuild(over: Partial<Rebuild> = {}): Rebuild {
   const players = shirts();
   return {
-    round: 18, last_free_round: 22, deadline_at: "2027-01-08T17:45:00Z", state: "ready", message: null,
+    round: 18, last_free_round: 21, deadline_at: "2027-01-08T17:45:00Z", state: "ready", message: null,
     budget: 50_000_000, revision: 3, stale: false, broken: [],
     base: { round: 17, known: true, corrected: false, emptied: false, risen: [] },
     choices: [
@@ -339,5 +339,15 @@ describe("Je 18 wijzigen (W26)", () => {
   it("asks to adopt first", () => {
     wrap(<RebuildSwap />, { week: week(18, rebuild()) });
     expect(screen.getByText(/Neem eerst je 18 over/)).toBeTruthy();
+  });
+});
+
+describe("De ronde die je 18 vastzet (ronde 22)", () => {
+  it("says for which rounds the squad locks, and only then", async () => {
+    wrap(<WeekPage />, { week: { ...week(22, null), squad_locks: { first_round: 22, last_round: 34 } } });
+    expect(await screen.findByText("Na deze deadline ligt je 18 vast voor ronde 22 t/m 34.")).toBeTruthy();
+    cleanup();
+    wrap(<WeekPage />, { week: week(23, null) });
+    expect(screen.queryByText(/ligt je 18 vast/)).toBeNull();
   });
 });

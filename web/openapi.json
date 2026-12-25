@@ -4419,6 +4419,25 @@
     "title": "SquadIn",
     "type": "object"
    },
+   "SquadLocks": {
+    "description": "This round's deadline locks the squad for these rounds.",
+    "properties": {
+     "first_round": {
+      "title": "First Round",
+      "type": "integer"
+     },
+     "last_round": {
+      "title": "Last Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "first_round",
+     "last_round"
+    ],
+    "title": "SquadLocks",
+    "type": "object"
+   },
    "StepIn": {
     "properties": {
      "done": {
@@ -4933,6 +4952,16 @@
       "anyOf": [
        {
         "$ref": "#/components/schemas/SelectionOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "squad_locks": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SquadLocks"
        },
        {
         "type": "null"

@@ -2120,6 +2120,16 @@ export interface components {
              */
             rebuild_base: boolean;
         };
+        /**
+         * SquadLocks
+         * @description This round's deadline locks the squad for these rounds.
+         */
+        SquadLocks: {
+            /** First Round */
+            first_round: number;
+            /** Last Round */
+            last_round: number;
+        };
         /** StepIn */
         StepIn: {
             /** Done */
@@ -2286,6 +2296,7 @@ export interface components {
             /** Round */
             round: number | null;
             selection: components["schemas"]["SelectionOut"] | null;
+            squad_locks?: components["schemas"]["SquadLocks"] | null;
             /** Squad Updated At */
             squad_updated_at: string | null;
         };

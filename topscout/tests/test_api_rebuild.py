@@ -62,6 +62,16 @@ def test_a_locked_round_has_no_rebuild_key(session, client):
     assert client.get("/api/rebuild").status_code == 409
 
 
+@pytest.mark.parametrize(
+    ("round_no", "locks"), [(4, None), (5, {"first_round": 5, "last_round": 17}), (6, None)]
+)
+def test_only_the_locking_round_says_the_squad_locks(session, client, round_no, locks):
+    """Round 22 in the second half: its deadline locks the squad (owner, 2026-12-25)."""
+    world = world_at(session, round_no)
+    with_team(client, world, round_no)
+    assert client.get("/api/week").json().get("squad_locks") == locks
+
+
 def test_a_free_round_has_the_rebuild(session, client):
     world = world_at(session, 4)
     with_team(client, world, 4)

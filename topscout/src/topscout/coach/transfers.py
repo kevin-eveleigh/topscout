@@ -27,10 +27,11 @@ OPTIONS = 3
 
 
 def advise(session: Session, team: m.Team, rnd: m.Round, run: m.ProjectionRun) -> dict | None:
-    """The best swap plan for this team, or None outside the locked stretch."""
+    """The best swap plan for this team, or None while the squad can still change freely
+    (the free rounds, and the locking round until its deadline)."""
     rules = teams.ruleset_for(session, rnd.season_id)
     half = rules.half_for(rnd.number)
-    if not half.is_locked(rnd.number):
+    if not half.golden_subs_open(rnd.number):
         return None
     roster = teams.current_roster(session, team.id)
     if roster is None:

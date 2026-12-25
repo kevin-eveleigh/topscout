@@ -107,8 +107,9 @@ def context(
         raise NotAvailable("Kies eerst je 18 spelers.")
     rules = teams.ruleset_for(session, rnd.season_id)
     half = rules.half_for(rnd.number)
-    if not half.is_locked(rnd.number):
-        first = next((r for r in range(rnd.number, half.last_round + 1) if half.is_locked(r)), None)
+    if not half.golden_subs_open(rnd.number):
+        ahead = range(rnd.number, half.last_round + 1)
+        first = next((r for r in ahead if half.golden_subs_open(r)), None)
         raise NotAvailable(
             f"Gouden wissels gelden vanaf ronde {first}." if first else "Nu geen gouden wissels."
         )

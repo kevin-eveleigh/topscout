@@ -5,6 +5,9 @@ clickable prototype (W14–W16: the rebuild lives on Deze week, no Draft tab yet
 details W17–W21 the same day. Eng review next. Round mode only; phase mode (the
 second-half lock) gets its own review once round mode exists (owner, D1 2026-12-09).
 
+**Since 2026-12-25 (ruleset v4) the lock is round 22:** the free rounds are 18–21 and the
+locked ones 22–34. Read "18–22" and "23–34" below that way.
+
 ## What the plan already says
 
 Sources: the design doc `~/.gstack/projects/kevin-eveleigh-keyup.nl/Kevin-main-design-20260922-000020.md`

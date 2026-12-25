@@ -292,9 +292,9 @@ def test_match_overview_stats(session):
 
 def test_ruleset_parity_reports_the_known_lock_mismatch(session):
     """Scorito's gamePhase says the second-half team deadline is 2027-02-05; the ruleset
-    (from Scorito's info page) says 13-02-2027. Parity reports it, never overwrites. This
-    September payload still says 50M for the second half, which Scorito lowered to 45M
-    when the window opened (ruleset v3): parity flags that too."""
+    (from Scorito's info page and round data) says round 22's, 2027-02-12. Parity reports
+    it, never overwrites. This September payload still says 50M for the second half, which
+    Scorito lowered to 45M when the window opened (ruleset v3): parity flags that too."""
     from topscout.ingest import parity
 
     ingest(session, *SCORITO_ROUND7)
@@ -303,6 +303,7 @@ def test_ruleset_parity_reports_the_known_lock_mismatch(session):
     assert failing == ["second:budget", "second:lock_deadline", "second:lock_round"]
     assert "ruleset 45000000, Scorito 50000000" in results["second:budget"].summary
     assert "2027-02-05 19:00 UTC" in results["second:lock_deadline"].summary
+    assert "ruleset 22 (deadline 2027-02-12 19:00 UTC)" in results["second:lock_round"].summary
     assert "no round's deadline" in results["second:lock_round"].summary
     assert results["first:lock_deadline"].ok and results["first:lock_round"].ok
     assert results["first:budget"].ok

@@ -606,6 +606,13 @@ class Rebuild(BaseModel):
     prediction: Prediction | None = None  # the Wedstrijd van de week (W27)
 
 
+class SquadLocks(BaseModel):
+    """This round's deadline locks the squad for these rounds."""
+
+    first_round: int
+    last_round: int
+
+
 class Week(BaseModel):
     round: int | None
     deadline_at: datetime | None
@@ -623,6 +630,8 @@ class Week(BaseModel):
     news: NewsFeed | None = None
     # Only in a free round (slice 8, W14); otherwise absent, as before (R7).
     rebuild: Rebuild | None = None
+    # Only before the deadline that locks the squad (round 22 in 2026-27); otherwise absent.
+    squad_locks: SquadLocks | None = None
 
     @model_serializer(mode="wrap")
     def _without_news(self, handler):
@@ -631,6 +640,8 @@ class Week(BaseModel):
             data.pop("news", None)
         if self.rebuild is None:
             data.pop("rebuild", None)
+        if self.squad_locks is None:
+            data.pop("squad_locks", None)
         return data
 
 

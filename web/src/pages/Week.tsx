@@ -57,6 +57,7 @@ export function WeekPage() {
       {week.isError && <p className="faint">Niet bijgewerkt: je ziet de laatst geladen gegevens.</p>}
       <Deadline week={data} />
       <RemindersPrompt />
+      {data.squad_locks && <SquadLocks locks={data.squad_locks} />}
       {data.rebuild ? (
         // A free round (slice 8, W14): the best 18 to rebuild to, not today's advice; no
         // "Nieuws over je spelers" (the reasons sit on the changes).
@@ -91,6 +92,18 @@ export function WeekPage() {
         </>
       )}
     </>
+  );
+}
+
+/** The round whose deadline locks the squad (round 22 in 2026-27): everything can still
+ * change until then, and only golden subs after it. */
+function SquadLocks({ locks }: { locks: NonNullable<Week["squad_locks"]> }) {
+  return (
+    <p className="notice warn" role="status">
+      <b>Na deze deadline ligt je 18 vast voor ronde {locks.first_round} t/m {locks.last_round}.</b>{" "}
+      Tot die tijd kun je in Scorito nog alles wijzigen. Kies dus spelers voor al die rondes, niet
+      alleen voor deze.
+    </p>
   );
 }
 

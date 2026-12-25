@@ -108,9 +108,9 @@ ol.proposals strong { display: block; }
 
   <section id="season">
     <div class="head"><span class="kicker">Context</span><h2>Where the test case sits in the season</h2>
-    <p class="muted">The spike uses projection run 365 from the old tool: the first-half locked stretch, rounds 5–17. Two of those rounds are super-captain rounds (×3). Rounds 5–7 had been played, so they had official points. The second half plays free changes from round 18, locked from round 23 (provisional).</p></div>
+    <p class="muted">The spike uses projection run 365 from the old tool: the first-half locked stretch, rounds 5–17. Two of those rounds are super-captain rounds (×3). Rounds 5–7 had been played, so they had official points. The second half plays free changes from round 18, locked from round 22 (provisional).</p></div>
     <figure class="fig">
-      <div class="chart" id="c-season" role="img" aria-label="Season strip of 34 rounds: free 1–4, locked 5–17 (the spike horizon, rounds 5–7 played), free 18–22, locked 23–34 provisional; super-captain rounds 11, 17, 26 and 34."></div>
+      <div class="chart" id="c-season" role="img" aria-label="Season strip of 34 rounds: free 1–4, locked 5–17 (the spike horizon, rounds 5–7 played), free 18–21, locked 22–34 provisional; super-captain rounds 11, 17, 26 and 34."></div>
       <div class="legend"><span><i class="sw" style="background:var(--v3-soft);outline:1.5px solid var(--v3)"></i>spike horizon (run 365)</span><span><i class="sw" style="background:var(--v3)"></i>played, official points</span><span><i class="sw" style="background:var(--band-2)"></i>locked stretch</span><span><i class="sw" style="background:var(--surface);outline:1px solid var(--axis)"></i>free changes</span></div>
       <figcaption>Two point-in-time market snapshots feed every comparison: <strong>08-31</strong> (the moment the old optimizer's last run started, 430 players) and <strong>09-04</strong> (the first-half lock, 404 players; 26 left when the transfer window closed, Ayase Ueda among them).</figcaption>
     </figure>
@@ -344,7 +344,7 @@ ol.proposals strong { display: block; }
         <tr><td>Golden subs</td><td>Max 2 per half, +250 for each unused one, no separate cost.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
         <tr><td>Super-captain rounds</td><td>Four per season: 11, 17, 26 and 34 in 2026-27.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
         <tr><td>Scrapped trial rounds</td><td>Varies per half (0–3); none announced for the winter. Not modelled: a player always fields the best team.</td><td><span class="chip good"><span class="dot"></span>settled</span></td></tr>
-        <tr><td>Second-half lock</td><td>Team definitive 13-02-2027, read as round 23 (free rounds 18–22). Round 22 if Scorito moves its deadline to 13 February; Scorito's own API still says 5 February.</td><td><span class="chip warn"><span class="dot"></span>provisional</span></td></tr>
+        <tr><td>Second-half lock</td><td>Round 22 (free rounds 18–21): Scorito's page says the team is definitive on 13-02-2027, that round's weekend, and its round data splits there every season. Its phase data still says 5 February.</td><td><span class="chip warn"><span class="dot"></span>provisional</span></td></tr>
         <tr><td>Second-half budget</td><td>50M per Scorito's live data; confirmed when the window opens on 18 December.</td><td><span class="chip warn"><span class="dot"></span>provisional</span></td></tr>
         <tr><td>Bookmarklet POST</td><td>Works, but every POST fires two report-only CSP violations to Scorito, and the staged policy would block it. So the default sync opens TopScout with the team in the URL fragment instead.</td><td><span class="chip good"><span class="dot"></span>designed around</span></td></tr>
         <tr><td>Lineup data</td><td><code>weekselection</code> gives each player's role code, the formation and the captain; <code>teamselection</code> gives the squad.</td><td><span class="chip good"><span class="dot"></span>readable</span></td></tr>
@@ -486,10 +486,10 @@ ol.proposals strong { display: block; }
       }
       if (supers.has(r)) txt(svg, x + cw / 2, top - 8, '×3', 'lbl-strong', 'middle');
       const half = r <= 17 ? 'first half' : 'second half';
-      const state = played.has(r) ? 'played, official points' : locked(r) ? (r >= 23 ? 'locked (provisional)' : 'locked') : 'free changes';
+      const state = played.has(r) ? 'played, official points' : locked(r) ? (r >= 22 ? 'locked (provisional)' : 'locked') : 'free changes';
       bind(g, [[`Round ${r}`, ''], [state, half], ...(supers.has(r) ? [['×3 captain', 'super-captain round']] : [])]);
     }
-    const groups = [[1, 4, 'Free 1–4'], [5, 17, w < 620 ? 'Locked 5–17 · spike' : 'Locked 5–17 · run 365 horizon'], [18, 22, 'Free 18–22'], [23, 34, w < 620 ? 'Locked 23–34 (prov.)' : 'Locked 23–34 · provisional']];
+    const groups = [[1, 4, 'Free 1–4'], [5, 17, w < 620 ? 'Locked 5–17 · spike' : 'Locked 5–17 · run 365 horizon'], [18, 21, 'Free 18–21'], [22, 34, w < 620 ? 'Locked 22–34 (prov.)' : 'Locked 22–34 · provisional']];
     for (const [a, b, label] of groups) {
       const x0 = pad + (a - 1) * cw + 2, x1 = pad + b * cw - 2, y = top + ch + 12;
       s('path', { d: `M${x0},${y - 4} V${y} H${x1} V${y - 4}`, style: 'fill:none;stroke:var(--axis)' }, svg);
